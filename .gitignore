@@ -111,3 +111,4 @@ python/build/
 
 # asv
 .asv/
+.pixi/

@@ -1,0 +1,34 @@
+[workspace]
+name = "gauss-jacobi-quad"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
+
+# Mirrors environment.yml: gfortran, fpm and meson build the Fortran
+# library and the CPython extension; rust builds the crate that links
+# the C interface (MSRV 1.70, edition 2021).
+[dependencies]
+python = "3.12.*"
+c-compiler = "*"
+cxx-compiler = "*"
+fortran-compiler = "*"
+meson = "*"
+meson-python = "*"
+ninja = "*"
+pkg-config = "*"
+openblas = "*"
+liblapacke = "*"
+fpm = "*"
+fprettify = "*"
+rust = "1.89.*"
+numpy = "*"
+pip = "*"
+pytest = "*"
+jinja2 = "*"
+pre-commit = "*"
+
+[tasks]
+fpm-test = "fpm test --flag '-fcoarray=single'"
+build = "meson setup bbdir -Dfcoarray=single -Dwarning_level=1 --reconfigure && meson compile -C bbdir"
+test = { cmd = "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so LD_LIBRARY_PATH=$PWD/bbdir PYTHONPATH=$PWD/interfaces/PyInterface pytest pytests/ -vvv", depends-on = ["build"] }
+cargo-test = { cmd = "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so LD_LIBRARY_PATH=$PWD/bbdir cargo test", depends-on = ["build"] }
+lint = "pre-commit run -a"
