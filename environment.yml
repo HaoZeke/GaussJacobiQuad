@@ -36,7 +36,7 @@ dependencies:
   - jinja2
   # Documentation
   - pandoc
-  - doxygen==1.9.1 # for doxyYoda
+  - doxygen>=1.17 # doxyYoda 0.2 templates
   - graphviz # for dot
   # Release management (changelog fragments; semver/tags via cocogitto `cog`,
   # install separately: cargo install cocogitto  — not on conda-forge everywhere)
