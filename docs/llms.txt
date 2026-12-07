@@ -1,0 +1,47 @@
+# GaussJacobiQuad
+
+> Fast, high-accuracy Gauss-Jacobi quadrature nodes and weights in modern Fortran (ISO_C_BINDING C ABI, CPython Stable ABI + free-threaded wheels, and Rust bindings).
+
+- Repository: https://github.com/HaoZeke/GaussJacobiQuad
+- Documentation (Doxygen + narrative): https://haozeke.github.io/GaussJacobiQuad/
+- Narrative guide: https://haozeke.github.io/GaussJacobiQuad/narrative/index.html
+- Full single-file corpus: https://haozeke.github.io/GaussJacobiQuad/llms-full.txt
+- PyPI package: https://pypi.org/project/gauss-jacobi-quad/
+- License: MIT
+
+## Install
+
+- Python (wheels, Stable ABI + free-threaded): `pip install gauss-jacobi-quad`
+- Fortran (fpm): add `GaussJacobiQuad` git dependency in `fpm.toml`
+- C / Meson: `meson setup bbdir -Dfcoarray=single && meson compile -C bbdir`
+- Rust crate: `crates/gauss-jacobi-quad` (`native` C ABI feature and pure-Rust `spectral` feature)
+
+## Core API
+
+- C ABI (`GaussJacobiQuadCInterp.h`):
+  - `int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts, const char *method)`
+  - `int gauss_jacobi_scale_c(int npts, double alpha, double beta, double a, double b, double *x, double *wts)`
+  - `const char *gjp_status_string(int status)`
+- Python (`gauss_jacobi_quad`):
+  - `gauss_jacobi(npts, alpha, beta, method=None) -> (nodes, weights)`
+  - `gauss_jacobi_scale(nodes, weights, alpha, beta, a, b) -> (nodes, weights)`
+  - `status_string(status) -> str`
+- Rust (`gauss_jacobi_quad`):
+  - `gauss_jacobi(npts, alpha, beta, Method)`
+  - `gauss_jacobi_scale(nodes, weights, alpha, beta, a, b)`
+  - `spectral` module (`ChirpGrid`, `ChirpMap`, `ClenshawCurtisPanel`, `HalfPeriodGrid`, `MonotoneExponentialEnclosure`)
+- Methods: `auto`, `rec`, `gw`, `algo665`, `algo665_dc`, `sturm`, `glr`, `bogaert` (Legendre `n >= 21`), plus Coarray Fortran (`CAF`) in Fortran.
+
+## Documentation pages
+
+- [Hub](https://haozeke.github.io/GaussJacobiQuad/narrative/index.html)
+- [Quickstart tutorial](https://haozeke.github.io/GaussJacobiQuad/narrative/tutorials/quickstart.html)
+- [Bindings how-to (C, C++, Python, Rust)](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/bindings.html)
+- [Coarray Fortran how-to](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/caf.html)
+- [Accuracy & scaling how-to](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/accuracy.html)
+- [Algorithm comparison & explanation](https://haozeke.github.io/GaussJacobiQuad/narrative/explanation/methods.html)
+- [Fortran API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/fortran-api.html)
+- [C/C++ API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/c-api.html)
+- [Python API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/python-api.html)
+- [Method names reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/method-names.html)
+- [Doxygen API](https://haozeke.github.io/GaussJacobiQuad/index.html)

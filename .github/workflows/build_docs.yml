@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
         with:
           environment-file: environment.yml
           init-shell: bash
@@ -34,9 +34,12 @@ jobs:
       - name: Get Theme
         shell: bash -el {0}
         run: |
+          set -euo pipefail
           cd apidocs
-          wget -q https://github.com/HaoZeke/doxyYoda/releases/download/0.0.2/doxyYoda_0.0.2.tar.gz
-          tar xf doxyYoda_0.0.2.tar.gz
+          curl -fsSL https://github.com/HaoZeke/doxyYoda/releases/download/v0.2.2/doxyYoda_0.2.2.tar.gz \
+            -o doxyYoda_0.2.2.tar.gz
+          echo "edbd5f13cd2a611cccd5a8e020df3298b084056f48cb8b5ae07c461ecc97ae3a  doxyYoda_0.2.2.tar.gz" | sha256sum -c -
+          tar xf doxyYoda_0.2.2.tar.gz
       - name: Install official pandoc
         # Conda-forge pandoc has hung on methods.org org tables on GHA; use
         # the upstream amd64 .deb (same major as local/dev).
@@ -67,8 +70,14 @@ jobs:
           echo "==> $(date -u +%H:%M:%S) copy narrative"
           mkdir -p html/narrative
           cp -a docs/site/. html/narrative/
+          echo "==> $(date -u +%H:%M:%S) SEO/LLM indices"
+          python3 docs/scripts/build_llms.py --output-dir html
           test -f html/index.html
           test -f html/narrative/index.html
+          test -f html/llms.txt
+          test -f html/llms-full.txt
+          test -f html/robots.txt
+          test -f html/sitemap.xml
           echo "==> $(date -u +%H:%M:%S) docs OK"
       - name: Archive artifact
         shell: sh
@@ -81,7 +90,7 @@ jobs:
           -cvf "$RUNNER_TEMP/artifact.tar" \
           --directory=html .
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: github-pages
           path: ${{ runner.temp }}/artifact.tar
@@ -99,4 +108,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
