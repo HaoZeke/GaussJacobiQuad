@@ -10,26 +10,26 @@ jobs:
   spectral:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy, rustfmt
       - name: Check pure-Rust spectral feature
         working-directory: crates/gauss-jacobi-quad
         run: |
           cargo fmt --all -- --check
-          cargo clippy --no-default-features --features spectral --all-targets -- -D warnings
-          cargo test --no-default-features --features spectral -- --test-threads=1
+          cargo clippy --locked --no-default-features --features spectral --all-targets -- -D warnings
+          cargo test --locked --no-default-features --features spectral -- --test-threads=1
 
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
         with:
           environment-file: environment.yml
           cache-environment: true
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: Build C library
         shell: bash -l {0}
         run: |
@@ -40,9 +40,9 @@ jobs:
           echo "LIBRARY_PATH=$PWD/bbdir" >> $GITHUB_ENV
       - name: cargo test
         working-directory: crates/gauss-jacobi-quad
-        run: cargo test
+        run: cargo test --locked
       - name: cargo package / publish dry-run
         working-directory: crates/gauss-jacobi-quad
         run: |
-          cargo package --allow-dirty
-          cargo publish --dry-run --allow-dirty
+          cargo package --locked --allow-dirty
+          cargo publish --locked --dry-run --allow-dirty

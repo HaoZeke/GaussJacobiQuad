@@ -19,7 +19,7 @@ jobs:
             sha: ${{ github.event.pull_request.head.sha || github.sha }}
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -36,7 +36,7 @@ jobs:
           # main's environment.yml has no liblapacke; meson on main already requires it
           cp /tmp/_bench_preserve/environment.yml environment.yml
 
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
         with:
           environment-file: environment.yml
           cache-environment: true
@@ -45,8 +45,8 @@ jobs:
         shell: bash -l {0}
         run: |
           set -euo pipefail
-          python -m pip install -U pip asv
-          python -m pip install -v .
+          python -m pip install "asv==0.6.4"
+          python -m pip install --no-build-isolation -v .
           python -c "from gauss_jacobi_quad import gauss_jacobi; print(gauss_jacobi(8,0,0)[0][:2])"
 
       - name: Run ASV
@@ -58,7 +58,7 @@ jobs:
             --record-samples --quick
 
       - name: Upload results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bench-${{ matrix.label }}
           path: .asv/results/
@@ -68,16 +68,16 @@ jobs:
     needs: benchmark
     runs-on: ubuntu-latest
     steps:
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Download main results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: bench-main
           path: results/
 
       - name: Download PR results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: bench-pr
           path: results/
@@ -98,7 +98,7 @@ jobs:
           if [ -n "$BCONF" ]; then
             BCONF_ARG="$BCONF"
           fi
-          uvx --from "git+https://github.com/airspeed-velocity/asv_spyglass.git" \
+          uvx --from "git+https://github.com/airspeed-velocity/asv_spyglass.git@810ba45dbebc293c1a36f442bda4b4a9bc997695" \
             asv-spyglass compare "$BASE_FILE" "$PR_FILE" $BCONF_ARG \
             --label-before main --label-after pr \
             > results/comparison.txt || true
@@ -114,7 +114,7 @@ jobs:
           echo "pr_sha=${{ github.event.pull_request.head.sha || github.sha }}" >> results/metadata.txt
 
       - name: Upload combined results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: benchmark-results
           path: results/

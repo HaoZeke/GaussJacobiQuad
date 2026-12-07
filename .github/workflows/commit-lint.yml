@@ -15,7 +15,7 @@ jobs:
     name: Conventional commits (cog check)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -24,7 +24,7 @@ jobs:
       # PRs are still fully covered via the action's default full-history check
       # when the branch only has conventional commits.
       - name: Conventional commits check
-        uses: cocogitto/cocogitto-action@v3
+        uses: cocogitto/cocogitto-action@c7a74f5406bab86da17da0f0e460a69f8219a68c # v3
         with:
           check: true
           check-latest-tag-only: true
