@@ -329,6 +329,66 @@ int main(void) {
             rc = 1;
         }
     }
+    /* gauss_jacobi_rule_c rejects non-finite alpha/beta and NULL buffers
+       without writing into caller buffers. */
+    {
+        double x[4] = {1.0, 2.0, 3.0, 4.0};
+        double w[4] = {5.0, 6.0, 7.0, 8.0};
+        double xc[4], wc[4];
+        int st;
+        memcpy(xc, x, sizeof x);
+        memcpy(wc, w, sizeof w);
+        st = gauss_jacobi_rule_c(4, nan(""), 0.0, x, w, "auto");
+        if (st != GJP_ERR_ALPHA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule NaN alpha st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, HUGE_VAL, 0.0, x, w, "rec");
+        if (st != GJP_ERR_ALPHA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule +inf alpha st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, -HUGE_VAL, 0.0, x, w, "gw");
+        if (st != GJP_ERR_ALPHA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule -inf alpha st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, nan(""), x, w, "auto");
+        if (st != GJP_ERR_BETA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule NaN beta st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, HUGE_VAL, x, w, "glr");
+        if (st != GJP_ERR_BETA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule +inf beta st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, -HUGE_VAL, x, w, "sturm");
+        if (st != GJP_ERR_BETA || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule -inf beta st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, 0.0, NULL, w, "auto");
+        if (st != GJP_ERR_NPTS || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule NULL x st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, 0.0, x, NULL, "auto");
+        if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x)) {
+            fprintf(stderr, "FAIL rule NULL w st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(4, 0.0, 0.0, NULL, NULL, "auto");
+        if (st != GJP_ERR_NPTS) {
+            fprintf(stderr, "FAIL rule NULL both st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_c(0, 0.0, 0.0, x, w, "auto");
+        if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL rule npts=0 st=%d\n", st);
+            rc = 1;
+        }
+    }
     if (rc == 0)
         printf("test_c_rule PASSED\n");
     else

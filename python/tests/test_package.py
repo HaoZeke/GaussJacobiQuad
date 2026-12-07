@@ -122,6 +122,17 @@ def test_bad_npts():
         gauss_jacobi(0, 0.0, 0.0)
 
 
+def test_rule_rejects_nonfinite_parameters():
+    """NaN and +/-inf alpha/beta must return GJP_ERR_ALPHA / GJP_ERR_BETA."""
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi(8, bad, 0.0, method="auto")
+        assert _status_code(ei.value) == GJP_ERR_ALPHA
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi(8, 0.0, bad, method="rec")
+        assert _status_code(ei.value) == GJP_ERR_BETA
+
+
 def test_scale_polynomial_on_interval():
     """∫_0^3 (3-t) t^2 t^3 dt = 729/14, alpha=1, beta=2."""
     alpha, beta, a, b = 1.0, 2.0, 0.0, 3.0

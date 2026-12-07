@@ -440,6 +440,22 @@ mod tests {
     }
 
     #[test]
+    fn rule_rejects_nonfinite_alpha_and_beta() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = gauss_jacobi(8, bad, 0.0, Method::Auto).unwrap_err();
+            match err {
+                Error::Library { status, .. } => assert_eq!(status, Status::ErrAlpha),
+                other => panic!("expected ErrAlpha for alpha={bad}, got {other}"),
+            }
+            let err = gauss_jacobi(8, 0.0, bad, Method::Rec).unwrap_err();
+            match err {
+                Error::Library { status, .. } => assert_eq!(status, Status::ErrBeta),
+                other => panic!("expected ErrBeta for beta={bad}, got {other}"),
+            }
+        }
+    }
+
+    #[test]
     fn scale_wide_endpoint_is_exact() {
         let (x, w) = gauss_jacobi_scale(&[-1.0], &[0.0], 0.0, 0.0, -1.0, 1.0e16).unwrap();
         assert_eq!(x[0], -1.0);

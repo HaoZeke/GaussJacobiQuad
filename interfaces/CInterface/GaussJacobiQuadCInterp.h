@@ -37,7 +37,10 @@ enum gjp_status {
 /**
  * Single dispatch (implemented in Fortran via ISO_C_BINDING).
  * @param method  NULL, "", or "auto" → select_method_auto policy
- * @return GJP_OK or GJP_ERR_* (does not abort on policy errors)
+ * @return GJP_OK or GJP_ERR_* (does not abort on policy errors).
+ *         NULL x or wts with npts > 0 returns GJP_ERR_NPTS without writing.
+ *         Non-finite alpha/beta return GJP_ERR_ALPHA/GJP_ERR_BETA.
+ *         Non-finite computed nodes or weights return GJP_ERR_BOUNDS.
  */
 int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts,
                         const char *method);

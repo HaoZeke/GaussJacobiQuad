@@ -68,6 +68,49 @@ def test_bogaert_non_legendre_raises():
     assert ei.value.status == GJP_ERR_BOGAERT_AB
 
 
+def test_rule_rejects_nonfinite_and_null_pointers():
+    """C ABI rejects NaN/Inf alpha/beta and NULL buffers without crashing."""
+    import ctypes
+    import subprocess
+
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi(8, bad, 0.0, method="auto")
+        assert ei.value.status == _gjq.GJP_ERR_ALPHA
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi(8, 0.0, bad, method="rec")
+        assert ei.value.status == _gjq.GJP_ERR_BETA
+
+    lib_path = os.environ.get("GJP_CINTERP")
+    if lib_path and Path(lib_path).is_file():
+        raw = ctypes.CDLL(lib_path)
+        raw.gauss_jacobi_rule_c.argtypes = [
+            ctypes.c_int,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.c_char_p,
+        ]
+        raw.gauss_jacobi_rule_c.restype = ctypes.c_int
+        null_ptr = ctypes.POINTER(ctypes.c_double)()
+        buf = (ctypes.c_double * 4)(1.0, 2.0, 3.0, 4.0)
+        assert raw.gauss_jacobi_rule_c(4, 0.0, 0.0, null_ptr, buf, b"auto") == _gjq.GJP_ERR_NPTS
+        assert raw.gauss_jacobi_rule_c(4, 0.0, 0.0, buf, null_ptr, b"auto") == _gjq.GJP_ERR_NPTS
+
+        # Legacy gauss_jacobi_c must exit cleanly (status 1, not SIGSEGV) on NULL pointers.
+        probe = (
+            "import ctypes; "
+            f"lib = ctypes.CDLL({lib_path!r}); "
+            "lib.gauss_jacobi_c.argtypes = [ctypes.c_void_p]*6; "
+            "lib.gauss_jacobi_c.restype = None; "
+            "lib.gauss_jacobi_c(None, None, None, None, None, b'auto')"
+        )
+        res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True)
+        assert res.returncode == 1, f"expected clean exit(1), got rc={res.returncode} stderr={res.stderr}"
+        assert "null pointer" in res.stderr.lower()
+
+
 def test_scale_polynomial_on_interval():
     """∫_0^3 (3-t)^1 t^2 t^3 dt = 729/14."""
     alpha, beta, a, b = 1.0, 2.0, 0.0, 3.0

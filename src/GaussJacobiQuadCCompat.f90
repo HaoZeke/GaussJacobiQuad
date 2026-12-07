@@ -15,6 +15,7 @@
 !> Does not =error stop= on policy failures so C/Python can handle them.
 module GaussJacobiQuadCCompat
 use iso_c_binding, only: c_double, c_int, c_char, c_null_char
+use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use gjp_rec, only: gauss_jacobi_rec
 use gjp_gw, only: gauss_jacobi_gw
 use gjp_algo665, only: gauss_jacobi_algo665, gauss_jacobi_algo665_dc
@@ -56,11 +57,11 @@ function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status)
         status = GJP_ERR_NPTS
         return
     end if
-    if (alpha <= -1.0_c_double) then
+    if (.not. ieee_is_finite(alpha) .or. alpha <= -1.0_c_double) then
         status = GJP_ERR_ALPHA
         return
     end if
-    if (beta <= -1.0_c_double) then
+    if (.not. ieee_is_finite(beta) .or. beta <= -1.0_c_double) then
         status = GJP_ERR_BETA
         return
     end if
@@ -123,6 +124,10 @@ integer(c_int) function dispatch_method(npts, alpha, beta, x, wts, method) resul
         status = GJP_ERR_METHOD
         return
     end select
+    if (.not. all(ieee_is_finite(xd)) .or. .not. all(ieee_is_finite(wd))) then
+        status = GJP_ERR_BOUNDS
+        return
+    end if
     x = real(xd, c_double)
     wts = real(wd, c_double)
 end function dispatch_method

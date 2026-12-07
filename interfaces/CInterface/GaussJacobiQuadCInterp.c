@@ -29,7 +29,25 @@ extern int gjp_scale_f(int npts, double alpha, double beta, double a, double b, 
 int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts,
                         const char *method) {
     const char *m = (method == NULL) ? "" : method;
-    return gjp_rule_f(npts, alpha, beta, x, wts, m);
+    int st;
+    int i;
+    if (npts <= 0)
+        return GJP_ERR_NPTS;
+    /* npts > 0 with a null buffer would segfault inside Fortran. */
+    if (x == NULL || wts == NULL)
+        return GJP_ERR_NPTS;
+    if (!isfinite(alpha) || alpha <= -1.0)
+        return GJP_ERR_ALPHA;
+    if (!isfinite(beta) || beta <= -1.0)
+        return GJP_ERR_BETA;
+    st = gjp_rule_f(npts, alpha, beta, x, wts, m);
+    if (st != GJP_OK)
+        return st;
+    for (i = 0; i < npts; ++i) {
+        if (!isfinite(x[i]) || !isfinite(wts[i]))
+            return GJP_ERR_BOUNDS;
+    }
+    return GJP_OK;
 }
 
 int gauss_jacobi_scale_c(int npts, double alpha, double beta, double a, double b, double *x,
@@ -76,16 +94,20 @@ void gauss_jacobi_c(int *npts, double *alpha, double *beta, double x[], double w
     int st;
     const char *m = method ? method : "auto";
 
+    if (npts == NULL || alpha == NULL || beta == NULL || x == NULL || wts == NULL) {
+        fprintf(stderr, "Error: null pointer passed to gauss_jacobi_c\n");
+        exit(EXIT_FAILURE);
+    }
     if (*npts <= 0) {
         fprintf(stderr, "Error: npts must be positive\n");
         exit(EXIT_FAILURE);
     }
-    if (*alpha <= -1.0) {
-        fprintf(stderr, "Error: alpha must be greater than -1\n");
+    if (!isfinite(*alpha) || *alpha <= -1.0) {
+        fprintf(stderr, "Error: alpha must be finite and greater than -1\n");
         exit(EXIT_FAILURE);
     }
-    if (*beta <= -1.0) {
-        fprintf(stderr, "Error: beta must be greater than -1\n");
+    if (!isfinite(*beta) || *beta <= -1.0) {
+        fprintf(stderr, "Error: beta must be finite and greater than -1\n");
         exit(EXIT_FAILURE);
     }
 
