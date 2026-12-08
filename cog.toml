@@ -1,5 +1,5 @@
 ## Cocogitto (cog) release engineering for GaussJacobiQuad.
-## See docs/release.md for the full workflow.
+## See docs/orgmode/howto/release.org for the full workflow.
 ##
 ## Version bump (on main, from a clean tree):
 ##   cog bump --auto --annotated 'Release v{{version}}'

@@ -14,7 +14,7 @@ optional auto selection, Coarray Fortran paths, and C/Python surfaces.
 | Need | Go to |
 |------|-------|
 | Install and compute one rule | [[file:tutorials/quickstart.org][Tutorials · Quickstart]] |
-| C / Python / CAF recipes | [[file:howto/bindings.org][Howto · Bindings]], [[file:howto/caf.org][Howto · CAF]], [[file:howto/accuracy.org][Howto · Accuracy]] |
+| C / Python / CAF / Release recipes | [[file:howto/bindings.org][Howto · Bindings]], [[file:howto/caf.org][Howto · CAF]], [[file:howto/accuracy.org][Howto · Accuracy]], [[file:howto/release.org][Howto · Release]] |
 | Why these methods / auto policy | [[file:explanation/methods.org][Explanation · Methods]] |
 | API surfaces and method strings | [[file:reference/fortran-api.org][Reference · Fortran]], [[file:reference/c-api.org][C]], [[file:reference/python-api.org][Python]], [[file:reference/method-names.org][method names]] |
 | Cite software and literature | [[file:explanation/citation.org][Explanation · Citation]] · [[file:../refs.bib][refs.bib]] |
