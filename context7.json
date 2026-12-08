@@ -1,0 +1,25 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "GaussJacobiQuad",
+  "description": "Modern Fortran Gauss-Jacobi quadrature library",
+  "folders": [
+    "docs",
+    "doc",
+    "README.md"
+  ],
+  "excludeFolders": [
+    ".git",
+    "build",
+    "target",
+    "subprojects",
+    "node_modules",
+    ".pixi"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "rules": [
+    "Prefer official GaussJacobiQuad documentation and public APIs."
+  ]
+}
