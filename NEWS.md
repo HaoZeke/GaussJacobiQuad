@@ -1,3 +1,20 @@
+0.2.7 (2026-12-08)
+
+# Features
+
+- Add a sweep that reports max relative node and weight errors for each quadrature algorithm. ([#6](https://github.com/HaoZeke/GaussJacobiQuad/issues/6))
+- Map Gauss-Jacobi nodes and weights from [-1, 1] onto an arbitrary interval [a, b]. ([#10](https://github.com/HaoZeke/GaussJacobiQuad/issues/10))
+- Nodes on [a, b] are one ties-to-even binary64 rounding of (b-a)/2 * x + (a+b)/2. Weights are one ties-to-even binary64 rounding of w * H**(alpha+beta+1), where H is the binary64 half-width fl((b-a)/2) and a flushed H is 2**-1075. A non-finite scaled node or weight is GJP_ERR_BOUNDS (status 7) and leaves both buffers unchanged. ([#10](https://github.com/HaoZeke/GaussJacobiQuad/issues/10))
+- Added a single file exporter for external libraries, which concatenates required files into one and updates the headers accordingly. ([#10](https://github.com/HaoZeke/GaussJacobiQuad/issues/10))
+- The installed C header `gjp_version.h` defines `GJP_VERSION_MAJOR`, `GJP_VERSION_MINOR`, `GJP_VERSION_PATCH`, `GJP_VERSION_STRING`, and `GJP_VERSION`. The Fortran module `gjp_version` exposes the same values and `gjp_get_version`, and is installed under `include/gaussjacobiquad/<compiler-id>-<compiler-version>/`. ([#33](https://github.com/HaoZeke/GaussJacobiQuad/issues/33))
+
+# Misc
+
+- Release engineering now uses cocogitto (`cog`) for semver/tags and towncrier for `NEWS.md`; see `docs/release.md`. ([#32](https://github.com/HaoZeke/GaussJacobiQuad/issues/32))
+- Meson now installs `libGaussJacobiQuad`; the previous library name `libGaussJacobiQaud` was a typo. ([#34](https://github.com/HaoZeke/GaussJacobiQuad/issues/34))
+- Migrated Sphinx documentation to Org-mode only and updated GitHub Actions artifact pins.
+
+
 # 0.2.6 (2026-07-09)
 
 ## Packaging
