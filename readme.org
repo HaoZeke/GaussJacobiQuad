@@ -141,7 +141,7 @@ python scripts/add_headers.py --dirs interfaces/ scripts/ benchmarks/ docs/scrip
 Remember to do this before exporting the code into other projects (e.g. [[https://github.com/atomic-solvers/featom][featom]]).
 *** Releases
 Releases are cut with [[https://docs.cocogitto.io/][cocogitto]] (~cog~) and [[https://towncrier.readthedocs.io/][towncrier]] (~NEWS.md~ from
-~newsfragments/~). See [[file:docs/release.md][docs/release.md]] for the full checklist; in short, on ~main~:
+~newsfragments/~). See [[file:docs/orgmode/howto/release.org][docs/orgmode/howto/release.org]] for the full checklist; in short, on ~main~:
 
 #+begin_src sh
 cog bump --auto --dry-run

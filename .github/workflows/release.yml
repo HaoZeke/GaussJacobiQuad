@@ -1,7 +1,7 @@
 name: Release
 
 # Creates a GitHub Release when a SemVer 2.0 tag with a leading v is pushed. Tags are
-# produced locally by `cog bump` (see docs/release.md); this workflow does not
+# produced locally by `cog bump` (see docs/orgmode/howto/release.org); this workflow does not
 # choose versions. Zenodo watches the GitHub Release for DOI minting.
 
 on:
