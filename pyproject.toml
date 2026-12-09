@@ -67,7 +67,7 @@ test-command = "pytest {project}/python/tests -q"
 manylinux-x86_64-image = "manylinux_2_28"
 
 [tool.cibuildwheel.linux]
-before-all = "yum install -y gcc-gfortran openblas-devel || dnf install -y gcc-gfortran openblas-devel || (apt-get update && apt-get install -y gfortran libopenblas-dev)"
+before-all = "(dnf install -y epel-release || yum install -y epel-release || true); (dnf install -y gcc-gfortran openblas-devel lapack-devel flexiblas-devel || yum install -y gcc-gfortran openblas-devel lapack-devel || true); (apt-get update && apt-get install -y gfortran libopenblas-dev liblapacke-dev || true)"
 environment = { PKG_CONFIG_PATH = "/usr/lib64/pkgconfig:/usr/lib/pkgconfig" }
 
 # Free-threaded: full C API (meson skips limited_api; meson-python must not

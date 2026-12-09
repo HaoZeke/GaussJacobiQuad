@@ -29,7 +29,7 @@ integer, parameter :: gjp_version_patch = 8
 ! 0.2.6-rc.1 and 0.2.6 share compact 206. String order ranks
 ! "0.2.6-rc.1" after "0.2.6". The packing stays that way: fpm rejects
 ! a pre-release version, so these integers stay the release triple.
-character(len=*), parameter :: gjp_version_string = "0.2.8"
+character(len=*), parameter :: gjp_version_string = "0.2.9"
 integer, parameter :: gjp_version_in_range = 1 / &
                       merge(1, 0, gjp_version_major >= 0 .and. gjp_version_major <= 99 .and. &
                             gjp_version_minor >= 0 .and. gjp_version_minor <= 99 .and. &

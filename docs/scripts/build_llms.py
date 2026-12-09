@@ -27,7 +27,9 @@ def build_llms_full() -> str:
     parts.append((DOCS / "llms.txt").read_text(encoding="utf-8").strip())
     readme_org = ROOT / "readme.org"
     if readme_org.is_file():
-        parts.append("## Source: readme.org\n\n" + readme_org.read_text(encoding="utf-8").strip())
+        parts.append(
+            "## Source: readme.org\n\n" + readme_org.read_text(encoding="utf-8").strip()
+        )
     for org in sorted(ORG.rglob("*.org")):
         rel = org.relative_to(ROOT).as_posix()
         parts.append(f"## Source: {rel}\n\n" + org.read_text(encoding="utf-8").strip())
@@ -35,7 +37,11 @@ def build_llms_full() -> str:
 
 
 def build_sitemap(html_dir: Path, base_url: str) -> str:
-    urls: list[str] = [f"{base_url}/", f"{base_url}/llms.txt", f"{base_url}/llms-full.txt"]
+    urls: list[str] = [
+        f"{base_url}/",
+        f"{base_url}/llms.txt",
+        f"{base_url}/llms-full.txt",
+    ]
     if html_dir.is_dir():
         for html in sorted(html_dir.rglob("*.html")):
             rel = html.relative_to(html_dir).as_posix()

@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 # END_HEADER
 """Tests for C ABI Python binding vs Fortran-consistent C rule entry."""
+
 from __future__ import annotations
 
 import math
@@ -95,10 +96,17 @@ def test_rule_rejects_nonfinite_and_null_pointers():
         raw.gauss_jacobi_rule_c.restype = ctypes.c_int
         null_ptr = ctypes.POINTER(ctypes.c_double)()
         buf = (ctypes.c_double * 4)(1.0, 2.0, 3.0, 4.0)
-        assert raw.gauss_jacobi_rule_c(4, 0.0, 0.0, null_ptr, buf, b"auto") == _gjq.GJP_ERR_NPTS
-        assert raw.gauss_jacobi_rule_c(4, 0.0, 0.0, buf, null_ptr, b"auto") == _gjq.GJP_ERR_NPTS
+        assert (
+            raw.gauss_jacobi_rule_c(4, 0.0, 0.0, null_ptr, buf, b"auto")
+            == _gjq.GJP_ERR_NPTS
+        )
+        assert (
+            raw.gauss_jacobi_rule_c(4, 0.0, 0.0, buf, null_ptr, b"auto")
+            == _gjq.GJP_ERR_NPTS
+        )
 
-        # Legacy gauss_jacobi_c must exit cleanly (status 1, not SIGSEGV) on NULL pointers.
+        # Legacy gauss_jacobi_c must exit cleanly (status 1, not SIGSEGV) on NULL
+        # pointers.
         probe = (
             "import ctypes; "
             f"lib = ctypes.CDLL({lib_path!r}); "

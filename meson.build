@@ -1,5 +1,5 @@
 project('gaussjacobiquad', ['c', 'fortran'],
-       version: '0.2.8',
+       version: '0.2.9',
   default_options : [
     'warning_level=everything',
     'buildtype=release',
@@ -67,7 +67,7 @@ endif
 # -Wl,--no-undefined produced a library with LAPACKE_* left dangling,
 # which fails at load in whatever program picks it up. FlexiBLAS carries
 # LAPACKE itself, so it needs no second library.
-if _blas_backend != 'flexiblas'
+if _blas_backend != 'flexiblas' and not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
   _lapacke = dependency('lapacke', required: false)
   if _lapacke.found()
     _deps += _lapacke
