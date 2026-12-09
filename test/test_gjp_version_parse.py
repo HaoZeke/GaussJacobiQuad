@@ -140,13 +140,13 @@ class VersionParseTests(unittest.TestCase):
             root = Path(tmp)
             _copy_apply_tree(root)
             before = (root / "towncrier.toml").read_text()
-            self.assertIn('version = "0.2.6"', before)
+            self.assertIn('version = "0.2.8"', before)
             proc = _apply(root, "9.9.9")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.strip(), "9 9 9")
             after = (root / "towncrier.toml").read_text()
             self.assertIn('version = "9.9.9"', after)
-            self.assertNotIn('version = "0.2.6"', after)
+            self.assertNotIn('version = "0.2.8"', after)
             self.assertIn('version = "9.9.9"', (root / "fpm.toml").read_text())
 
 

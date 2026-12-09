@@ -106,8 +106,12 @@ def test_rule_rejects_nonfinite_and_null_pointers():
             "lib.gauss_jacobi_c.restype = None; "
             "lib.gauss_jacobi_c(None, None, None, None, None, b'auto')"
         )
-        res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True)
-        assert res.returncode == 1, f"expected clean exit(1), got rc={res.returncode} stderr={res.stderr}"
+        res = subprocess.run(
+            [sys.executable, "-c", probe], capture_output=True, text=True
+        )
+        assert (
+            res.returncode == 1
+        ), f"expected clean exit(1), got rc={res.returncode} stderr={res.stderr}"
         assert "null pointer" in res.stderr.lower()
 
 

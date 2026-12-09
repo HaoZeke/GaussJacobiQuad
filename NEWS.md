@@ -1,3 +1,8 @@
+0.2.8 (2026-12-08)
+
+No significant changes.
+
+
 0.2.7 (2026-12-08)
 
 # Features
