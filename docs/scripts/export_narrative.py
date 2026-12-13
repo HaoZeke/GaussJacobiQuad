@@ -111,6 +111,12 @@ def export_one(src: Path) -> None:
         html = re.sub(r'href="style\.css"', f'href="{css}"', html)
         html = re.sub(r'href="([^"]+)\.org"', r'href="\1.html"', html)
         html = re.sub(r"href='([^']+)\.org'", r"href='\1.html'", html)
+        if "</head>" in html and "antics-api.turtletech.us/antics.js" not in html:
+            html = html.replace(
+                "</head>",
+                '  <script defer src="https://antics-api.turtletech.us/antics.js" data-token="946bb1b8fd9042a9ac7969c365287ed5"></script>\n</head>',
+                1,
+            )
         if "<body>" in html:
             html = html.replace("<body>", "<body>\n" + nav + "\n", 1)
         else:
