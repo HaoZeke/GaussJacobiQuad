@@ -3,9 +3,9 @@
 > Fast, high-accuracy Gauss-Jacobi quadrature nodes and weights in modern Fortran (ISO_C_BINDING C ABI, CPython Stable ABI + free-threaded wheels, and Rust bindings).
 
 - Repository: https://github.com/HaoZeke/GaussJacobiQuad
-- Documentation (Doxygen + narrative): https://haozeke.github.io/GaussJacobiQuad/
-- Narrative guide: https://haozeke.github.io/GaussJacobiQuad/narrative/index.html
-- Full single-file corpus: https://haozeke.github.io/GaussJacobiQuad/llms-full.txt
+- Documentation (Doxygen + narrative): https://gjq.rgoswami.me/
+- Narrative guide: https://gjq.rgoswami.me/narrative/index.html
+- Full single-file corpus: https://gjq.rgoswami.me/llms-full.txt
 - PyPI package: https://pypi.org/project/gauss-jacobi-quad/
 - License: MIT
 
@@ -34,14 +34,14 @@
 
 ## Documentation pages
 
-- [Hub](https://haozeke.github.io/GaussJacobiQuad/narrative/index.html)
-- [Quickstart tutorial](https://haozeke.github.io/GaussJacobiQuad/narrative/tutorials/quickstart.html)
-- [Bindings how-to (C, C++, Python, Rust)](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/bindings.html)
-- [Coarray Fortran how-to](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/caf.html)
-- [Accuracy & scaling how-to](https://haozeke.github.io/GaussJacobiQuad/narrative/howto/accuracy.html)
-- [Algorithm comparison & explanation](https://haozeke.github.io/GaussJacobiQuad/narrative/explanation/methods.html)
-- [Fortran API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/fortran-api.html)
-- [C/C++ API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/c-api.html)
-- [Python API reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/python-api.html)
-- [Method names reference](https://haozeke.github.io/GaussJacobiQuad/narrative/reference/method-names.html)
-- [Doxygen API](https://haozeke.github.io/GaussJacobiQuad/index.html)
+- [Hub](https://gjq.rgoswami.me/narrative/index.html)
+- [Quickstart tutorial](https://gjq.rgoswami.me/narrative/tutorials/quickstart.html)
+- [Bindings how-to (C, C++, Python, Rust)](https://gjq.rgoswami.me/narrative/howto/bindings.html)
+- [Coarray Fortran how-to](https://gjq.rgoswami.me/narrative/howto/caf.html)
+- [Accuracy & scaling how-to](https://gjq.rgoswami.me/narrative/howto/accuracy.html)
+- [Algorithm comparison & explanation](https://gjq.rgoswami.me/narrative/explanation/methods.html)
+- [Fortran API reference](https://gjq.rgoswami.me/narrative/reference/fortran-api.html)
+- [C/C++ API reference](https://gjq.rgoswami.me/narrative/reference/c-api.html)
+- [Python API reference](https://gjq.rgoswami.me/narrative/reference/python-api.html)
+- [Method names reference](https://gjq.rgoswami.me/narrative/reference/method-names.html)
+- [Doxygen API](https://gjq.rgoswami.me/index.html)

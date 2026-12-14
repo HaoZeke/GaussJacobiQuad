@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "updated_utc": "2026-12-14T00:29:21Z",
+  "project": {
+    "name": "GaussJacobiQuad",
+    "slug": "gjq",
+    "docs_url": "https://gjq.rgoswami.me",
+    "repo": "HaoZeke/GaussJacobiQuad"
+  },
+  "crates": {
+    "gauss-jacobi-quad": {
+      "name": "gauss-jacobi-quad",
+      "latest_version": "0.2.0",
+      "downloads": 28,
+      "recent_downloads": 7,
+      "versions": 1,
+      "url": "https://crates.io/crates/gauss-jacobi-quad",
+      "status": "ok",
+      "fetched_at": "2026-12-14T00:29:21Z"
+    }
+  },
+  "pypi": {
+    "gauss-jacobi-quad": {
+      "name": "gauss-jacobi-quad",
+      "url": "https://pypi.org/project/gauss-jacobi-quad/",
+      "latest_version": "0.2.10",
+      "releases": 7,
+      "last_day": 5,
+      "last_week": 158,
+      "last_month": 217,
+      "downloads": 1564,
+      "status": "ok",
+      "fetched_at": "2026-12-14T00:29:21Z"
+    }
+  },
+  "conda_forge": {},
+  "npm": {},
+  "cran": {},
+  "github": {
+    "repo": "HaoZeke/GaussJacobiQuad",
+    "url": "https://github.com/HaoZeke/GaussJacobiQuad",
+    "stars": 5,
+    "forks": 0,
+    "watchers": 2,
+    "open_issues": 8,
+    "release_count": 12,
+    "latest_tag": "v0.2.10",
+    "release_downloads": 0,
+    "contributors": 1,
+    "status": "ok",
+    "fetched_at": "2026-12-14T00:29:21Z"
+  },
+  "scholarly": {
+    "works": [
+      {
+        "doi": "10.5281/zenodo.8285112",
+        "label": "10.5281/zenodo.8285112",
+        "kind": "paper",
+        "own": true,
+        "crossref_citations": 0,
+        "openalex_citations": 0,
+        "citations": 0,
+        "status": "ok",
+        "fetched_at": "2026-12-14T00:29:21Z"
+      }
+    ],
+    "zenodo": [],
+    "total_citations": 0,
+    "zenodo_downloads": 0,
+    "zenodo_views": 0,
+    "status": "ok",
+    "fetched_at": "2026-12-14T00:29:21Z"
+  },
+  "antics": {
+    "mode": "dashboard",
+    "period": "30d",
+    "embed": false,
+    "domain": "gjq.rgoswami.me",
+    "dashboard_url": "https://antics.turtletech.us",
+    "visitor_days": 0,
+    "pageviews": 0,
+    "top_pages": [],
+    "top_sources": [],
+    "top_countries": [],
+    "status": "ok",
+    "fetched_at": "2026-12-14T00:29:21Z"
+  },
+  "ecosystems": [],
+  "totals": {
+    "all_downloads": 1592,
+    "crates_downloads": 28,
+    "pypi_downloads": 1564,
+    "conda_forge_downloads": 0,
+    "github_release_downloads": 0,
+    "zenodo_downloads": 0,
+    "citations": 0
+  },
+  "history": [
+    {
+      "date": "2026-12-14",
+      "all_downloads": 1592,
+      "crates_downloads": 28,
+      "pypi_downloads": 1564,
+      "conda_forge_downloads": 0,
+      "github_releases": 0,
+      "github_stars": 5,
+      "citations": 0,
+      "antics_visitor_days": 0,
+      "antics_pageviews": 0
+    }
+  ]
+}

@@ -18,6 +18,7 @@ optional auto selection, Coarray Fortran paths, and C/Python surfaces.
 | Why these methods / auto policy | [[file:explanation/methods.org][Explanation · Methods]] |
 | API surfaces and method strings | [[file:reference/fortran-api.org][Reference · Fortran]], [[file:reference/c-api.org][C]], [[file:reference/python-api.org][Python]], [[file:reference/method-names.org][method names]] |
 | Cite software and literature | [[file:explanation/citation.org][Explanation · Citation]] · [[file:../refs.bib][refs.bib]] |
+| Downloads and releases | [[file:stats.org][Usage statistics]] |
 
 * Features
 
@@ -52,7 +53,7 @@ call gauss_jacobi_rule(n, 0.5_dp, 0.5_dp, x, w, "glr")  ! forced
 #+end_src
 
 API HTML (Doxygen) is the site root
-([[https://haozeke.github.io/GaussJacobiQuad/][haozeke.github.io/GaussJacobiQuad]]).
+([[https://gjq.rgoswami.me/][gjq.rgoswami.me]]).
 This narrative sits at =/narrative/=. Build both with
 =./docs/scripts/build_docs.sh= (=apidocs/Doxygen-GaussJacobiQuad.cfg=).
 

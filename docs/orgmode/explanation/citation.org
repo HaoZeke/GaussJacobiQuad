@@ -12,8 +12,8 @@ See also =CITATION.cff= in the repository root.
 
 * Method literature
 
-Primary papers for each algorithm live in the ookcite collection
-*=GaussJacobiQuad=* and are exported to [[file:../../refs.bib][docs/refs.bib]].
+Use the key for the algorithm you ran. The [[file:../../refs.bib][repository bibliography]]
+has the keys used in this table.
 
 | Method | BibTeX key (see =refs.bib=) |
 |--------|------------------------------|
@@ -24,4 +24,14 @@ Primary papers for each algorithm live in the ookcite collection
 | =bogaert= | =bogaertIterationfreeComputationGausslegendre2014= |
 | =glr= | =glaserFastAlgorithmCalculation2007= |
 
-Full APA list: [[file:methods.org][Explanation · Methods]] § References.
+See the [[file:methods.org][methods guide]] for the formatted references.
+
+* Search the papers
+
+#+begin_export html
+<p><a href="https://ookcite.turtletech.us/shared/SFBfUv4uXvLa">Open the GaussJacobiQuad papers in OokCite</a> ·
+<a href="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/export.bib" download>Download the collection as BibTeX</a></p>
+<iframe title="Search the GaussJacobiQuad papers" src="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/embed?theme=auto&amp;group=year&amp;search=true&amp;bibtex=true&amp;export=true"
+        width="100%" height="585" loading="lazy" referrerpolicy="no-referrer"
+        style="display:block;border:0;max-width:100%;margin-block:1rem" data-ookcite-embed="true"></iframe>
+#+end_export

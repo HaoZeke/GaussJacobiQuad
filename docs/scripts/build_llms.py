@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 ORG = DOCS / "orgmode"
-BASE_URL = "https://haozeke.github.io/GaussJacobiQuad"
+BASE_URL = "https://gjq.rgoswami.me"
 
 
 def build_llms_full() -> str:
@@ -77,6 +77,8 @@ def main() -> int:
     robots_txt = (DOCS / "robots.txt").read_text(encoding="utf-8")
     llms_full = build_llms_full()
     sitemap_xml = build_sitemap(out, base)
+    for name in ("refs.bib", "stats.json"):
+        (out / name).write_bytes((DOCS / name).read_bytes())
 
     (out / "llms.txt").write_text(llms_txt, encoding="utf-8")
     (out / "llms-full.txt").write_text(llms_full, encoding="utf-8")

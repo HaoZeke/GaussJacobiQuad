@@ -2,8 +2,8 @@ User-agent: *
 Allow: /
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 
-Sitemap: https://haozeke.github.io/GaussJacobiQuad/sitemap.xml
+Sitemap: https://gjq.rgoswami.me/sitemap.xml
 
 # Machine-readable documentation indices:
-#   https://haozeke.github.io/GaussJacobiQuad/llms.txt
-#   https://haozeke.github.io/GaussJacobiQuad/llms-full.txt
+#   https://gjq.rgoswami.me/llms.txt
+#   https://gjq.rgoswami.me/llms-full.txt

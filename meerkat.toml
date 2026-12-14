@@ -1,0 +1,26 @@
+schema_version = 1
+
+[project]
+name = "GaussJacobiQuad"
+slug = "gjq"
+docs_url = "https://gjq.rgoswami.me"
+repo = "HaoZeke/GaussJacobiQuad"
+
+[registries]
+pypi = ["gauss-jacobi-quad"]
+crates = ["gauss-jacobi-quad"]
+
+[scholarly]
+dois = ["10.5281/zenodo.8285112"]
+
+[antics]
+mode = "dashboard"
+domain = "gjq.rgoswami.me"
+embed = false
+
+[output]
+format = "org"
+json = "docs/stats.json"
+svg = "docs/build/meerkat/adoption_summary.svg"
+page = "docs/build/meerkat/stats.org"
+stats_json_url = "https://gjq.rgoswami.me/stats.json"
