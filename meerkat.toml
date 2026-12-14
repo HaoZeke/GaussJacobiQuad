@@ -12,6 +12,9 @@ crates = ["gauss-jacobi-quad"]
 
 [scholarly]
 dois = ["10.5281/zenodo.8285112"]
+zenodo_records = [
+  { record_id = "8285112", label = "GaussJacobiQuad I (Zenodo)" },
+]
 
 [antics]
 mode = "dashboard"

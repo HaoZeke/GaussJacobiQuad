@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-14T00:29:21Z",
+  "updated_utc": "2026-12-14T01:07:21Z",
   "project": {
     "name": "GaussJacobiQuad",
     "slug": "gjq",
@@ -16,7 +16,7 @@
       "versions": 1,
       "url": "https://crates.io/crates/gauss-jacobi-quad",
       "status": "ok",
-      "fetched_at": "2026-12-14T00:29:21Z"
+      "fetched_at": "2026-12-14T01:07:21Z"
     }
   },
   "pypi": {
@@ -30,7 +30,7 @@
       "last_month": 217,
       "downloads": 1564,
       "status": "ok",
-      "fetched_at": "2026-12-14T00:29:21Z"
+      "fetched_at": "2026-12-14T01:07:21Z"
     }
   },
   "conda_forge": {},
@@ -48,7 +48,7 @@
     "release_downloads": 0,
     "contributors": 1,
     "status": "ok",
-    "fetched_at": "2026-12-14T00:29:21Z"
+    "fetched_at": "2026-12-14T01:07:21Z"
   },
   "scholarly": {
     "works": [
@@ -61,15 +61,26 @@
         "openalex_citations": 0,
         "citations": 0,
         "status": "ok",
-        "fetched_at": "2026-12-14T00:29:21Z"
+        "fetched_at": "2026-12-14T01:07:21Z"
       }
     ],
-    "zenodo": [],
+    "zenodo": [
+      {
+        "record_id": "8285112",
+        "doi": "10.5281/zenodo.8285112",
+        "label": "GaussJacobiQuad I (Zenodo)",
+        "note": "",
+        "unique_downloads": 32,
+        "unique_views": 159,
+        "status": "ok",
+        "fetched_at": "2026-12-14T01:07:21Z"
+      }
+    ],
     "total_citations": 0,
-    "zenodo_downloads": 0,
-    "zenodo_views": 0,
+    "zenodo_downloads": 32,
+    "zenodo_views": 159,
     "status": "ok",
-    "fetched_at": "2026-12-14T00:29:21Z"
+    "fetched_at": "2026-12-14T01:07:21Z"
   },
   "antics": {
     "mode": "dashboard",
@@ -83,22 +94,22 @@
     "top_sources": [],
     "top_countries": [],
     "status": "ok",
-    "fetched_at": "2026-12-14T00:29:21Z"
+    "fetched_at": "2026-12-14T01:07:21Z"
   },
   "ecosystems": [],
   "totals": {
-    "all_downloads": 1592,
+    "all_downloads": 1624,
     "crates_downloads": 28,
     "pypi_downloads": 1564,
     "conda_forge_downloads": 0,
     "github_release_downloads": 0,
-    "zenodo_downloads": 0,
+    "zenodo_downloads": 32,
     "citations": 0
   },
   "history": [
     {
       "date": "2026-12-14",
-      "all_downloads": 1592,
+      "all_downloads": 1624,
       "crates_downloads": 28,
       "pypi_downloads": 1564,
       "conda_forge_downloads": 0,

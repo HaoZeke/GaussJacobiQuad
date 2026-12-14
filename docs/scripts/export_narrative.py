@@ -101,8 +101,11 @@ def prepare_doxygen() -> None:
     )
 
 
-def usage_table() -> str:
-    stats = json.loads((ROOT / "docs" / "stats.json").read_text(encoding="utf-8"))
+def load_stats() -> dict:
+    return json.loads((ROOT / "docs" / "stats.json").read_text(encoding="utf-8"))
+
+
+def usage_table(stats: dict) -> str:
     counts = stats["totals"]
     return (
         "<table><caption>Downloads on record, "
@@ -113,6 +116,72 @@ def usage_table() -> str:
         f'<td>{counts["pypi_downloads"]:,}</td></tr>'
         '<tr><th scope="row">crates.io</th>'
         f'<td>{counts["crates_downloads"]:,}</td></tr></tbody></table>'
+    )
+
+
+def adoption_summary(stats: dict, img_href: str) -> str:
+    """Summary table and download chart for the usage page."""
+    totals = stats["totals"]
+    github = stats.get("github") or {}
+    scholarly = stats.get("scholarly") or {}
+    works = [
+        row
+        for row in scholarly.get("works", [])
+        if isinstance(row, dict) and row.get("own", True)
+    ]
+    zenodo_downloads = int(
+        scholarly.get("zenodo_downloads") or totals.get("zenodo_downloads") or 0
+    )
+    zenodo_views = int(scholarly.get("zenodo_views") or 0)
+    channels: list[str] = []
+    if stats.get("pypi"):
+        channels.append("PyPI")
+    if stats.get("crates"):
+        channels.append("crates.io")
+    if zenodo_downloads:
+        channels.append("Zenodo")
+    if github:
+        channels.append("GitHub")
+    scope = " + ".join(channels)
+    rows = (
+        ("Total downloads", f"{int(totals['all_downloads']):,}", scope),
+        (
+            "GitHub community",
+            (
+                f"{int(github.get('stars', 0)):,} stars | "
+                f"{int(github.get('forks', 0)):,} forks"
+            ),
+            (
+                f"{int(github.get('release_count', 0))} releases "
+                f"({github.get('latest_tag', 'n/a')})"
+            ),
+        ),
+        (
+            "Scholarly citations",
+            f"{int(totals.get('citations', 0)):,}",
+            f"{len(works)} tracked DOI",
+        ),
+        (
+            "Zenodo archive",
+            f"{zenodo_downloads:,} unique downloads",
+            f"{zenodo_views:,} unique views",
+        ),
+    )
+    body = "".join(
+        "<tr>" f'<th scope="row">{label}</th><td>{value}</td><td>{detail}</td>' "</tr>"
+        for label, value, detail in rows
+    )
+    updated = str(stats.get("updated_utc", ""))[:10]
+    return (
+        "<table><caption>Adoption summary</caption>"
+        '<thead><tr><th scope="col">Metric</th>'
+        '<th scope="col">Value</th><th scope="col">Scope</th></tr></thead>'
+        f"<tbody>{body}</tbody></table>"
+        f'<figure><img src="{img_href}" '
+        'alt="Cumulative downloads by distribution channel">'
+        "<figcaption>Cumulative tracked downloads as of "
+        f"{updated} UTC.</figcaption>"
+        "</figure>"
     )
 
 
@@ -166,7 +235,12 @@ def export_one(src: Path) -> None:
         html = re.sub(r"href='([^']+)\.org'", r"href='\1.html'", html)
         html = html.replace("</head>", TRACKER + "\n</head>", 1)
         if rel == "stats.org":
-            html = html.replace("<!-- usage-table -->", usage_table())
+            stats = load_stats()
+            chart = prefix + "adoption_summary.svg"
+            html = html.replace(
+                "<!-- usage-table -->",
+                usage_table(stats) + adoption_summary(stats, chart),
+            )
         html = html.replace("</body>", credits(prefix) + "\n</body>", 1)
         if "<body>" in html:
             html = html.replace("<body>", "<body>\n" + nav + "\n", 1)
@@ -185,6 +259,9 @@ def main() -> int:
     prepare_doxygen()
     SITE.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "docs" / "badges", SITE / "badges", dirs_exist_ok=True)
+    chart = ROOT / "docs" / "build" / "meerkat" / "adoption_summary.svg"
+    if chart.is_file():
+        shutil.copyfile(chart, SITE / "adoption_summary.svg")
     (SITE / "style.css").write_text(CSS, encoding="utf-8")
     org_files = sorted(ORG.rglob("*.org"))
     print(
