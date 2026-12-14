@@ -10,7 +10,7 @@
 !> Version constants for the library.
 !> Checked in so fpm, which has no configure_file, builds the same values
 !> meson checks against the project version. scripts/set_version.sh updates
-!> the three integers and the string together with fpm.toml and meson.build.
+!> the three integers and the string together with the other release files.
 !>
 !> Compact form matches tblite: 10000 * major + 100 * minor + patch.
 !> Each component must be in 0..99. A larger value collides

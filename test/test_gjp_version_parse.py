@@ -101,6 +101,7 @@ class VersionParseTests(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
                     _copy_apply_tree(root)
+                    snapshot = _package_snapshot(root)
                     proc = _apply(root, version)
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     self.assertEqual(proc.stdout.strip(), "1 2 0")
@@ -112,6 +113,7 @@ class VersionParseTests(unittest.TestCase):
                     town = (root / "towncrier.toml").read_text()
                     self.assertIn(f'version = "{version}"', town)
                     self.assertNotIn('version = "1.2.0"', town)
+                    self._check_package_versions(root, version, snapshot)
                     self.assertIn(f"version: '{version}'", meson)
                     self.assertIn(f'gjp_version_string = "{version}"', source)
                     self.assertIn("gjp_version_major = 1", source)
@@ -122,37 +124,202 @@ class VersionParseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _copy_apply_tree(root)
-            before = {
-                rel: (root / rel).read_text()
-                for rel in (
-                    "fpm.toml",
-                    "meson.build",
-                    "src/gjp_version.f90",
-                    "towncrier.toml",
-                )
-            }
+            watched = (
+                "fpm.toml",
+                "meson.build",
+                "src/gjp_version.f90",
+                "towncrier.toml",
+                *(rel for rel, _pattern, _template in _PACKAGE_VERSION_FILES),
+            )
+            before = {rel: (root / rel).read_text() for rel in watched}
             proc = _apply(root, "1.2.3.4")
             self.assertNotEqual(proc.returncode, 0)
             for rel, text in before.items():
                 self.assertEqual((root / rel).read_text(), text)
+
+    def test_apply_rejects_unmapped_spelling_without_writing(self):
+        for version in ("1.2.0.post1", "1.2.0.rc1"):
+            with self.subTest(version=version):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    _copy_apply_tree(root)
+                    before = {rel: (root / rel).read_text() for rel in _APPLY_FILES}
+                    proc = _apply(root, version)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(version, proc.stderr)
+                    for rel, text in before.items():
+                        self.assertEqual((root / rel).read_text(), text)
 
     def test_apply_rewrites_towncrier(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _copy_apply_tree(root)
             before = (root / "towncrier.toml").read_text()
-            meson = (root / "meson.build").read_text()
-            match = re.search(r"version:\s*'([^']+)'", meson)
+            # The release hook rewrites this string. Pinning a past release
+            # (0.2.6, then 0.2.8) fails on the next bump.
+            match = re.search(r'(?m)^version = "([^"]+)"', before)
             self.assertIsNotNone(match)
-            old_version = f'version = "{match.group(1)}"'
-            self.assertIn(old_version, before)
+            previous = match.group(1)
+            self.assertNotEqual(previous, "9.9.9")
+            snapshot = _package_snapshot(root)
             proc = _apply(root, "9.9.9")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.strip(), "9 9 9")
             after = (root / "towncrier.toml").read_text()
             self.assertIn('version = "9.9.9"', after)
-            self.assertNotIn(old_version, after)
+            self.assertNotIn(f'version = "{previous}"', after)
             self.assertIn('version = "9.9.9"', (root / "fpm.toml").read_text())
+            self._check_package_versions(root, "9.9.9", snapshot)
+
+    def test_apply_writes_semver_cargo_and_second_apply_is_noop(self):
+        cases = {
+            "9.9.9": "9.9.9",
+            "1.2.0rc1": "1.2.0-rc.1",
+            "1.2.0rc.1": "1.2.0-rc.1",
+            "1.2.0a2": "1.2.0-alpha.2",
+            "1.2.0b3": "1.2.0-beta.3",
+            "1.2.0.dev4": "1.2.0-dev.4",
+            "1.2.0.dev1": "1.2.0-dev.1",
+        }
+        for version, semver in cases.items():
+            with self.subTest(version=version):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    _copy_apply_tree(root)
+                    snapshot = _package_snapshot(root)
+                    proc = _apply(root, version)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self._check_package_versions(root, version, snapshot)
+                    cargo = (
+                        root / "crates" / "gauss-jacobi-quad" / "Cargo.toml"
+                    ).read_text()
+                    self.assertRegex(cargo, rf'(?m)^version = "{re.escape(semver)}"')
+                    lock = (root / "Cargo.lock").read_text()
+                    self.assertIn(
+                        f'name = "gauss-jacobi-quad"\nversion = "{semver}"',
+                        lock,
+                    )
+                    pep440 = _pep440_form(version)
+                    pyproject = (root / "pyproject.toml").read_text()
+                    self.assertIn(f'version = "{pep440}"', pyproject)
+                    meson = (root / "meson.build").read_text()
+                    self.assertIn(f"version: '{pep440}'", meson)
+                    core = (root / "python/src/gauss_jacobi_quad/_core.c").read_text()
+                    needle = (
+                        "PyModule_AddStringConstant"
+                        f'(module, "__version__", "{pep440}")'
+                    )
+                    self.assertIn(needle, core)
+                    fpm = (root / "fpm.toml").read_text()
+                    triple = semver.split("-", 1)[0]
+                    self.assertIn(f'version = "{triple}"', fpm)
+                    tbump = (root / "tbump.toml").read_text()
+                    self.assertRegex(tbump, rf'(?m)^current = "{re.escape(triple)}"')
+                    after = {rel: (root / rel).read_bytes() for rel in _APPLY_FILES}
+                    again = _apply(root, version)
+                    self.assertEqual(again.returncode, 0, again.stderr)
+                    for rel, blob in after.items():
+                        self.assertEqual((root / rel).read_bytes(), blob)
+
+    def _check_package_versions(self, root, version, snapshot):
+        for rel, pattern, template in _PACKAGE_VERSION_FILES:
+            with self.subTest(file=rel):
+                text = snapshot[rel]
+                match = re.search(pattern, text)
+                self.assertIsNotNone(match)
+                old = template.format(match.group(1))
+                if rel in _RUST_VERSION_FILES:
+                    written = _semver_form(version)
+                elif rel in _TRIPLE_VERSION_FILES:
+                    written = _semver_form(version).split("-", 1)[0]
+                else:
+                    written = _pep440_form(version)
+                new = template.format(written)
+                self.assertIn(old, text)
+                expected = text.replace(old, new, 1)
+                self.assertNotEqual(expected, text)
+                self.assertEqual((root / rel).read_text(), expected)
+
+
+_RUST_VERSION_FILES = {
+    "crates/gauss-jacobi-quad/Cargo.toml",
+    "Cargo.lock",
+}
+_TRIPLE_VERSION_FILES = {"tbump.toml"}
+
+
+def _pep440_form(version: str) -> str:
+    """PEP 440 spelling the apply test expects outside Cargo."""
+    match = re.fullmatch(
+        r"(\d+\.\d+\.\d+)(a|b|rc)\.(\d+)",
+        version,
+        flags=re.IGNORECASE,
+    )
+    if match is None:
+        return version
+    release, tag, num = match.groups()
+    return f"{release}{tag.lower()}{num}"
+
+
+def _semver_form(version: str) -> str:
+    """SemVer spelling the apply test expects in the Cargo files."""
+    version = _pep440_form(version)
+    match = re.fullmatch(
+        r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+)|\.dev(\d+))",
+        version,
+        flags=re.IGNORECASE,
+    )
+    if match is None:
+        return version
+    release, tag, num, dev = match.groups()
+    if dev is not None:
+        return f"{release}-dev.{dev}"
+    name = {"a": "alpha", "b": "beta", "rc": "rc"}[tag.lower()]
+    return f"{release}-{name}.{num}"
+
+
+_PACKAGE_VERSION_FILES = (
+    (
+        "pyproject.toml",
+        r'(?m)^version = "([^"]+)"',
+        'version = "{}"',
+    ),
+    (
+        "crates/gauss-jacobi-quad/Cargo.toml",
+        r'(?m)^version = "([^"]+)"',
+        'version = "{}"',
+    ),
+    (
+        "Cargo.lock",
+        r'name = "gauss-jacobi-quad"\nversion = "([^"]+)"',
+        'name = "gauss-jacobi-quad"\nversion = "{}"',
+    ),
+    (
+        "python/src/gauss_jacobi_quad/_core.c",
+        r'PyModule_AddStringConstant\(module, "__version__", "([^"]+)"\)',
+        'PyModule_AddStringConstant(module, "__version__", "{}")',
+    ),
+    (
+        "python/src/gauss_jacobi_quad/__init__.py",
+        r'__version__ = getattr\(_core, "__version__", "([^"]+)"\)',
+        '__version__ = getattr(_core, "__version__", "{}")',
+    ),
+    (
+        "interfaces/PyInterface/gauss_jacobi_quad.py",
+        r'(?m)^__version__ = "([^"]+)"',
+        '__version__ = "{}"',
+    ),
+    (
+        "python/tests/test_package.py",
+        r'assert __version__ == "([^"]+)"',
+        'assert __version__ == "{}"',
+    ),
+    (
+        "tbump.toml",
+        r'(?m)^current = "([^"]+)"',
+        'current = "{}"',
+    ),
+)
 
 
 _APPLY_FILES = (
@@ -163,7 +330,15 @@ _APPLY_FILES = (
     "src/gjp_version.f90",
     "scripts/parse_gjp_version.py",
     "towncrier.toml",
+    *(rel for rel, _pattern, _template in _PACKAGE_VERSION_FILES),
 )
+
+
+def _package_snapshot(root: Path) -> dict:
+    return {
+        rel: (root / rel).read_text()
+        for rel, _pattern, _template in _PACKAGE_VERSION_FILES
+    }
 
 
 def _copy_apply_tree(dest: Path) -> None:

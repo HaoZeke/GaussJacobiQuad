@@ -11,7 +11,9 @@
 # a REL: commit. Those steps are now pre_bump_hooks in cog.toml.
 
 [version]
-current = "0.2.6"
+# set_version.sh writes this release triple. The regex below is
+# major.minor.patch, so current stores that triple.
+current = "0.2.10"
 
 # Example of a semver regexp.
 # Make sure this matches current_version before
@@ -31,12 +33,45 @@ tag_template = "v{new_version}"
 # For each file to patch, add a [[file]] config
 # section containing the path of the file, relative to the
 # tbump.toml location.
-[[file]]
-src = "apidocs/Doxygen-GaussJacobiQuad.cfg"
+# scripts/set_version.sh is the bump path. A tbump version_template formats
+# regex groups. The PEP 440 channels a, b, rc, and .dev need the SemVer
+# words alpha, beta, rc, and dev, which set_version.sh writes into
+# Cargo.toml and Cargo.lock. Entries below are the PEP 440 files.
+
 [[file]]
 src = "fpm.toml"
 [[file]]
+src = "towncrier.toml"
+[[file]]
 src = "meson.build"
+[[file]]
+src = "pyproject.toml"
+[[file]]
+src = "apidocs/Doxygen-GaussJacobiQuad.cfg"
+[[file]]
+src = "CITATION.cff"
+[[file]]
+src = "src/gjp_version.f90"
+[[file]]
+src = "src/gjp_version.f90"
+search = "gjp_version_major = {current_version}"
+version_template = "{major}"
+[[file]]
+src = "src/gjp_version.f90"
+search = "gjp_version_minor = {current_version}"
+version_template = "{minor}"
+[[file]]
+src = "src/gjp_version.f90"
+search = "gjp_version_patch = {current_version}"
+version_template = "{patch}"
+[[file]]
+src = "python/src/gauss_jacobi_quad/_core.c"
+[[file]]
+src = "python/src/gauss_jacobi_quad/__init__.py"
+[[file]]
+src = "interfaces/PyInterface/gauss_jacobi_quad.py"
+[[file]]
+src = "python/tests/test_package.py"
 
 # before_commit is the retired tbump hook key. License refresh and
 # towncrier live in cog.toml pre_bump_hooks. Do not add a second recipe here.

@@ -1,0 +1,1 @@
+The Python package version matches the release. A version bump rewrites pyproject.toml and the Python version strings as PEP 440, the gauss-jacobi-quad crate as SemVer, and tbump.toml current as the release triple.

@@ -5,8 +5,8 @@
 GaussJacobiQuad releases are driven by [[https://docs.cocogitto.io/][cocogitto (=cog=)]]
 for semver inference, version-file updates, and annotated tags.
 [[https://towncrier.readthedocs.io/][towncrier]] owns the curated user-facing
-notes in =NEWS.md= via fragments in =newsfragments/=. There is *no* separate
-=tbump= step; that tool was retired in favour of this single path.
+notes in =NEWS.md= via fragments in =newsfragments/=. =scripts/set_version.sh=
+is the bump path for version files. =tbump= is limited to the PEP 440 files.
 
 Configuration lives in =cog.toml= and =towncrier.toml=. Version strings are
 patched by =scripts/set_version.sh=.
@@ -17,7 +17,7 @@ patched by =scripts/set_version.sh=.
 |------+------+--------------|
 | *cog* | Conventional-commit lint, semver choice, tag =vX.Y.Z=, release commit | =NEWS.md= body (disabled via =disable_changelog = true=) |
 | *towncrier* | =NEWS.md= sections from =newsfragments/*= | Git tags / semver |
-| *set_version.sh* | =fpm.toml= (major.minor.patch), =towncrier.toml= (full version, rc suffix kept), =meson.build=, =src/gjp_version.f90=, Doxygen =PROJECT_NUMBER=, =CITATION.cff= | Commit message / tag |
+| *set_version.sh* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=v= prefix), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
 | *add_headers.py* | MIT license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
 | *GitHub Actions* (=release.yml=) | GitHub Release on =v*= tag push (Zenodo DOI minting) | Choosing the version |
 
@@ -90,11 +90,29 @@ What happens (from =cog.toml= =pre_bump_hooks=, then cog itself):
 
 1. *Version pick* -- semver increment from conventional commits since the latest
    =v*= tag (or from your explicit flag).
-2. *=scripts/set_version.sh=* -- writes the release triple =X.Y.Z= into
-   =fpm.toml= (fpm rejects pre-release text), the full version, rc suffix
-   kept, into =towncrier.toml=, and the project version into =meson.build=,
-   =src/gjp_version.f90=, =apidocs/Doxygen-GaussJacobiQuad.cfg=, and =v= plus
-   the project version, rc suffix kept, into =CITATION.cff=.
+2. *=scripts/set_version.sh=* writes the release triple =X.Y.Z= into
+   =fpm.toml= (fpm rejects pre-release text) and into =tbump.toml=
+   =current=. The regex in =tbump.toml= is major.minor.patch, so
+   =current= stores that triple and a plain bump such as =0.2.11= moves
+   it with the other files. The file stays in the tree as the PEP 440
+   file list. The =tbump= command stays off the release path.
+   =scripts/set_version.sh= writes the PEP 440 version
+   into =towncrier.toml=, =meson.build=, the =gjp_version_string= in
+   =src/gjp_version.f90= (the three integers stay the release triple),
+   =PROJECT_NUMBER= in =apidocs/Doxygen-GaussJacobiQuad.cfg=,
+   =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, the fallback
+   in =python/src/gauss_jacobi_quad/__init__.py=,
+   =interfaces/PyInterface/gauss_jacobi_quad.py=, and
+   =python/tests/test_package.py=. =CITATION.cff= receives =v= plus that
+   PEP 440 version. =crates/gauss-jacobi-quad/Cargo.toml= and the
+   =gauss-jacobi-quad= entry in =Cargo.lock= receive the SemVer spelling:
+   =1.2.0a2=, =1.2.0b3=, =1.2.0rc1=, and =1.2.0.dev4= become
+   =1.2.0-alpha.2=, =1.2.0-beta.3=, =1.2.0-rc.1=, and =1.2.0-dev.4=.
+   =1.2.0rc.1= is stored as =1.2.0rc1= on the PEP 440 files and as
+   =1.2.0-rc.1= on the crate. =1.2.0.dev1= stays =1.2.0.dev1= on the PEP
+   440 files and is =1.2.0-dev.1= on the crate. A plain =X.Y.Z= is the
+   same text in both spellings. A spelling with no SemVer form exits
+   before any file is written.
 3. *License headers* -- =scripts/add_headers.py= refreshes Fortran, C, Rust, and
    Python license banners.
 4. *towncrier* -- consumes =newsfragments/*=, prepends a dated section to
@@ -180,6 +198,12 @@ Run header refresh (or a full =cog bump=) before vendoring into other projects.
 
 * Deprecated: tbump
 
+=scripts/set_version.sh= is the bump path. =tbump.toml= stays as the PEP
+440 file list, and =set_version.sh= rewrites its =current= key to the
+release triple. Its =version_template= formats regex groups, so the Cargo
+package version and the =gauss-jacobi-quad= entry in =Cargo.lock= (the
+SemVer spelling of a PEP 440 pre-release) are written by =set_version.sh=.
+
 The former =tbump.toml= flow (=tbump= + =REL:= commits + ad-hoc towncrier
-invocation) is superseded by =cog bump=. Do not run =tbump= on this
-repository; it would diverge version sources and commit conventions.
+invocation) is superseded by =cog bump=. Running =tbump= diverges version
+sources and commit conventions.
