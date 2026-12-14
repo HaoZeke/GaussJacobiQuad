@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,7 @@ CSS = (
 
 def credits(prefix: str) -> str:
     template = (ROOT / "docs" / "credits.html").read_text(encoding="utf-8")
+    template = template.replace("@BADGES@", prefix + "badges/")
     return template.replace("@CITE@", prefix + "explanation/citation.html").replace(
         "@STATS@", prefix + "stats.html"
     )
@@ -182,6 +184,7 @@ def main() -> int:
         return 1
     prepare_doxygen()
     SITE.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ROOT / "docs" / "badges", SITE / "badges", dirs_exist_ok=True)
     (SITE / "style.css").write_text(CSS, encoding="utf-8")
     org_files = sorted(ORG.rglob("*.org"))
     print(
