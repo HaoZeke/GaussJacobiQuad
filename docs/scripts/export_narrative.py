@@ -54,7 +54,8 @@ CSS = (
     "    --bg: #121212; --code-bg: #1e1e1e; }\n"
     "}\n"
     "body { overflow-wrap: anywhere;\n"
-    "  font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; line-height: 1.55;\n"
+    "  font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;\n"
+    "  line-height: 1.55;\n"
     "  max-width: 52rem; margin: 1.5rem auto; padding: 0 1rem;\n"
     "  color: var(--fg); background: var(--bg); }\n"
     "a { color: var(--link); }\n"
@@ -102,9 +103,10 @@ def usage_table() -> str:
     stats = json.loads((ROOT / "docs" / "stats.json").read_text(encoding="utf-8"))
     counts = stats["totals"]
     return (
-        '<table><caption>Downloads on record, '
+        "<table><caption>Downloads on record, "
         f'{stats["updated_utc"][:10]} UTC</caption>'
-        '<thead><tr><th scope="col">Source</th><th scope="col">Downloads</th></tr></thead>'
+        '<thead><tr><th scope="col">Source</th>'
+        '<th scope="col">Downloads</th></tr></thead>'
         '<tbody><tr><th scope="row">PyPI</th>'
         f'<td>{counts["pypi_downloads"]:,}</td></tr>'
         '<tr><th scope="row">crates.io</th>'
