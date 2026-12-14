@@ -5,9 +5,7 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   refresh-stats:
@@ -18,8 +16,10 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
 
-      - name: Fetch registry, GitHub, and Antics stats
+      - name: Fetch registry, GitHub, and Zenodo stats
         uses: TurtleTech-ehf/meerkat@fabc4405b06f84faa9a1844fda82baf00562c15a # v1
         with:
           config: meerkat.toml
