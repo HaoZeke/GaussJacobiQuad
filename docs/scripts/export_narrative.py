@@ -140,8 +140,8 @@ def adoption_summary(stats: dict, img_href: str) -> str:
         channels.append("crates.io")
     if zenodo_downloads:
         channels.append("Zenodo")
-    if github:
-        channels.append("GitHub")
+    if int(totals.get("github_release_downloads") or 0):
+        channels.append("GitHub releases")
     scope = " + ".join(channels)
     rows = (
         ("Total downloads", f"{int(totals['all_downloads']):,}", scope),

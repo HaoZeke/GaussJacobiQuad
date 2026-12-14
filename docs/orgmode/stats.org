@@ -1,7 +1,7 @@
 #+TITLE: GaussJacobiQuad downloads
 #+OPTIONS: toc:nil num:nil author:nil
 
-Meerkat collects public counts from [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] and [[https://crates.io/crates/gauss-jacobi-quad][crates.io]].
+Meerkat collects public counts from [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]], [[https://crates.io/crates/gauss-jacobi-quad][crates.io]], and the [[https://doi.org/10.5281/zenodo.8285112][Zenodo archive]].
 A build server can fetch the same package many times. These counts include
 repeat downloads and exclude copies built directly from the Fortran source.
 
