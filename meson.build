@@ -293,6 +293,16 @@ if not _py_pkg
   )
   test('scale_interval', test_scale)
 
+  test_glr_caf_large = executable('test_glr_caf_large',
+    sources: ['test/test_glr_caf_large.f90'],
+    fortran_args: _args,
+    link_with: [gjplib],
+    dependencies: _deps,
+    link_language: 'fortran',
+    install: false,
+  )
+  test('glr_caf_large', test_glr_caf_large, timeout: 180)
+
   test_c_version = executable('test_c_version',
     sources: ['interfaces/CInterface/test_c_version.c', gjp_version_h],
     c_args: [

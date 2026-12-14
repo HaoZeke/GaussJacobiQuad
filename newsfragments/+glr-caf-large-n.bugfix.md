@@ -1,0 +1,1 @@
+Fixed `glr_caf` nodes for large order and for large Jacobi parameters. Newton starts from the Hale-Townsend cosine guess. When the larger parameter exceeds 10, a Sturm count rejects a neighbour zero and bisection restores that index.

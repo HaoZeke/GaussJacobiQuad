@@ -22,9 +22,12 @@
 !> for P and P′.
 !>
 !> Serial =glr=: true sequential Prüfer phase-by-π march (GLR).
-!> Multi-image =glr_caf=: independent k-th root asymptotics + Newton (HT-style
-!> partition of root indices). Phase marching is inherently serial; CAF uses the
-!> same Newton polish / weight formula with parallel starters.
+!> Multi-image =glr_caf=: each image polishes the root indices it owns.
+!> The initial guess is the Hale-Townsend cosine expansion used by the
+!> recurrence method, followed by Newton and the same weight formula.
+!> When the larger parameter exceeds 10 the cosine guess sits about half a
+!> spacing off the true zero, so a Sturm count rejects a neighbour and
+!> bisection restores that index.
 !> DOI: 10.1137/06067016x (Glaser–Liu–Rokhlin 2007); see docs/refs.bib key glaserFastAlgorithmCalculation2007
 module gjp_glr
 use gjp_types, only: dp
@@ -59,9 +62,9 @@ subroutine gauss_jacobi_glr(npts, alpha, beta, x, wts)
     wts = wts * C
 end subroutine gauss_jacobi_glr
 
-!> CAF: partition root indices; each image uses independent k-th asymptotic
-!> starter + Newton polish (parallel). Under -fcoarray=single, every index is
-!> owned by image 1 (same coverage as serial independent path).
+!> CAF: partition root indices across images. Each owned index is polished
+!> with Newton from the Hale-Townsend cosine guess. With one image, image 1
+!> owns every index. Large parameters repair a neighbour zero by bisection.
 subroutine gauss_jacobi_glr_caf(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
@@ -81,9 +84,14 @@ subroutine gauss_jacobi_glr_caf(npts, alpha, beta, x, wts)
 
     do k = 1, npts
         if (.not. caf_owns_index(k, me, nimg)) cycle
-        call kth_root_starter(npts, alpha, beta, k, xk)
+        call caf_kth_guess(npts, alpha, beta, k, xk)
         call newton_polish(npts, alpha, beta, xk, dk)
-        if (k == 1) call ensure_leftmost_root(npts, alpha, beta, xk, dk)
+        if (max(alpha, beta) > 10.0_dp) then
+            if (.not. root_has_index(npts, alpha, beta, k, xk)) then
+                call bisect_kth_root(npts, alpha, beta, k, xk)
+                call newton_polish(npts, alpha, beta, xk, dk)
+            end if
+        end if
         x_c(k) = xk
         d_c(k) = dk
     end do
@@ -188,6 +196,110 @@ subroutine first_root_starter(npts, alpha, beta, x0)
     real(dp), intent(out) :: x0
     call kth_root_starter(npts, alpha, beta, 1, x0)
 end subroutine first_root_starter
+
+!> Hale-Townsend cosine guess for root k (k = 1 leftmost, k = n rightmost).
+!> The right half uses (alpha, beta). The left half uses the reflected
+!> parameters (beta, alpha) and a minus sign, matching recurrence.
+subroutine caf_kth_guess(npts, alpha, beta, k, x0)
+    integer, intent(in) :: npts, k
+    real(dp), intent(in) :: alpha, beta
+    real(dp), intent(out) :: x0
+    integer :: r
+    real(dp) :: aa, bb, sgn, denom, ang, corr
+
+    if (k > npts / 2) then
+        r = npts - k + 1
+        aa = alpha
+        bb = beta
+        sgn = 1.0_dp
+    else
+        r = k
+        aa = beta
+        bb = alpha
+        sgn = -1.0_dp
+    end if
+    denom = 2 * npts + aa + bb + 1
+    ang = (2 * r + aa - 0.5_dp) * pi / denom
+    corr = ((0.25_dp - aa**2) / tan(0.5_dp * ang) - (0.25_dp - bb**2) * tan(0.5_dp * ang)) &
+           / denom**2
+    x0 = sgn * cos(ang + corr)
+    if (x0 <= -1.0_dp) x0 = -1.0_dp + 100.0_dp * x_eps
+    if (x0 >= 1.0_dp) x0 = 1.0_dp - 100.0_dp * x_eps
+end subroutine caf_kth_guess
+
+!> True when xk lies within 1e-12 of root k (k = 1 at the left).
+logical function root_has_index(npts, alpha, beta, k, xk) result(ok)
+    integer, intent(in) :: npts, k
+    real(dp), intent(in) :: alpha, beta, xk
+    real(dp) :: xl, xr, delta
+    integer :: left, right
+
+    delta = 1.0e-12_dp
+    xl = xk - delta
+    xr = xk + delta
+    if (xl <= -1.0_dp) xl = -1.0_dp + 100.0_dp * x_eps
+    if (xr >= 1.0_dp) xr = 1.0_dp - 100.0_dp * x_eps
+    left = sturm_above(xl, npts, alpha, beta)
+    right = sturm_above(xr, npts, alpha, beta)
+    ok = left == npts - k + 1 .and. right == npts - k
+end function root_has_index
+
+!> Zeros of P_n strictly above x, from sign changes in the Jacobi recurrence.
+integer function sturm_above(x, npts, alpha, beta) result(nabove)
+    real(dp), intent(in) :: x, alpha, beta
+    integer, intent(in) :: npts
+    real(dp) :: p, pm1, pa1, prev
+    real(dp) :: A_val, B_val, C_val, D_val
+    integer :: k, i, changes
+
+    prev = 1.0_dp
+    p = 0.5_dp * (alpha - beta + (alpha + beta + 2) * x)
+    changes = 0
+    if (p /= 0.0_dp) then
+        if (prev * p < 0.0_dp) changes = 1
+        prev = p
+    end if
+    if (npts <= 1) then
+        nabove = changes
+        return
+    end if
+    pm1 = 1.0_dp
+    do k = 1, npts - 1
+        A_val = 2 * (k + 1) * (k + alpha + beta + 1) * (2 * k + alpha + beta)
+        B_val = (2 * k + alpha + beta + 1) * (alpha**2 - beta**2)
+        C_val = product([(2 * k + alpha + beta + i, i=0, 2)])
+        D_val = 2 * (k + alpha) * (k + beta) * (2 * k + alpha + beta + 2)
+        pa1 = ((B_val + C_val * x) * p - D_val * pm1) / A_val
+        pm1 = p
+        p = pa1
+        if (p == 0.0_dp) cycle
+        if (prev * p < 0.0_dp) changes = changes + 1
+        prev = p
+    end do
+    nabove = changes
+end function sturm_above
+
+!> Bracket root k by the Sturm count, then return the midpoint.
+subroutine bisect_kth_root(npts, alpha, beta, k, x0)
+    integer, intent(in) :: npts, k
+    real(dp), intent(in) :: alpha, beta
+    real(dp), intent(out) :: x0
+    real(dp) :: lo, hi, mid
+    integer :: it, need
+
+    lo = -1.0_dp + 100.0_dp * x_eps
+    hi = 1.0_dp - 100.0_dp * x_eps
+    need = npts - k + 1
+    do it = 1, 60
+        mid = 0.5_dp * (lo + hi)
+        if (sturm_above(mid, npts, alpha, beta) >= need) then
+            lo = mid
+        else
+            hi = mid
+        end if
+    end do
+    x0 = 0.5_dp * (lo + hi)
+end subroutine bisect_kth_root
 
 !> Independent starter for the k-th root (k=1 leftmost … k=n rightmost).
 !> Interior: cosθ bulk; near left use Bessel-β, near right Bessel-α.
@@ -374,14 +486,19 @@ pure real(dp) function clamp_x(x) result(y)
     if (y >= 1.0_dp) y = 1.0_dp - 10.0_dp * x_eps
 end function clamp_x
 
-subroutine newton_polish(npts, alpha, beta, xk, dk)
+subroutine newton_polish(npts, alpha, beta, xk, dk, min_it)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(inout) :: xk
     real(dp), intent(out) :: dk
+    integer, intent(in), optional :: min_it
     real(dp) :: p, pp, dx, x_old
-    integer :: it
+    integer :: it, min_steps
 
+    ! Optional extra steps run before the step-size exit. The default keeps
+    ! the exit test active on the first correction.
+    min_steps = 1
+    if (present(min_it)) min_steps = min_it
     do it = 1, newton_max_it
         call eval_jacobi_scalar(xk, npts, alpha, beta, p, pp)
         if (abs(pp) < epsilon(1.0_dp)) exit
@@ -390,6 +507,7 @@ subroutine newton_polish(npts, alpha, beta, xk, dk)
         if (abs(dx) > 0.25_dp) dx = sign(0.25_dp, dx)
         x_old = xk
         xk = clamp_x(xk + dx)
+        if (it < min_steps) cycle
         if (abs(dx) < 1.0e-14_dp * (1.0_dp + abs(xk))) exit
         if (abs(xk - x_old) < 1.0e-16_dp) exit
     end do
