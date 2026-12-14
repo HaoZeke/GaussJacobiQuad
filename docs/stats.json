@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-14T01:07:21Z",
+  "updated_utc": "2026-12-14T23:36:56Z",
   "project": {
     "name": "GaussJacobiQuad",
     "slug": "gjq",
@@ -16,7 +16,7 @@
       "versions": 1,
       "url": "https://crates.io/crates/gauss-jacobi-quad",
       "status": "ok",
-      "fetched_at": "2026-12-14T01:07:21Z"
+      "fetched_at": "2026-12-14T23:36:56Z"
     }
   },
   "pypi": {
@@ -25,12 +25,12 @@
       "url": "https://pypi.org/project/gauss-jacobi-quad/",
       "latest_version": "0.2.10",
       "releases": 7,
-      "last_day": 5,
-      "last_week": 158,
-      "last_month": 217,
-      "downloads": 1564,
+      "last_day": 2,
+      "last_week": 159,
+      "last_month": 218,
+      "downloads": 1566,
       "status": "ok",
-      "fetched_at": "2026-12-14T01:07:21Z"
+      "fetched_at": "2026-12-14T23:36:56Z"
     }
   },
   "conda_forge": {},
@@ -48,7 +48,7 @@
     "release_downloads": 0,
     "contributors": 1,
     "status": "ok",
-    "fetched_at": "2026-12-14T01:07:21Z"
+    "fetched_at": "2026-12-14T23:36:56Z"
   },
   "scholarly": {
     "works": [
@@ -61,7 +61,7 @@
         "openalex_citations": 0,
         "citations": 0,
         "status": "ok",
-        "fetched_at": "2026-12-14T01:07:21Z"
+        "fetched_at": "2026-12-14T23:36:56Z"
       }
     ],
     "zenodo": [
@@ -73,21 +73,21 @@
         "unique_downloads": 32,
         "unique_views": 159,
         "status": "ok",
-        "fetched_at": "2026-12-14T01:07:21Z"
+        "fetched_at": "2026-12-14T23:36:56Z"
       }
     ],
     "total_citations": 0,
     "zenodo_downloads": 32,
     "zenodo_views": 159,
     "status": "ok",
-    "fetched_at": "2026-12-14T01:07:21Z"
+    "fetched_at": "2026-12-14T23:36:56Z"
   },
   "antics": {},
   "ecosystems": [],
   "totals": {
-    "all_downloads": 1624,
+    "all_downloads": 1626,
     "crates_downloads": 28,
-    "pypi_downloads": 1564,
+    "pypi_downloads": 1566,
     "conda_forge_downloads": 0,
     "github_release_downloads": 0,
     "zenodo_downloads": 32,
@@ -96,9 +96,9 @@
   "history": [
     {
       "date": "2026-12-14",
-      "all_downloads": 1624,
+      "all_downloads": 1626,
       "crates_downloads": 28,
-      "pypi_downloads": 1564,
+      "pypi_downloads": 1566,
       "conda_forge_downloads": 0,
       "github_releases": 0,
       "github_stars": 5,
