@@ -82,20 +82,7 @@
     "status": "ok",
     "fetched_at": "2026-12-14T01:07:21Z"
   },
-  "antics": {
-    "mode": "dashboard",
-    "period": "30d",
-    "embed": false,
-    "domain": "gjq.rgoswami.me",
-    "dashboard_url": "https://antics.turtletech.us",
-    "visitor_days": 0,
-    "pageviews": 0,
-    "top_pages": [],
-    "top_sources": [],
-    "top_countries": [],
-    "status": "ok",
-    "fetched_at": "2026-12-14T01:07:21Z"
-  },
+  "antics": {},
   "ecosystems": [],
   "totals": {
     "all_downloads": 1624,
@@ -115,9 +102,7 @@
       "conda_forge_downloads": 0,
       "github_releases": 0,
       "github_stars": 5,
-      "citations": 0,
-      "antics_visitor_days": 0,
-      "antics_pageviews": 0
+      "citations": 0
     }
   ]
 }
