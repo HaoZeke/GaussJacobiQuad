@@ -9,6 +9,7 @@
 # END_HEADER
 """Findings 1-3: pre-release suffixes, a 2-component version, and compact bounds."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -140,13 +141,17 @@ class VersionParseTests(unittest.TestCase):
             root = Path(tmp)
             _copy_apply_tree(root)
             before = (root / "towncrier.toml").read_text()
-            self.assertIn('version = "0.2.8"', before)
+            meson = (root / "meson.build").read_text()
+            match = re.search(r"version:\s*'([^']+)'", meson)
+            self.assertIsNotNone(match)
+            old_version = f'version = "{match.group(1)}"'
+            self.assertIn(old_version, before)
             proc = _apply(root, "9.9.9")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout.strip(), "9 9 9")
             after = (root / "towncrier.toml").read_text()
             self.assertIn('version = "9.9.9"', after)
-            self.assertNotIn('version = "0.2.8"', after)
+            self.assertNotIn(old_version, after)
             self.assertIn('version = "9.9.9"', (root / "fpm.toml").read_text())
 
 
