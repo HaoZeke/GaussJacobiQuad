@@ -1,6 +1,21 @@
+0.2.11 (2026-12-14)
+
+# Bugfixes
+
+- Fixed `glr_caf` nodes for large order and for large Jacobi parameters. Newton starts from the Hale-Townsend cosine guess. When the larger parameter exceeds 10, a Sturm count rejects a neighbour zero and bisection restores that index.
+- The Python package version matches the release. A version bump rewrites pyproject.toml and the Python version strings as PEP 440, the gauss-jacobi-quad crate as SemVer, and tbump.toml current as the release triple.
+
+# Improved Documentation
+
+- Added a weekly refresh of public download counts, the Zenodo archive total, and a summary chart on the usage page.
+- The API and guide share the gjq.rgoswami.me address, searchable method references and a download summary.
+
+
 0.2.8 (2026-12-08)
 
-No significant changes.
+# Bugfixes
+
+- Synchronized `gauss-jacobi-quad` crate version in `Cargo.toml`/`Cargo.lock`, added `liblapacke-dev` to PyPI sdist workflow, updated pinned GitHub Actions SHAs, and fixed version-parse test.
 
 
 0.2.7 (2026-12-08)

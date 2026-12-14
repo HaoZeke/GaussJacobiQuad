@@ -486,19 +486,14 @@ pure real(dp) function clamp_x(x) result(y)
     if (y >= 1.0_dp) y = 1.0_dp - 10.0_dp * x_eps
 end function clamp_x
 
-subroutine newton_polish(npts, alpha, beta, xk, dk, min_it)
+subroutine newton_polish(npts, alpha, beta, xk, dk)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(inout) :: xk
     real(dp), intent(out) :: dk
-    integer, intent(in), optional :: min_it
     real(dp) :: p, pp, dx, x_old
-    integer :: it, min_steps
+    integer :: it
 
-    ! Optional extra steps run before the step-size exit. The default keeps
-    ! the exit test active on the first correction.
-    min_steps = 1
-    if (present(min_it)) min_steps = min_it
     do it = 1, newton_max_it
         call eval_jacobi_scalar(xk, npts, alpha, beta, p, pp)
         if (abs(pp) < epsilon(1.0_dp)) exit
@@ -507,7 +502,6 @@ subroutine newton_polish(npts, alpha, beta, xk, dk, min_it)
         if (abs(dx) > 0.25_dp) dx = sign(0.25_dp, dx)
         x_old = xk
         xk = clamp_x(xk + dx)
-        if (it < min_steps) cycle
         if (abs(dx) < 1.0e-14_dp * (1.0_dp + abs(xk))) exit
         if (abs(xk - x_old) < 1.0e-16_dp) exit
     end do
