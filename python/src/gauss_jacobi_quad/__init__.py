@@ -21,7 +21,7 @@ from typing import Optional, Tuple
 import numpy as np
 from gauss_jacobi_quad import _core
 
-__version__ = getattr(_core, "__version__", "0.2.10")
+__version__ = getattr(_core, "__version__", "0.2.11")
 
 GJP_OK = _core.GJP_OK
 GJP_ERR_NPTS = _core.GJP_ERR_NPTS
