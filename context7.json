@@ -1,0 +1,23 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "GaussJacobiQuad",
+  "description": "Fortran, C, Python, and Rust library for Gauss-Jacobi quadrature nodes and weights.",
+  "excludeFolders": [
+    "benchmarks",
+    "ci",
+    "docker",
+    "newsfragments",
+    "pytests",
+    "scripts",
+    "test",
+    ".github"
+  ],
+  "excludeFiles": [
+    "Cargo.lock",
+    "LICENSE",
+    "NEWS.md",
+    "meson_options.txt",
+    "pixi.lock"
+  ],
+  "rules": []
+}
