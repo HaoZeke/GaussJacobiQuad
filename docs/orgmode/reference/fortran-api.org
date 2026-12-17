@@ -8,9 +8,9 @@ Public symbols:
 - =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method])= — *preferred*
 - =gauss_jacobi(...)= — legacy required method string; forwards to the rule entry
 - =gauss_jacobi_batch_caf= — multi-rule batch (CAF)
-- =select_method_auto(npts, alpha, beta)= — deferred-length method string
+- =select_method_auto(npts, alpha, beta)= -- deferred-length method string
   (CAF names when =num_images()>1=)
-- =gauss_jacobi_scale(npts, alpha, beta, a, b, x, wts)= — in-place map of a
+- =gauss_jacobi_scale(npts, alpha, beta, a, b, x, wts)= -- in-place map of a
   =[-1, 1]= rule onto =[a, b]=
 
 Nodes are one ties-to-even binary64 rounding of the real expression
@@ -59,7 +59,8 @@ The generated C header string stores that meson project version.
 | =gjp_algo665= | ACM 655 + =imtqlx= / D&C |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
 | =gjp_glr= | =glr= (phase march) / =glr_caf= (index partition) |
-| =gjp_bogaert= | =bogaert= / =bogaert_caf= |
+| =gjp_bogaert= | =bogaert= / =bogaert_caf= (4-term O(n) asymptotics) |
+| =gjp_common= | Moments, sparse helpers, and centered Stirling log-gamma ratio |
 | =gjp_caf= | =gauss_jacobi_batch_caf= |
 | =gjp_types= | =dp= kind |
 

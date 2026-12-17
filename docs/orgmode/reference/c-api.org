@@ -31,7 +31,7 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta,
 const char *gjp_status_string(int status);
 #+end_src
 
-- =method=: =NULL=, =""=, or ="auto"= → policy; else a method string (see [[file:method-names.org][method names]]).
+- =method=: =NULL=, =""=, or ="auto"= -> policy; else a method string (see [[file:method-names.org][method names]]).
 - Returns =GJP_OK= (0) or =GJP_ERR_*= (does not abort on policy errors).
 - =NULL= =x= or =wts= with =npts > 0= returns =GJP_ERR_NPTS= without writing.
 - Non-finite =alpha= or =beta= (=NaN=, =+/-Inf=) return =GJP_ERR_ALPHA= or =GJP_ERR_BETA=.
@@ -83,7 +83,9 @@ parameters and exits with =EXIT_FAILURE= on error), =gauss_jacobi_rec_c=,
   single-image builds; OpenCoarrays/MPICH for multi-image CAF).
 - Linear algebra links against =liblapacke= backed by OpenBLAS or FlexiBLAS
   (=meson.build= discovers LAPACKE via pkg-config or library probe).
-- The Rust workspace ships a committed =Cargo.lock= (MSRV =1.70=, edition 2021)
+- Certified/SIMD math dependency: =meson.build= links =rgsafemath= and
+  =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
+- The Rust workspace ships a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
   and CI builds and tests run with =cargo --locked= so resolver drift cannot
   alter numerical or FFI build inputs.
 

@@ -17,7 +17,9 @@ meson compile -C bbdir
 meson test -C bbdir c_rule
 #+end_src
 
-OpenBLAS/LAPACK must be visible to the linker (=LIBRARY_PATH= / pkg-config).
+OpenBLAS/LAPACK and =rgsafemath= (fetched automatically via
+=subprojects/rgsafemath.wrap= when not installed via pkg-config; requires
+=cargo= for the wrap build) must be available.
 A =liblapacke= symlink to =libopenblas= works only when that OpenBLAS exports =LAPACKE_*= symbols. A split OpenBLAS needs a separate =liblapacke= (the MinGW import library is =liblapacke.dll.a=).
 
 * C CLI
