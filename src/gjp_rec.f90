@@ -7,85 +7,168 @@
 ! GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 ! -----------------------------------------------------------------------------
 ! END_HEADER
-!> @brief This is derived from the recurrence relations in chebfun
+!> @brief Recurrence-based Gauss-Jacobi quadrature (Hale-Townsend 2013).
 !
-!! @details This module implements the Gauss-Jacobi quadrature method for numerical integration.
-!! It provides subroutines for computing the Jacobi polynomials, recurrence relations,
-!! and evaluation of the polynomials and their derivatives.
-!! The implementation is based on the recurrence method in chebfun (https://chebfun.org)
-!! and the paper:
-!! Hale and Townsend, Fast and accurate computation of Gauss–Legendre and
-!! Gauss–Jacobi quadrature nodes and weights, SIAM J. Sci. Comp. 2013
+!! @details Computes Gauss-Jacobi nodes and weights using precomputed
+!! three-term Jacobi recurrence coefficients, DLMF 18.9.15 derivative
+!! identity, safeguarded Jacobi ODE Halley cubic iteration, cache-blocked
+!! SIMD tiling, symmetry short-circuiting for alpha == beta, and
+!! cancellation-free centered Stirling log-gamma weight normalization.
+!!
 !! DOI: 10.1137/120889873; docs/refs.bib key haleFastAccurateComputation2013
 !!
-!! Coarray Fortran: `gauss_jacobi_rec_caf` partitions independent Newton node
+!! Coarray Fortran: `gauss_jacobi_rec_caf` partitions independent Halley node
 !! indices across images (`this_image` / `num_images`), then gathers via coarrays.
-!! With one image the result matches the serial `gauss_jacobi_rec` path.
 module gjp_rec
 use gjp_types, only: dp
 use gjp_constants, only: pi
+use gjp_common, only: gjp_log_gamma_jacobi_ratio
+use rgsafemath, only: sincospi_certified_slice, exp_certified_slice
 implicit none
 
 private
 public :: gauss_jacobi_rec, gauss_jacobi_rec_caf
 public :: caf_root_owner, caf_owns_index
 
+integer, parameter :: rec_tile = 64
+real(dp), parameter :: ln2_dp = 0.693147180559945309417232121458176568_dp
+
 contains
 
-! This returns unsorted roots and weights (serial)
+!> Returns ascending Gauss-Jacobi nodes and weights on [-1, 1] (serial).
 subroutine gauss_jacobi_rec(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp), dimension(ceiling(npts/2._dp)) :: x1, ders1
-    real(dp), dimension(npts/2) :: x2, ders2
-    real(dp) :: ders(npts), C
-    integer :: idx
-    call recurrence(npts, ceiling(npts / 2._dp), alpha, beta, x1, ders1)
-    call recurrence(npts, npts / 2, beta, alpha, x2, ders2)
-    do idx = 1, npts / 2
-        x(idx) = -x2(npts / 2 - idx + 1)
-        ders(idx) = ders2(npts / 2 - idx + 1)
-    end do
-    do idx = 1, ceiling(npts / 2._dp)
-        x(npts / 2 + idx) = x1(idx)
-        ders(npts / 2 + idx) = ders1(idx)
-    end do
-    wts = 1.0_dp / ((1.0_dp - x**2) * ders**2)
-    C = 2**(alpha + beta + 1) * exp(log_gamma(npts + alpha + 1) - &
-                                    log_gamma(npts + alpha + beta + 1) + &
-                                    log_gamma(npts + beta + 1) - log_gamma(npts + 1._dp))
-    wts = wts * C
+    integer :: n1, n2, idx
+    real(dp), allocatable :: x1(:), ders1(:), x2(:), ders2(:), ders(:)
+    logical :: conv1, conv2
+
+    if (npts == 1) then
+        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
+        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
+                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
+                     - log_gamma(alpha + beta + 2.0_dp))
+        return
+    end if
+
+    n1 = (npts + 1) / 2
+    n2 = npts / 2
+    allocate (x1(n1), ders1(n1), ders(npts))
+
+    call recurrence(npts, n1, alpha, beta, x1, ders1, conv1)
+    conv2 = .true.
+
+    if (alpha == beta) then
+        ! Symmetric Jacobi weight: mirror the right half onto the left half.
+        if (mod(npts, 2) == 1) x1(1) = 0.0_dp
+        do idx = 1, n2
+            x(idx) = -x1(n1 - idx + 1)
+            ders(idx) = ders1(n1 - idx + 1)
+        end do
+        do idx = 1, n1
+            x(n2 + idx) = x1(idx)
+            ders(n2 + idx) = ders1(idx)
+        end do
+    else
+        allocate (x2(n2), ders2(n2))
+        call recurrence(npts, n2, beta, alpha, x2, ders2, conv2)
+        do idx = 1, n2
+            x(idx) = -x2(n2 - idx + 1)
+            ders(idx) = ders2(n2 - idx + 1)
+        end do
+        do idx = 1, n1
+            x(n2 + idx) = x1(idx)
+            ders(n2 + idx) = ders1(idx)
+        end do
+        deallocate (x2, ders2)
+    end if
+
+    call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2)
+
+    call rec_compute_weights(npts, alpha, beta, x, ders, wts)
+    deallocate (x1, ders1, ders)
 end subroutine gauss_jacobi_rec
 
-!> Coarray-parallel recurrence path. Partition independent half-interval Newton
+!> Coarray-parallel recurrence path. Partition independent half-interval Halley
 !> roots across images, gather with coarrays, then form nodes/weights.
-!> One image owns every index (same math as serial; exercised under -fcoarray=single).
 subroutine gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp), dimension(ceiling(npts/2._dp)) :: x1, ders1
-    real(dp), dimension(npts/2) :: x2, ders2
-    real(dp) :: ders(npts), C
+    integer :: n1, n2, idx
+    real(dp), allocatable :: x1(:), ders1(:), x2(:), ders2(:), ders(:)
+    logical :: conv1, conv2
+
+    if (npts == 1) then
+        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
+        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
+                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
+                     - log_gamma(alpha + beta + 2.0_dp))
+        return
+    end if
+
+    n1 = (npts + 1) / 2
+    n2 = npts / 2
+    allocate (x1(n1), ders1(n1), ders(npts))
+
+    call recurrence_caf(npts, n1, alpha, beta, x1, ders1, conv1)
+    conv2 = .true.
+
+    if (alpha == beta) then
+        if (mod(npts, 2) == 1) x1(1) = 0.0_dp
+        do idx = 1, n2
+            x(idx) = -x1(n1 - idx + 1)
+            ders(idx) = ders1(n1 - idx + 1)
+        end do
+        do idx = 1, n1
+            x(n2 + idx) = x1(idx)
+            ders(n2 + idx) = ders1(idx)
+        end do
+    else
+        allocate (x2(n2), ders2(n2))
+        call recurrence_caf(npts, n2, beta, alpha, x2, ders2, conv2)
+        do idx = 1, n2
+            x(idx) = -x2(n2 - idx + 1)
+            ders(idx) = ders2(n2 - idx + 1)
+        end do
+        do idx = 1, n1
+            x(n2 + idx) = x1(idx)
+            ders(n2 + idx) = ders1(idx)
+        end do
+        deallocate (x2, ders2)
+    end if
+
+    call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2)
+
+    call rec_compute_weights(npts, alpha, beta, x, ders, wts)
+    deallocate (x1, ders1, ders)
+end subroutine gauss_jacobi_rec_caf
+
+subroutine rec_compute_weights(npts, alpha, beta, x, ders, wts)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta, x(npts), ders(npts)
+    real(dp), intent(out) :: wts(npts)
+    real(dp) :: log_C, C, max_d
+    real(dp), allocatable :: w_arg(:)
     integer :: idx
 
-    call recurrence_caf(npts, ceiling(npts / 2._dp), alpha, beta, x1, ders1)
-    call recurrence_caf(npts, npts / 2, beta, alpha, x2, ders2)
-    do idx = 1, npts / 2
-        x(idx) = -x2(npts / 2 - idx + 1)
-        ders(idx) = ders2(npts / 2 - idx + 1)
-    end do
-    do idx = 1, ceiling(npts / 2._dp)
-        x(npts / 2 + idx) = x1(idx)
-        ders(npts / 2 + idx) = ders1(idx)
-    end do
-    wts = 1.0_dp / ((1.0_dp - x**2) * ders**2)
-    C = 2**(alpha + beta + 1) * exp(log_gamma(npts + alpha + 1) - &
-                                    log_gamma(npts + alpha + beta + 1) + &
-                                    log_gamma(npts + beta + 1) - log_gamma(npts + 1._dp))
-    wts = wts * C
-end subroutine gauss_jacobi_rec_caf
+    log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
+    max_d = maxval(abs(ders))
+    if (abs(log_C) < 600.0_dp .and. max_d < 1.0e140_dp) then
+        C = exp(log_C)
+        do idx = 1, npts
+            wts(idx) = C / (((1.0_dp - x(idx)) * (1.0_dp + x(idx))) * (ders(idx) * ders(idx)))
+        end do
+    else
+        allocate (w_arg(npts))
+        do idx = 1, npts
+            w_arg(idx) = log_C - log((1.0_dp - x(idx)) * (1.0_dp + x(idx))) - 2.0_dp * log(abs(ders(idx)))
+        end do
+        call exp_certified_slice(w_arg, wts)
+        deallocate (w_arg)
+    end if
+end subroutine rec_compute_weights
 
 !> Image that owns 1-based index `i` under round-robin striding (1..nimg).
 pure integer function caf_root_owner(i, nimg) result(owner)
@@ -103,91 +186,336 @@ pure logical function caf_owns_index(i, me, nimg) result(owns)
     owns = (caf_root_owner(i, nimg) == me)
 end function caf_owns_index
 
-subroutine recurrence(npts, n2, alpha, beta, x, PP)
+!> Precompute three-term Jacobi recurrence coefficients once for k = 1..npts-1:
+!>   P_{k+1}(x) = (c_b(k) + c_c(k)*x) * P_k(x) - c_d(k) * P_{k-1}(x)
+pure subroutine precompute_jacobi_coeffs(npts, alpha, beta, c_b, c_c, c_d)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta
+    real(dp), intent(out) :: c_b(max(1, npts - 1)), c_c(max(1, npts - 1)), c_d(max(1, npts - 1))
+    integer :: k
+    real(dp) :: ab, a2mb2, rk, twok_ab, inv_a
+
+    ab = alpha + beta
+    a2mb2 = alpha * alpha - beta * beta
+    do k = 1, npts - 1
+        rk = real(k, dp)
+        twok_ab = 2.0_dp * rk + ab
+        inv_a = 1.0_dp / (2.0_dp * (rk + 1.0_dp) * (rk + ab + 1.0_dp) * twok_ab)
+        c_b(k) = (twok_ab + 1.0_dp) * a2mb2 * inv_a
+        c_c(k) = twok_ab * (twok_ab + 1.0_dp) * (twok_ab + 2.0_dp) * inv_a
+        c_d(k) = 2.0_dp * (rk + alpha) * (rk + beta) * (twok_ab + 2.0_dp) * inv_a
+    end do
+end subroutine precompute_jacobi_coeffs
+
+!> Evaluate P_n(x) and P_n'(x) on a cache-friendly tile using precomputed
+!> coefficients and the zero-cost DLMF 18.9.15 derivative identity.
+pure subroutine eval_jacobi_tile(nt, x, npts, alpha, beta, c_b, c_c, c_d, P, Pp)
+    integer, intent(in) :: nt, npts
+    real(dp), intent(in) :: x(nt), alpha, beta
+    real(dp), intent(in) :: c_b(*), c_c(*), c_d(*)
+    real(dp), intent(out) :: P(nt), Pp(nt)
+    real(dp) :: Pm1(nt), Pa1(nt)
+    real(dp) :: rn, ab, amb, two_n_ab, na_nb2, cb, cc, cd, c0, c1
+    integer :: k, j
+
+    if (npts == 0) then
+        P = 1.0_dp
+        Pp = 0.0_dp
+        return
+    end if
+
+    ab = alpha + beta
+    amb = alpha - beta
+    c0 = 0.5_dp * amb
+    c1 = 0.5_dp * (ab + 2.0_dp)
+
+    do j = 1, nt
+        Pm1(j) = 1.0_dp
+        P(j) = c0 + c1 * x(j)
+    end do
+
+    if (npts == 1) then
+        Pp = c1
+        return
+    end if
+
+    do k = 1, npts - 1
+        cb = c_b(k)
+        cc = c_c(k)
+        cd = c_d(k)
+        do j = 1, nt
+            Pa1(j) = (cb + cc * x(j)) * P(j) - cd * Pm1(j)
+            Pm1(j) = P(j)
+            P(j) = Pa1(j)
+        end do
+    end do
+
+    ! DLMF 18.9.15: exact P_n'(x) from (P_n(x), P_{n-1}(x)) without a Pp loop.
+    ! Factored (1 - x)*(1 + x) avoids Sterbenz-preventable cancellation near |x| -> 1.
+    rn = real(npts, dp)
+    two_n_ab = 2.0_dp * rn + ab
+    na_nb2 = 2.0_dp * (rn + alpha) * (rn + beta)
+    do j = 1, nt
+        Pp(j) = (rn * (amb - two_n_ab * x(j)) * P(j) + na_nb2 * Pm1(j)) / &
+                (((1.0_dp - x(j)) * (1.0_dp + x(j))) * two_n_ab)
+    end do
+end subroutine eval_jacobi_tile
+
+!> Scalar evaluation using precomputed coefficients and DLMF 18.9.15.
+pure subroutine eval_jacobi_scalar_precomp(x, npts, alpha, beta, c_b, c_c, c_d, P, Pp)
+    real(dp), intent(in) :: x, alpha, beta
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: c_b(*), c_c(*), c_d(*)
+    real(dp), intent(out) :: P, Pp
+    real(dp) :: Pm1, Pa1, rn, ab, amb, two_n_ab, na_nb2
+    integer :: k
+
+    if (npts == 0) then
+        P = 1.0_dp
+        Pp = 0.0_dp
+        return
+    end if
+    ab = alpha + beta
+    amb = alpha - beta
+    Pm1 = 1.0_dp
+    P = 0.5_dp * (amb + (ab + 2.0_dp) * x)
+    if (npts == 1) then
+        Pp = 0.5_dp * (ab + 2.0_dp)
+        return
+    end if
+    do k = 1, npts - 1
+        Pa1 = (c_b(k) + c_c(k) * x) * P - c_d(k) * Pm1
+        Pm1 = P
+        P = Pa1
+    end do
+    rn = real(npts, dp)
+    two_n_ab = 2.0_dp * rn + ab
+    na_nb2 = 2.0_dp * (rn + alpha) * (rn + beta)
+    Pp = (rn * (amb - two_n_ab * x) * P + na_nb2 * Pm1) / &
+         (((1.0_dp - x) * (1.0_dp + x)) * two_n_ab)
+end subroutine eval_jacobi_scalar_precomp
+
+!> Fast Airy/Chebyshev approximation to first positive zero j_{nu,1} of J_nu
+!> for boundary root starters when alpha or beta is large.
+pure real(dp) function rec_bessel_j1(nu) result(j1)
+    real(dp), intent(in) :: nu
+    real(dp) :: cbrt, inv, inv3, inv5
+    if (nu <= 2.0_dp) then
+        j1 = sqrt(max(1.0e-12_dp, nu + 1.0_dp)) * (2.4048255576957728_dp + 0.42_dp * nu)
+    else
+        cbrt = nu**(1.0_dp / 3.0_dp)
+        inv = 1.0_dp / cbrt
+        inv3 = inv * inv * inv
+        inv5 = inv3 * inv * inv
+        j1 = nu + 1.8557570814892385_dp * cbrt + 1.0331503036492368_dp * inv &
+             - 0.0039740570689507454_dp * inv3 - 0.090762742004126111_dp * inv5
+    end if
+end function rec_bessel_j1
+
+subroutine recurrence(npts, n2, alpha, beta, x, PP, converged)
     integer, intent(in) :: npts, n2
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(n2), PP(n2)
-    real(dp) :: dx(n2), P(n2)
-    integer :: r(n2), l, i
-    real(dp) :: C, T
+    logical, intent(out) :: converged
+    real(dp), allocatable :: c_b(:), c_c(:), c_d(:)
+    real(dp), allocatable :: frac_t(:), sin_t(:), cos_t(:)
+    real(dp) :: xt(rec_tile), Pt(rec_tile), PPt(rec_tile), dxt(rec_tile)
+    real(dp) :: inv_denom, inv_d2, ca, cb, C_ang, T_ang, delta_T, half_c, tn
+    real(dp) :: nscale, jnu, one_mx2, rel_dx, max_rel_dx
+    real(dp) :: r_val, ode_c, denom_h, dx_val, max_dx, lam, amb, ab2, x_new
+    integer :: i, j, j0, j1, nt, r_i, it
+    real(dp), parameter :: tol = 1.0e-14_dp
 
+    converged = .true.
     if (n2 <= 0) return
 
+    allocate (c_b(max(1, npts - 1)), c_c(max(1, npts - 1)), c_d(max(1, npts - 1)))
+    call precompute_jacobi_coeffs(npts, alpha, beta, c_b, c_c, c_d)
+
+    allocate (frac_t(n2), sin_t(n2), cos_t(n2))
+    inv_denom = 1.0_dp / (2.0_dp * real(npts, dp) + alpha + beta + 1.0_dp)
+    inv_d2 = inv_denom * inv_denom
+    nscale = real(npts, dp) + 0.5_dp * (alpha + beta + 1.0_dp)
+    ca = 0.25_dp - alpha * alpha
+    cb = 0.25_dp - beta * beta
     do i = 1, n2
-        r(i) = n2 - i + 1
+        r_i = n2 - i + 1
+        C_ang = (2.0_dp * real(r_i, dp) + alpha - 0.5_dp) * pi * inv_denom
+        half_c = 0.5_dp * C_ang
+        tn = tan(half_c)
+        delta_T = inv_d2 * (ca / tn - cb * tn)
+        T_ang = C_ang + delta_T
+        ! Guard Gatteschi-Pittai perturbation when alpha or beta is large near r_i = 1.
+        if (abs(delta_T) > 0.4_dp * C_ang .or. T_ang <= 0.05_dp * C_ang .or. &
+            T_ang >= pi - 0.05_dp * (pi - C_ang)) then
+            if (r_i <= 4 .and. alpha > 1.0_dp) then
+                jnu = rec_bessel_j1(alpha) + real(r_i - 1, dp) * pi
+                T_ang = min(pi - 1.0e-6_dp, max(1.0e-6_dp, jnu / nscale))
+            else
+                T_ang = min(pi - 1.0e-6_dp, max(1.0e-6_dp, C_ang))
+            end if
+        end if
+        frac_t(i) = T_ang / pi
     end do
-
+    call sincospi_certified_slice(frac_t, sin_t, cos_t)
     do i = 1, n2
-        C = (2 * r(i) + alpha - 0.5_dp) * pi / (2 * npts + alpha + beta + 1)
-     T = C + 1 / (2 * npts + alpha + beta + 1)**2 * ((0.25_dp - alpha**2) / tan(0.5_dp * C) - (0.25_dp - beta**2) * tan(0.5_dp * C))
-        x(i) = cos(T)
+        x(i) = min(1.0_dp - 1.0e-15_dp, max(-1.0_dp + 1.0e-15_dp, cos_t(i)))
+    end do
+    deallocate (frac_t, sin_t, cos_t)
+
+    amb = alpha - beta
+    ab2 = alpha + beta + 2.0_dp
+    lam = real(npts, dp) * (real(npts, dp) + alpha + beta + 1.0_dp)
+
+    ! Cache-blocked SIMD tiling: keep active tile in L1/registers while streaming
+    ! the precomputed recurrence arrays once per Halley iteration.
+    do j0 = 1, n2, rec_tile
+        j1 = min(n2, j0 + rec_tile - 1)
+        nt = j1 - j0 + 1
+        xt(1:nt) = x(j0:j1)
+        max_dx = 1.0_dp
+        max_rel_dx = 1.0_dp
+        do it = 1, 10
+            call eval_jacobi_tile(nt, xt(1:nt), npts, alpha, beta, c_b, c_c, c_d, Pt(1:nt), PPt(1:nt))
+            max_dx = 0.0_dp
+            max_rel_dx = 0.0_dp
+            do j = 1, nt
+                one_mx2 = (1.0_dp - xt(j)) * (1.0_dp + xt(j))
+                r_val = Pt(j) / PPt(j)
+                ode_c = (amb + ab2 * xt(j)) / one_mx2
+                denom_h = 1.0_dp - 0.5_dp * r_val * ode_c
+                if (denom_h > 0.25_dp .and. denom_h < 4.0_dp) then
+                    dx_val = -r_val / denom_h
+                else
+                    dx_val = -r_val
+                end if
+                if (abs(dx_val) > 0.25_dp) dx_val = sign(0.25_dp, dx_val)
+                x_new = xt(j) + dx_val
+                if (x_new <= -1.0_dp + 1.0e-15_dp) x_new = 0.5_dp * (xt(j) - 1.0_dp)
+                if (x_new >= 1.0_dp - 1.0e-15_dp) x_new = 0.5_dp * (xt(j) + 1.0_dp)
+                dxt(j) = x_new - xt(j)
+                xt(j) = x_new
+                if (abs(dxt(j)) > max_dx) max_dx = abs(dxt(j))
+                rel_dx = abs(dxt(j)) / max(1.0e-15_dp, 1.0_dp - abs(xt(j)))
+                if (rel_dx > max_rel_dx) max_rel_dx = rel_dx
+            end do
+            if (max_dx <= tol) exit
+        end do
+        if (max_dx > tol) converged = .false.
+
+        if (max_rel_dx <= 1.0e-9_dp) then
+            ! Exact first-order ODE derivative update: O((dx/(1-|x|))^2) <= 1e-18.
+            do j = 1, nt
+                one_mx2 = (1.0_dp - xt(j)) * (1.0_dp + xt(j))
+                ode_c = (amb + ab2 * xt(j)) / one_mx2
+                PPt(j) = PPt(j) + dxt(j) * (ode_c * PPt(j) - lam * Pt(j) / one_mx2)
+            end do
+        else
+            call eval_jacobi_tile(nt, xt(1:nt), npts, alpha, beta, c_b, c_c, c_d, Pt(1:nt), PPt(1:nt))
+        end if
+        x(j0:j1) = xt(1:nt)
+        PP(j0:j1) = PPt(1:nt)
     end do
 
-    dx = 1.0_dp
-    l = 0
+    deallocate (c_b, c_c, c_d)
+end subroutine recurrence
 
-    do while (maxval(abs(dx)) > sqrt(epsilon(1.0_dp)) / 1000 .and. l < 10)
-        l = l + 1
-        call eval_jacobi_poly(x, npts, alpha, beta, P, PP)
-        dx = -P / PP
-        x = x + dx
-    end do
-
-    call eval_jacobi_poly(x, npts, alpha, beta, P, PP)
-end subroutine
-
-!> Partition Newton roots across images; gather with coarrays after sync.
-subroutine recurrence_caf(npts, n2, alpha, beta, x, PP)
+!> Partition Halley roots across images; gather with coarrays after sync.
+subroutine recurrence_caf(npts, n2, alpha, beta, x, PP, converged)
     integer, intent(in) :: npts, n2
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(n2), PP(n2)
+    logical, intent(out) :: converged
     real(dp), allocatable :: x_caf(:) [:], PP_caf(:) [:]
+    logical, allocatable :: conv_caf[:]
+    real(dp), allocatable :: c_b(:), c_c(:), c_d(:)
     integer :: me, nimg, i, img, r_i, l
-    real(dp) :: C, T, dx, x_i, P_val, PP_val
-    real(dp) :: xv(1), Pv(1), PPv(1)
+    real(dp) :: inv_denom, inv_d2, ca, cb, C_ang, T_ang, delta_T, tn, nscale, jnu, one_mx2
+    real(dp) :: dx, x_i, P_val, PP_val, r_val, ode_c, denom_h, x_new, amb, ab2, lam
+    real(dp), parameter :: tol = 1.0e-14_dp
 
+    converged = .true.
     if (n2 <= 0) return
 
     me = this_image()
     nimg = num_images()
 
-    ! Always use coarrays + image ownership so the CAF path is exercised even
-    ! under -fcoarray=single (nimg==1 owns every index). Multi-image partitions
-    ! indices round-robin; gather after sync all.
-    allocate (x_caf(n2) [*], PP_caf(n2) [*])
+    allocate (c_b(max(1, npts - 1)), c_c(max(1, npts - 1)), c_d(max(1, npts - 1)))
+    call precompute_jacobi_coeffs(npts, alpha, beta, c_b, c_c, c_d)
+
+    allocate (x_caf(n2) [*], PP_caf(n2) [*], conv_caf[*])
     x_caf = 0.0_dp
     PP_caf = 0.0_dp
+    conv_caf = .true.
+
+    inv_denom = 1.0_dp / (2.0_dp * real(npts, dp) + alpha + beta + 1.0_dp)
+    inv_d2 = inv_denom * inv_denom
+    nscale = real(npts, dp) + 0.5_dp * (alpha + beta + 1.0_dp)
+    ca = 0.25_dp - alpha * alpha
+    cb = 0.25_dp - beta * beta
+    amb = alpha - beta
+    ab2 = alpha + beta + 2.0_dp
+    lam = real(npts, dp) * (real(npts, dp) + alpha + beta + 1.0_dp)
 
     do i = 1, n2
         if (.not. caf_owns_index(i, me, nimg)) cycle
 
         r_i = n2 - i + 1
-        C = (2 * r_i + alpha - 0.5_dp) * pi / (2 * npts + alpha + beta + 1)
-        T = C + 1 / (2 * npts + alpha + beta + 1)**2 * &
-            ((0.25_dp - alpha**2) / tan(0.5_dp * C) - (0.25_dp - beta**2) * tan(0.5_dp * C))
-        x_i = cos(T)
+        C_ang = (2.0_dp * real(r_i, dp) + alpha - 0.5_dp) * pi * inv_denom
+        tn = tan(0.5_dp * C_ang)
+        delta_T = inv_d2 * (ca / tn - cb * tn)
+        T_ang = C_ang + delta_T
+        if (abs(delta_T) > 0.4_dp * C_ang .or. T_ang <= 0.05_dp * C_ang .or. &
+            T_ang >= pi - 0.05_dp * (pi - C_ang)) then
+            if (r_i <= 4 .and. alpha > 1.0_dp) then
+                jnu = rec_bessel_j1(alpha) + real(r_i - 1, dp) * pi
+                T_ang = min(pi - 1.0e-6_dp, max(1.0e-6_dp, jnu / nscale))
+            else
+                T_ang = min(pi - 1.0e-6_dp, max(1.0e-6_dp, C_ang))
+            end if
+        end if
+        x_i = min(1.0_dp - 1.0e-15_dp, max(-1.0_dp + 1.0e-15_dp, cos(T_ang)))
 
         dx = 1.0_dp
-        l = 0
-        do while (abs(dx) > sqrt(epsilon(1.0_dp)) / 1000 .and. l < 10)
-            l = l + 1
-            xv(1) = x_i
-            call eval_jacobi_poly(xv, npts, alpha, beta, Pv, PPv)
-            P_val = Pv(1)
-            PP_val = PPv(1)
-            dx = -P_val / PP_val
-            x_i = x_i + dx
+        do l = 1, 10
+            call eval_jacobi_scalar_precomp(x_i, npts, alpha, beta, c_b, c_c, c_d, P_val, PP_val)
+            one_mx2 = (1.0_dp - x_i) * (1.0_dp + x_i)
+            r_val = P_val / PP_val
+            ode_c = (amb + ab2 * x_i) / one_mx2
+            denom_h = 1.0_dp - 0.5_dp * r_val * ode_c
+            if (denom_h > 0.25_dp .and. denom_h < 4.0_dp) then
+                dx = -r_val / denom_h
+            else
+                dx = -r_val
+            end if
+            if (abs(dx) > 0.25_dp) dx = sign(0.25_dp, dx)
+            x_new = x_i + dx
+            if (x_new <= -1.0_dp + 1.0e-15_dp) x_new = 0.5_dp * (x_i - 1.0_dp)
+            if (x_new >= 1.0_dp - 1.0e-15_dp) x_new = 0.5_dp * (x_i + 1.0_dp)
+            dx = x_new - x_i
+            x_i = x_new
+            if (abs(dx) <= tol) exit
         end do
-        xv(1) = x_i
-        call eval_jacobi_poly(xv, npts, alpha, beta, Pv, PPv)
+        if (abs(dx) > tol) converged = .false.
+        if (abs(dx) / max(1.0e-15_dp, 1.0_dp - abs(x_i)) <= 1.0e-9_dp) then
+            one_mx2 = (1.0_dp - x_i) * (1.0_dp + x_i)
+            ode_c = (amb + ab2 * x_i) / one_mx2
+            PP_val = PP_val + dx * (ode_c * PP_val - lam * P_val / one_mx2)
+        else
+            call eval_jacobi_scalar_precomp(x_i, npts, alpha, beta, c_b, c_c, c_d, P_val, PP_val)
+        end if
         x_caf(i) = x_i
-        PP_caf(i) = PPv(1)
+        PP_caf(i) = PP_val
     end do
 
+    conv_caf = converged
     sync all
 
-    ! Image 1 gathers; full vectors redistributed from image 1
     if (me == 1) then
+        do img = 1, nimg
+            if (.not. conv_caf[img]) converged = .false.
+        end do
+        conv_caf = converged
         do i = 1, n2
             img = caf_root_owner(i, nimg)
             if (img == 1) then
@@ -204,44 +532,176 @@ subroutine recurrence_caf(npts, n2, alpha, beta, x, PP)
     sync all
     x = x_caf(:) [1]
     PP = PP_caf(:) [1]
+    converged = conv_caf[1]
 
     sync all
-    deallocate (x_caf, PP_caf)
+    deallocate (x_caf, PP_caf, conv_caf, c_b, c_c, c_d)
 end subroutine recurrence_caf
 
-subroutine eval_jacobi_poly(x, npts, alpha, beta, P, Pp)
+!> O(n) monotonicity, convergence & endpoint Sturm check; repairs any collided
+!> or unconverged root (e.g. for extreme alpha/beta where asymptotic starters
+!> land in the wrong basin) using exact orthogonal-polynomial Sturm bisection +
+!> bracketed Halley polish.
+subroutine verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
-    real(dp), intent(in) :: x(:)
-    real(dp), dimension(size(x)), intent(out) :: P, Pp
-    real(dp), dimension(size(x)) :: Pm1, Ppm1, Pa1, Ppa1
-    integer :: k, i
-    real(dp) :: A_val, B_val, C_val, D_val
+    real(dp), intent(inout) :: x(npts), ders(npts)
+    logical, intent(in) :: all_converged
+    real(dp), allocatable :: c_b(:), c_c(:), c_d(:)
+    real(dp) :: p_chk, pp_chk
+    integer :: k, above, target_above
+    logical :: ok
 
-    P = 0.5_dp * (alpha - beta + (alpha + beta + 2) * x)
-    Pm1 = 1.0_dp
-    Pp = 0.5_dp * (alpha + beta + 2)
-    Ppm1 = 0.0_dp
+    ok = all_converged .and. (x(1) > -1.0_dp .and. x(npts) < 1.0_dp .and. abs(ders(1)) > tiny(1.0_dp))
+    if (ok) then
+        do k = 2, npts
+            if (.not. (x(k) > x(k - 1) + 1.0e-14_dp) .or. abs(ders(k)) <= tiny(1.0_dp)) then
+                ok = .false.
+                exit
+            end if
+        end do
+    end if
+    ! For large alpha or beta, verify endpoints via O(n) Sturm count too so
+    ! wrong-basin shifted roots cannot slip past monotonicity.
+    if (ok .and. max(abs(alpha), abs(beta)) < 10.0_dp) return
 
-    if (npts == 0) then
-        P = Pm1
-        Pp = Ppm1
+    allocate (c_b(max(1, npts - 1)), c_c(max(1, npts - 1)), c_d(max(1, npts - 1)))
+    call precompute_jacobi_coeffs(npts, alpha, beta, c_b, c_c, c_d)
+
+    if (ok) then
+        call eval_jacobi_scalar_precomp(x(1), npts, alpha, beta, c_b, c_c, c_d, p_chk, pp_chk)
+        if (abs(pp_chk) <= tiny(1.0_dp) .or. abs(p_chk) > 1.0e-12_dp * abs(pp_chk) .or. &
+            rec_sturm_above(x(1), npts, alpha, beta, c_b, c_c, c_d, .false.) /= npts - 1) ok = .false.
+    end if
+    if (ok) then
+        call eval_jacobi_scalar_precomp(x(npts), npts, alpha, beta, c_b, c_c, c_d, p_chk, pp_chk)
+        if (abs(pp_chk) <= tiny(1.0_dp) .or. abs(p_chk) > 1.0e-12_dp * abs(pp_chk) .or. &
+            rec_sturm_above(x(npts), npts, alpha, beta, c_b, c_c, c_d, .false.) /= 0) ok = .false.
+    end if
+    if (ok) then
+        deallocate (c_b, c_c, c_d)
+        return
     end if
 
-    do k = 1, npts - 1
-        A_val = 2 * (k + 1) * (k + alpha + beta + 1) * (2 * k + alpha + beta)
-        B_val = (2 * k + alpha + beta + 1) * (alpha**2 - beta**2)
-        C_val = product([(2 * k + alpha + beta + i, i=0, 2)])
-        D_val = 2 * (k + alpha) * (k + beta) * (2 * k + alpha + beta + 2)
-
-        Pa1 = ((B_val + C_val * x) * P - D_val * Pm1) / A_val
-        Ppa1 = ((B_val + C_val * x) * Pp + C_val * P - D_val * Ppm1) / A_val
-
-        Pm1 = P
-        P = Pa1
-        Ppm1 = Pp
-        Pp = Ppa1
+    do k = 1, npts
+        target_above = npts - k
+        if (x(k) > -1.0_dp .and. x(k) < 1.0_dp) then
+            call eval_jacobi_scalar_precomp(x(k), npts, alpha, beta, c_b, c_c, c_d, p_chk, pp_chk)
+            if (abs(pp_chk) > tiny(1.0_dp) .and. abs(p_chk) <= 1.0e-12_dp * abs(pp_chk)) then
+                above = rec_sturm_above(x(k), npts, alpha, beta, c_b, c_c, c_d, .false.)
+                if (above == target_above) then
+                    ders(k) = pp_chk
+                    cycle
+                end if
+            end if
+        end if
+        call rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, k, x(k), ders(k))
     end do
-end subroutine
+    deallocate (c_b, c_c, c_d)
+end subroutine verify_and_repair_rec_roots
+
+pure integer function rec_sturm_above(x, npts, alpha, beta, c_b, c_c, c_d, include_pn) result(changes)
+    real(dp), intent(in) :: x, alpha, beta, c_b(*), c_c(*), c_d(*)
+    integer, intent(in) :: npts
+    logical, intent(in) :: include_pn
+    real(dp) :: pm1, p, pa1, last_nz, scale_f
+    integer :: k, k_end
+
+    changes = 0
+    pm1 = 1.0_dp
+    last_nz = 1.0_dp
+    if (npts <= 0) return
+    if (.not. include_pn .and. npts == 1) return
+
+    p = 0.5_dp * ((alpha - beta) + (alpha + beta + 2.0_dp) * x)
+    if (p /= 0.0_dp) then
+        if ((p > 0.0_dp) .neqv. (last_nz > 0.0_dp)) changes = changes + 1
+        last_nz = p
+    end if
+    k_end = merge(npts - 1, npts - 2, include_pn)
+    do k = 1, k_end
+        pa1 = (c_b(k) + c_c(k) * x) * p - c_d(k) * pm1
+        if (abs(pa1) > 1.0e150_dp .or. (abs(pa1) > 0.0_dp .and. abs(pa1) < 1.0e-150_dp)) then
+            scale_f = 1.0_dp / abs(pa1)
+            pa1 = pa1 * scale_f
+            p = p * scale_f
+        end if
+        if (pa1 /= 0.0_dp) then
+            if ((pa1 > 0.0_dp) .neqv. (last_nz > 0.0_dp)) changes = changes + 1
+            last_nz = pa1
+        end if
+        pm1 = p
+        p = pa1
+    end do
+end function rec_sturm_above
+
+pure subroutine rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, k, xk, dk)
+    integer, intent(in) :: npts, k
+    real(dp), intent(in) :: alpha, beta, c_b(*), c_c(*), c_d(*)
+    real(dp), intent(out) :: xk, dk
+    real(dp) :: lo, hi, mid, p_lo, p, pp, r_val, ode_c, denom_h, dx, x_try
+    real(dp) :: amb, ab2, one_mx2
+    integer :: target_above, c_lo, c_hi, above, it
+
+    target_above = npts - k
+    lo = -1.0_dp + 1.0e-13_dp
+    hi = 1.0_dp - 1.0e-13_dp
+    c_lo = npts
+    c_hi = 0
+    do it = 1, 60
+        mid = 0.5_dp * (lo + hi)
+        if (hi - lo <= 4.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(mid))) exit
+        if (c_lo == target_above + 1 .and. c_hi == target_above .and. &
+            hi - lo <= 1.0e-3_dp * (1.0_dp + abs(mid))) exit
+        above = rec_sturm_above(mid, npts, alpha, beta, c_b, c_c, c_d, .true.)
+        if (above > target_above) then
+            lo = mid
+            c_lo = above
+        else
+            hi = mid
+            c_hi = above
+        end if
+    end do
+
+    amb = alpha - beta
+    ab2 = alpha + beta + 2.0_dp
+    call eval_jacobi_scalar_precomp(lo, npts, alpha, beta, c_b, c_c, c_d, p_lo, pp)
+    xk = 0.5_dp * (lo + hi)
+    dx = hi - lo
+    do it = 1, 50
+        call eval_jacobi_scalar_precomp(xk, npts, alpha, beta, c_b, c_c, c_d, p, pp)
+        if (p == 0.0_dp) exit
+        if ((p > 0.0_dp) .eqv. (p_lo > 0.0_dp)) then
+            lo = xk
+            p_lo = p
+        else
+            hi = xk
+        end if
+        if (hi - lo <= 2.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(xk))) exit
+        if (abs(pp) > tiny(1.0_dp)) then
+            one_mx2 = (1.0_dp - xk) * (1.0_dp + xk)
+            r_val = p / pp
+            ode_c = (amb + ab2 * xk) / one_mx2
+            denom_h = 1.0_dp - 0.5_dp * r_val * ode_c
+            if (denom_h > 0.25_dp .and. denom_h < 4.0_dp) then
+                dx = -r_val / denom_h
+            else
+                dx = -r_val
+            end if
+            x_try = xk + dx
+            if (x_try > lo .and. x_try < hi) then
+                xk = x_try
+            else
+                xk = 0.5_dp * (lo + hi)
+                dx = hi - lo
+            end if
+        else
+            xk = 0.5_dp * (lo + hi)
+            dx = hi - lo
+        end if
+        if (abs(dx) <= 1.0e-15_dp * (1.0_dp + abs(xk)) .and. hi - lo <= 1.0e-12_dp) exit
+    end do
+    call eval_jacobi_scalar_precomp(xk, npts, alpha, beta, c_b, c_c, c_d, p, dk)
+end subroutine rec_find_kth_bracketed
 
 end module gjp_rec

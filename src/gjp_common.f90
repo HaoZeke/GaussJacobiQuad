@@ -19,6 +19,7 @@
 !! - jacobi_zeroeth_moment: Calculates the zeroth moment of Jacobi polynomials.
 module gjp_common
 use gjp_types, only: dp, gjp_sparse_matrix
+use rgsafemath, only: sum2
 implicit none
 
 contains
@@ -92,5 +93,51 @@ function jacobi_zeroeth_moment(alpha, beta) result(zmom)
         error stop "Zeroth moment is not positive but should be"
     end if
 end function jacobi_zeroeth_moment
+
+!> Cancellation-free log-gamma ratio for Gauss-Jacobi weight normalization:
+!>   ln(Gamma(n+a+1)*Gamma(n+b+1) / (Gamma(n+a+b+1)*Gamma(n+1)))
+!>
+!> Uses the SymPy-verified centered Stirling odd-power series around
+!> M = n + (a + b + 1)/2 through M^(-9) for large n (where naive 4-term
+!> log_gamma loses > 10 digits to cancellation) and rgsafemath sum2 of
+!> log_gamma terms for small n.
+real(dp) function gjp_log_gamma_jacobi_ratio(npts, alpha, beta) result(lr)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta
+    real(dp) :: rn, m_val, u, u2, a2, b2, c3, c5, c7, c9
+    real(dp) :: terms(4)
+
+    if (abs(alpha) <= 0.0_dp .or. abs(beta) <= 0.0_dp) then
+        lr = 0.0_dp
+        return
+    end if
+
+    rn = real(npts, dp)
+    if (rn > 20.0_dp * max(1.0_dp, abs(alpha) + abs(beta))) then
+        m_val = rn + 0.5_dp * (alpha + beta + 1.0_dp)
+        u = 1.0_dp / m_val
+        u2 = u * u
+        a2 = alpha * alpha
+        b2 = beta * beta
+        c3 = (a2 + b2 - 1.0_dp) / 12.0_dp
+        c5 = (3.0_dp * a2 * a2 + 10.0_dp * a2 * b2 - 10.0_dp * a2 &
+              + 3.0_dp * b2 * b2 - 10.0_dp * b2 + 7.0_dp) / 240.0_dp
+        c7 = (3.0_dp * a2**3 + 21.0_dp * a2 * a2 * b2 - 21.0_dp * a2 * a2 &
+              + 21.0_dp * a2 * b2 * b2 - 70.0_dp * a2 * b2 + 49.0_dp * a2 &
+              + 3.0_dp * b2**3 - 21.0_dp * b2 * b2 + 49.0_dp * b2 - 31.0_dp) / 1344.0_dp
+        c9 = (5.0_dp * a2**4 + 60.0_dp * a2**3 * b2 - 60.0_dp * a2**3 &
+              + 126.0_dp * a2 * a2 * b2 * b2 - 420.0_dp * a2 * a2 * b2 + 294.0_dp * a2 * a2 &
+              + 60.0_dp * a2 * b2**3 - 420.0_dp * a2 * b2 * b2 + 980.0_dp * a2 * b2 &
+              - 620.0_dp * a2 + 5.0_dp * b2**4 - 60.0_dp * b2**3 &
+              + 294.0_dp * b2 * b2 - 620.0_dp * b2 + 381.0_dp) / 11520.0_dp
+        lr = -(alpha * beta) * u * (1.0_dp + u2 * (c3 + u2 * (c5 + u2 * (c7 + u2 * c9))))
+    else
+        terms(1) = log_gamma(rn + alpha + 1.0_dp)
+        terms(2) = log_gamma(rn + beta + 1.0_dp)
+        terms(3) = -log_gamma(rn + alpha + beta + 1.0_dp)
+        terms(4) = -log_gamma(rn + 1.0_dp)
+        lr = sum2(terms)
+    end if
+end function gjp_log_gamma_jacobi_ratio
 
 end module gjp_common

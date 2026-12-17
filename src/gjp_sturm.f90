@@ -7,18 +7,20 @@
 ! GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 ! -----------------------------------------------------------------------------
 ! END_HEADER
-!> Golub-Welsch via Sturm bisection + inverse iteration on the Jacobi matrix.
+!> Golub-Welsch via Sturm bisection + safeguarded Rayleigh Quotient Iteration
+!> (RQI) on the Jacobi tridiagonal matrix.
 !>
 !> Unlike sequential imtqlx (one long QL path), each eigenvalue index k is an
-!> independent scalar search (Sturm count) plus a short tridiagonal solve.
-!> That is the CAF-friendly reformulation of the *same* eigenproblem ACM 655
-!> solves, not a faster QL chase.
+!> independent scalar search (Sturm count) accelerated to cubic convergence by
+!> bracketed RQI, which simultaneously produces the converged eigenvector for
+!> the first-component weight formula.
 !>
 !> References: Parlett, The Symmetric Eigenvalue Problem; Golub-Welsch 1969.
 module gjp_sturm
 use gjp_types, only: dp, gjp_sparse_matrix
 use gjp_common, only: jacobi_matrix, jacobi_zeroeth_moment
 use gjp_rec, only: caf_root_owner, caf_owns_index
+use rgsafemath, only: blue_norm2
 implicit none
 
 private
@@ -26,25 +28,35 @@ public :: gauss_jacobi_sturm, gauss_jacobi_sturm_caf
 
 contains
 
-!> Serial: all eigenvalues of Jacobi T by bisection, weights by inv. iteration.
+!> Serial: all eigenvalues of Jacobi T by Sturm+RQI, weights from converged vector.
 subroutine gauss_jacobi_sturm(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp) :: a(npts), b(npts - 1), mu0, lo, hi, q1
+    real(dp) :: a(npts), b(max(1, npts - 1)), b2(max(1, npts - 1))
+    real(dp) :: mu0, lo, hi, lo_cur, q1
     type(gjp_sparse_matrix) :: jm
     integer :: k
 
     jm = jacobi_matrix(npts, alpha, beta)
     mu0 = jacobi_zeroeth_moment(alpha, beta)
     a = jm%diagonal(1:npts)
-    if (npts > 1) b = jm%off_diagonal(1:npts - 1)
+    if (npts == 1) then
+        x(1) = a(1)
+        wts(1) = mu0
+        return
+    end if
+
+    b(1:npts - 1) = jm%off_diagonal(1:npts - 1)
+    b2(1:npts - 1) = b(1:npts - 1) * b(1:npts - 1)
 
     call gershgorin_bounds(npts, a, b, lo, hi)
+    lo_cur = lo
     do k = 1, npts
-        x(k) = bisect_kth(npts, a, b, k, lo, hi)
-        call inv_iter_first(npts, a, b, x(k), q1)
+        call sturm_rqi_kth(npts, a, b, b2, k, lo_cur, hi, x(k), q1)
         wts(k) = mu0 * (q1 * q1)
+        ! Strict eigenvalue monotonicity tightens the lower bracket for k + 1.
+        lo_cur = x(k)
     end do
 end subroutine gauss_jacobi_sturm
 
@@ -53,7 +65,8 @@ subroutine gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp) :: a(npts), b(npts - 1), mu0, lo, hi, q1
+    real(dp) :: a(npts), b(max(1, npts - 1)), b2(max(1, npts - 1))
+    real(dp) :: mu0, lo, hi, q1
     real(dp), allocatable :: x_c(:) [:], w_c(:) [:]
     type(gjp_sparse_matrix) :: jm
     integer :: k, me, nimg, img
@@ -63,7 +76,14 @@ subroutine gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
     jm = jacobi_matrix(npts, alpha, beta)
     mu0 = jacobi_zeroeth_moment(alpha, beta)
     a = jm%diagonal(1:npts)
-    if (npts > 1) b = jm%off_diagonal(1:npts - 1)
+    if (npts == 1) then
+        x(1) = a(1)
+        wts(1) = mu0
+        return
+    end if
+
+    b(1:npts - 1) = jm%off_diagonal(1:npts - 1)
+    b2(1:npts - 1) = b(1:npts - 1) * b(1:npts - 1)
     call gershgorin_bounds(npts, a, b, lo, hi)
 
     allocate (x_c(npts) [*], w_c(npts) [*])
@@ -72,8 +92,7 @@ subroutine gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
 
     do k = 1, npts
         if (.not. caf_owns_index(k, me, nimg)) cycle
-        x_c(k) = bisect_kth(npts, a, b, k, lo, hi)
-        call inv_iter_first(npts, a, b, x_c(k), q1)
+        call sturm_rqi_kth(npts, a, b, b2, k, lo, hi, x_c(k), q1)
         w_c(k) = mu0 * (q1 * q1)
     end do
     sync all
@@ -101,7 +120,7 @@ end subroutine gauss_jacobi_sturm_caf
 
 subroutine gershgorin_bounds(n, a, b, lo, hi)
     integer, intent(in) :: n
-    real(dp), intent(in) :: a(n), b(n - 1)
+    real(dp), intent(in) :: a(n), b(*)
     real(dp), intent(out) :: lo, hi
     integer :: i
     real(dp) :: rad, left, right
@@ -117,112 +136,186 @@ subroutine gershgorin_bounds(n, a, b, lo, hi)
         if (left < lo) lo = left
         if (right > hi) hi = right
     end do
-    ! pad slightly
     lo = lo - (1.0_dp + abs(lo)) * 1.0e-3_dp
     hi = hi + (1.0_dp + abs(hi)) * 1.0e-3_dp
 end subroutine gershgorin_bounds
 
-!> Number of eigenvalues of tridiag(a,b) that are strictly < lambda.
-integer function sturm_count(n, a, b, lambda) result(cnt)
+!> Number of eigenvalues of tridiag(a, b) strictly < lambda using precomputed b^2.
+pure integer function sturm_count(n, a, b2, lambda) result(cnt)
     integer, intent(in) :: n
-    real(dp), intent(in) :: a(n), b(n - 1), lambda
+    real(dp), intent(in) :: a(n), b2(*), lambda
     integer :: i
     real(dp) :: d, eps
 
-    eps = epsilon(1.0_dp)
+    eps = epsilon(1.0_dp) * 1.0e-3_dp
     cnt = 0
     d = a(1) - lambda
     if (d < 0.0_dp) cnt = 1
-    if (abs(d) < eps) d = eps
+    if (abs(d) < eps) d = sign(eps, d)
+    if (d == 0.0_dp) d = eps
     do i = 2, n
-        d = (a(i) - lambda) - (b(i - 1) * b(i - 1)) / d
+        d = (a(i) - lambda) - b2(i - 1) / d
         if (d < 0.0_dp) cnt = cnt + 1
         if (abs(d) < eps) d = sign(eps, d)
         if (d == 0.0_dp) d = eps
     end do
 end function sturm_count
 
-!> k-th smallest eigenvalue (k = 1 .. n) by bisection on Sturm count.
-real(dp) function bisect_kth(n, a, b, k, lo0, hi0) result(lam)
+!> Locate k-th smallest eigenvalue and first eigenvector component q1 via
+!> Sturm bisection to isolate the root followed by safeguarded Rayleigh
+!> Quotient Iteration (cubic convergence, fusing the inverse iteration).
+subroutine sturm_rqi_kth(n, a, b, b2, k, lo0, hi0, lam, q1)
     integer, intent(in) :: n, k
-    real(dp), intent(in) :: a(n), b(n - 1), lo0, hi0
-    real(dp) :: lo, hi, mid
-    integer :: it, cnt
-    real(dp) :: tol
+    real(dp), intent(in) :: a(n), b(*), b2(*), lo0, hi0
+    real(dp), intent(out) :: lam, q1
+
+    real(dp) :: lo, hi, mid, tol, coarse_tol, lam_try, delta, nrm
+    real(dp) :: xv(n), yv(n), inv_sq
+    integer :: it, cnt, i, rqi_it
 
     lo = lo0
     hi = hi0
-    tol = epsilon(1.0_dp) * (1.0_dp + max(abs(lo0), abs(hi0))) * 64.0_dp
-    do it = 1, 80
+    tol = epsilon(1.0_dp) * (1.0_dp + max(abs(lo0), abs(hi0))) * 16.0_dp
+    coarse_tol = 1.0e-3_dp * (1.0_dp + max(abs(lo0), abs(hi0)))
+
+    ! Phase 1: Sturm bisection until bracket isolates eigenvalue k within coarse_tol.
+    do it = 1, 60
         mid = 0.5_dp * (lo + hi)
         if (abs(hi - lo) <= tol) exit
-        cnt = sturm_count(n, a, b, mid)
-        ! want exactly k eigenvalues <= mid for upper end; use < mid count
+        cnt = sturm_count(n, a, b2, mid)
         if (cnt >= k) then
             hi = mid
         else
             lo = mid
         end if
+        if (abs(hi - lo) <= coarse_tol) then
+            if (sturm_count(n, a, b2, lo) == k - 1 .and. sturm_count(n, a, b2, hi) == k) exit
+        end if
     end do
+
     lam = 0.5_dp * (lo + hi)
-end function bisect_kth
 
-!> Inverse iteration; return first component of unit eigenvector for lambda.
-subroutine inv_iter_first(n, a, b, lambda, q1)
-    integer, intent(in) :: n
-    real(dp), intent(in) :: a(n), b(n - 1), lambda
-    real(dp), intent(out) :: q1
-    real(dp) :: x(n), y(n), nrm
-    integer :: iter, i
+    ! Deterministic alternating unit starting vector (broad spectral overlap).
+    inv_sq = 1.0_dp / sqrt(real(n, dp))
+    do i = 1, n
+        xv(i) = merge(inv_sq, -inv_sq, mod(i, 2) == 1)
+    end do
 
-    ! start near e1
-    x = 0.0_dp
-    x(1) = 1.0_dp
-    do iter = 1, 6
-        call tridiag_solve(n, a, b, lambda, x, y)
-        nrm = sqrt(sum(y * y))
+    ! Phase 2: Safeguarded Rayleigh Quotient Iteration inside proven bracket (lo, hi).
+    do rqi_it = 1, 12
+        call tridiag_solve_piv(n, a, b, lam, xv, yv)
+        nrm = blue_norm2(yv)
+        if (nrm == 0.0_dp) exit
+        yv = yv / nrm
+        delta = dot_product(xv, yv) / nrm
+        xv = yv
+
+        if (abs(delta) <= 4.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(lam)) .and. rqi_it >= 2) then
+            lam_try = lam + delta
+            if (lam_try >= lo .and. lam_try <= hi) lam = lam_try
+            exit
+        end if
+
+        lam_try = lam + delta
+        if (lam_try > lo .and. lam_try < hi) then
+            cnt = sturm_count(n, a, b2, lam_try)
+            if (cnt >= k) then
+                hi = lam_try
+            else
+                lo = lam_try
+            end if
+            lam = lam_try
+        else
+            ! Bisect if RQI tries to escape the proven Sturm bracket.
+            mid = 0.5_dp * (lo + hi)
+            cnt = sturm_count(n, a, b2, mid)
+            if (cnt >= k) then
+                hi = mid
+            else
+                lo = mid
+            end if
+            lam = 0.5_dp * (lo + hi)
+        end if
+        if (abs(hi - lo) <= tol) exit
+    end do
+
+    ! Final inverse-iteration polish at converged eigenvalue for 53-bit q1.
+    do rqi_it = 1, 2
+        call tridiag_solve_piv(n, a, b, lam, xv, yv)
+        nrm = blue_norm2(yv)
         if (nrm == 0.0_dp) then
             q1 = 0.0_dp
             return
         end if
-        x = y / nrm
+        xv = yv / nrm
     end do
-    ! consistent sign
-    if (x(1) < 0.0_dp) x = -x
-    q1 = x(1)
-end subroutine inv_iter_first
+    q1 = abs(xv(1))
+end subroutine sturm_rqi_kth
 
-!> Solve (tridiag(a,b) - lambda I) y = x by Thomas algorithm.
-subroutine tridiag_solve(n, a, b, lambda, x, y)
+!> Solve symmetric tridiagonal (T - lambda*I) y = x using Gaussian elimination
+!> with partial pivoting (backward-stable even when a(i) - lambda == 0).
+subroutine tridiag_solve_piv(n, a, b, lambda, x, y)
     integer, intent(in) :: n
     real(dp), intent(in) :: a(n), b(*), lambda, x(n)
     real(dp), intent(out) :: y(n)
-    real(dp) :: c(n), d(n), diag(n), eps, denom
+    real(dp) :: d(n), u1(n), u2(n), rhs(n)
+    real(dp) :: eps, mult, t1, t2, t3, piv
     integer :: i
 
-    eps = epsilon(1.0_dp) * 10.0_dp
+    eps = epsilon(1.0_dp) * max(1.0_dp, maxval(abs(a)) + abs(lambda))
     do i = 1, n
-        diag(i) = a(i) - lambda
-        if (abs(diag(i)) < eps) diag(i) = sign(eps, diag(i) + eps)
+        d(i) = a(i) - lambda
+        rhs(i) = x(i)
+    end do
+    do i = 1, n - 1
+        u1(i) = b(i)
+        u2(i) = 0.0_dp
+    end do
+    u1(n) = 0.0_dp
+    u2(n) = 0.0_dp
+
+    ! Forward elimination with row-swapping partial pivoting.
+    do i = 1, n - 1
+        if (abs(d(i)) >= abs(b(i))) then
+            if (abs(d(i)) < eps) d(i) = sign(eps, d(i))
+            if (d(i) == 0.0_dp) d(i) = eps
+            mult = b(i) / d(i)
+            d(i + 1) = d(i + 1) - mult * u1(i)
+            if (i < n - 1) u1(i + 1) = u1(i + 1) - mult * u2(i)
+            rhs(i + 1) = rhs(i + 1) - mult * rhs(i)
+        else
+            ! Swap rows i and i+1
+            piv = b(i)
+            if (abs(piv) < eps) piv = sign(eps, piv)
+            if (piv == 0.0_dp) piv = eps
+            mult = d(i) / piv
+            t1 = d(i + 1)
+            t2 = u1(i)
+            d(i) = piv
+            u1(i) = t1
+            if (i < n - 1) then
+                t3 = u1(i + 1)
+                u2(i) = t3
+                u1(i + 1) = -mult * t3
+            end if
+            d(i + 1) = t2 - mult * t1
+            t1 = rhs(i)
+            rhs(i) = rhs(i + 1)
+            rhs(i + 1) = t1 - mult * rhs(i)
+        end if
     end do
 
-    if (n == 1) then
-        y(1) = x(1) / diag(1)
-        return
+    if (abs(d(n)) < eps) d(n) = sign(eps, d(n))
+    if (d(n) == 0.0_dp) d(n) = eps
+
+    ! Back substitution.
+    y(n) = rhs(n) / d(n)
+    if (n >= 2) then
+        y(n - 1) = (rhs(n - 1) - u1(n - 1) * y(n)) / d(n - 1)
     end if
-
-    c(1) = b(1) / diag(1)
-    d(1) = x(1) / diag(1)
-    do i = 2, n
-        denom = diag(i) - b(i - 1) * c(i - 1)
-        if (abs(denom) < eps) denom = sign(eps, denom)
-        if (i < n) c(i) = b(i) / denom
-        d(i) = (x(i) - b(i - 1) * d(i - 1)) / denom
+    do i = n - 2, 1, -1
+        y(i) = (rhs(i) - u1(i) * y(i + 1) - u2(i) * y(i + 2)) / d(i)
     end do
-    y(n) = d(n)
-    do i = n - 1, 1, -1
-        y(i) = d(i) - c(i) * y(i + 1)
-    end do
-end subroutine tridiag_solve
+end subroutine tridiag_solve_piv
 
 end module gjp_sturm

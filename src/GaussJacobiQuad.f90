@@ -27,7 +27,8 @@ implicit none
 private :: gjp_version_string
 public :: gauss_jacobi, gauss_jacobi_rule, gauss_jacobi_batch_caf
 public :: select_method_auto, gauss_jacobi_scale
-private :: scale_interval, gjp_scale_f, affine_image
+public :: gjp_scale_f
+private :: scale_interval, affine_image, eft_two_sum, eft_two_prod, extract_dd_factor
 private :: aff_from_double, aff_uadd, aff_usub, aff_ucmp, aff_sadd, aff_smul
 private :: aff_bit, aff_sticky, aff_round, pow2_exp
 private :: split_dp, z_set_int, z_trim, z_mul_int, z_mul_big, z_pow, z_bitlen, z_bit
@@ -183,7 +184,8 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     integer(int64) :: pk, signf, fexp
     integer(int64) :: wsig(fl)
     integer(int64), allocatable :: pmag(:)
-    logical :: lease_ok
+    logical :: lease_ok, has_dd_fac, hpow_ready
+    real(dp) :: fh_hi, fh_lo, ph, pl, w_hi, w_lo, w_lo_in, w_err, ziv_rel
 
     status = 0
     if (npts <= 0) then
@@ -226,7 +228,6 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     signf = 0_int64
     fexp = 0_int64
     fac = 1.0_dp
-    allocate (pmag(zmax))
     if (.not. ieee_is_finite(p)) then
         wmode = 3
     else if (p /= 0.0_dp .and. half /= 1.0_dp) then
@@ -247,10 +248,32 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
         else if (p == aint(p) .and. p > 0.0_dp .and. p <= 2.0_dp**52 &
                  .and. int_pow_fits(half, p)) then
             wmode = 4
+            allocate (pmag(zmax))
             call factor_int(int(p, int64), half, fexp, pmag, nmag)
         else
             wmode = 5
+        end if
+    end if
+    if (.not. allocated(pmag)) allocate (pmag(1))
+    has_dd_fac = .false.
+    hpow_ready = .false.
+    fh_hi = 0.0_dp
+    fh_lo = 0.0_dp
+    ziv_rel = 5.048709793414476e-29_dp
+    if (wmode == 4) then
+        call extract_dd_factor(pmag, nmag, fexp, fh_hi, fh_lo, has_dd_fac)
+    else if (wmode == 5) then
+        ! Fast ~100-bit double-double Ziv pre-filter for half**p; only fall back
+        ! to 1280-bit factor_hpow on near-ties, extreme exponents, or subnormals.
+        call dd_hpow_approx(p, half, fh_hi, fh_lo, has_dd_fac)
+        if (has_dd_fac) then
+            ziv_rel = 1.0e-25_dp
+        else
             call factor_hpow(p, half, sigst, signf, wsig)
+            hpow_ready = .true.
+            if (sigst == 0) then
+                call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh_hi, fh_lo, has_dd_fac)
+            end if
         end if
     end if
     allocate (xt(npts), wt(npts))
@@ -270,8 +293,42 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
             status = GJP_ERR_BOUNDS
             return
         end if
-        call scaled_weight(wts(i), p, half, wmode, iscal, fac, sigst, signf, &
-                           wsig, fexp, pmag, nmag, tw)
+        ! Fast inline weight scaling for common modes + Ziv EFT filter for wmode 4/5.
+        if (wts(i) == 0.0_dp .or. wmode == 0) then
+            tw = wts(i)
+        else if (wmode == 2) then
+            tw = fac * wts(i)
+        else if (wmode == 1) then
+            tw = scale(wts(i), iscal)
+        else if (has_dd_fac .and. abs(wts(i)) > 1.0e-150_dp .and. abs(wts(i)) < 1.0e150_dp) then
+            call eft_two_prod(wts(i), fh_hi, ph, pl)
+            w_lo_in = pl + wts(i) * fh_lo
+            call eft_two_sum(ph, w_lo_in, w_hi, w_lo)
+            w_err = abs(w_hi) * ziv_rel + 4.0_dp * epsilon(1.0_dp) * abs(w_lo)
+            if (abs(w_hi) > 1.0e-250_dp .and. abs(w_hi) < 1.0e300_dp .and. &
+                ieee_is_finite(w_hi + w_lo) .and. &
+                (w_hi + (w_lo + w_err)) == (w_hi + (w_lo - w_err))) then
+                tw = w_hi + w_lo
+            else
+                if (wmode == 5 .and. .not. hpow_ready) then
+                    call factor_hpow(p, half, sigst, signf, wsig)
+                    hpow_ready = .true.
+                    if (sigst == 0) then
+                        call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh_hi, fh_lo, has_dd_fac)
+                        ziv_rel = 5.048709793414476e-29_dp
+                    end if
+                end if
+                call scaled_weight(wts(i), p, half, wmode, iscal, fac, sigst, signf, &
+                                   wsig, fexp, pmag, nmag, tw)
+            end if
+        else
+            if (wmode == 5 .and. .not. hpow_ready) then
+                call factor_hpow(p, half, sigst, signf, wsig)
+                hpow_ready = .true.
+            end if
+            call scaled_weight(wts(i), p, half, wmode, iscal, fac, sigst, signf, &
+                               wsig, fexp, pmag, nmag, tw)
+        end if
         if (.not. ieee_is_finite(tw)) then
             status = GJP_ERR_BOUNDS
             return
@@ -283,33 +340,280 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     wts = wt
 end function scale_interval
 
+!> Knuth TwoSum (exact under IEEE-754 ties-to-even).
+pure subroutine eft_two_sum(u, v, s, e)
+    real(dp), intent(in) :: u, v
+    real(dp), intent(out) :: s, e
+    real(dp) :: t
+    s = u + v
+    t = s - u
+    e = (u - (s - t)) + (v - t)
+end subroutine eft_two_sum
+
+!> Dekker TwoProd (exact under -ffp-contract=off in normal binary64 range).
+pure subroutine eft_two_prod(u, v, p, e)
+    real(dp), intent(in) :: u, v
+    real(dp), intent(out) :: p, e
+    real(dp), parameter :: split = 134217729.0_dp
+    real(dp) :: cu, uh, ul, cv, vh, vl
+    p = u * v
+    cu = split * u
+    uh = cu - (cu - u)
+    ul = u - uh
+    cv = split * v
+    vh = cv - (cv - v)
+    vl = v - vh
+    e = ((uh * vh - p) + uh * vl + ul * vh) + ul * vl
+end subroutine eft_two_prod
+
+pure subroutine dd_add(ah, al, bh, bl, ch, cl)
+    real(dp), intent(in) :: ah, al, bh, bl
+    real(dp), intent(out) :: ch, cl
+    real(dp) :: s, e
+    call eft_two_sum(ah, bh, s, e)
+    e = e + (al + bl)
+    call eft_two_sum(s, e, ch, cl)
+end subroutine dd_add
+
+pure subroutine dd_mul(ah, al, bh, bl, ch, cl)
+    real(dp), intent(in) :: ah, al, bh, bl
+    real(dp), intent(out) :: ch, cl
+    real(dp) :: p, e
+    call eft_two_prod(ah, bh, p, e)
+    e = e + (ah * bl + al * bh)
+    call eft_two_sum(p, e, ch, cl)
+end subroutine dd_mul
+
+pure subroutine dd_div(ah, al, bh, bl, ch, cl)
+    real(dp), intent(in) :: ah, al, bh, bl
+    real(dp), intent(out) :: ch, cl
+    real(dp) :: q1, q2, q3, ph, pl, rh, rl, rh2, rl2, s, e
+    q1 = ah / bh
+    call dd_mul(q1, 0.0_dp, bh, bl, ph, pl)
+    call dd_add(ah, al, -ph, -pl, rh, rl)
+    q2 = rh / bh
+    call dd_mul(q2, 0.0_dp, bh, bl, ph, pl)
+    call dd_add(rh, rl, -ph, -pl, rh2, rl2)
+    q3 = rh2 / bh
+    call eft_two_sum(q1, q2, s, e)
+    call eft_two_sum(s, e + q3, ch, cl)
+end subroutine dd_div
+
+!> Compute ~100-bit double-double approximation to half**p = exp(p * ln(half))
+!> for Ziv pre-filtering in scale_interval. Returns ok = .false. outside the
+!> safe normal exponent range so factor_hpow handles extreme/subnormal cases.
+pure subroutine dd_hpow_approx(p, half, fh_hi, fh_lo, ok)
+    real(dp), intent(in) :: p, half
+    real(dp), intent(out) :: fh_hi, fh_lo
+    logical, intent(out) :: ok
+    real(dp), parameter :: ln2_hi = 0.6931471805599453_dp
+    real(dp), parameter :: ln2_lo = 2.3190468138462996e-17_dp
+    real(dp), parameter :: inv_sqrt2 = 0.7071067811865475_dp
+    real(dp) :: m, nh, nl, dh, dl, th, tl, t2h, t2l, pwh, pwl, sh, sl, tmh, tml
+    real(dp) :: lnh, lnl, yh, yl, rh, rl, rsh, rsl, eh, el, tmp_h, tmp_l
+    integer :: e_half, k, kexp
+
+    ok = .false.
+    fh_hi = 0.0_dp
+    fh_lo = 0.0_dp
+    if (half < 1.0e-300_dp .or. half > 1.0e300_dp .or. abs(p) > 1.0e12_dp) return
+
+    e_half = exponent(half)
+    m = fraction(half)
+    if (m < inv_sqrt2) then
+        m = 2.0_dp * m
+        e_half = e_half - 1
+    end if
+    ! ln(m) = 2 * sum_{k=0}^{18} t^(2k+1) / (2k+1), t = (m - 1)/(m + 1), |t| < 0.172
+    call eft_two_sum(m, -1.0_dp, nh, nl)
+    call eft_two_sum(m, 1.0_dp, dh, dl)
+    call dd_div(nh, nl, dh, dl, th, tl)
+    call dd_mul(th, tl, th, tl, t2h, t2l)
+    pwh = th
+    pwl = tl
+    sh = th
+    sl = tl
+    do k = 1, 18
+        call dd_mul(pwh, pwl, t2h, t2l, tmp_h, tmp_l)
+        pwh = tmp_h
+        pwl = tmp_l
+        call dd_div(pwh, pwl, real(2 * k + 1, dp), 0.0_dp, tmh, tml)
+        call dd_add(sh, sl, tmh, tml, tmp_h, tmp_l)
+        sh = tmp_h
+        sl = tmp_l
+    end do
+    sh = 2.0_dp * sh
+    sl = 2.0_dp * sl
+
+    ! ln(half) = e_half * ln(2) + ln(m)
+    call dd_mul(real(e_half, dp), 0.0_dp, ln2_hi, ln2_lo, tmp_h, tmp_l)
+    call dd_add(tmp_h, tmp_l, sh, sl, lnh, lnl)
+
+    ! y = p * ln(half)
+    call dd_mul(p, 0.0_dp, lnh, lnl, yh, yl)
+    if (abs(yh) > 600.0_dp) return
+
+    ! Range reduction: y = kexp * ln(2) + r, |r| <= ln(2)/2
+    kexp = nint(yh / ln2_hi)
+    call dd_mul(real(kexp, dp), 0.0_dp, ln2_hi, ln2_lo, tmp_h, tmp_l)
+    call dd_add(yh, yl, -tmp_h, -tmp_l, rh, rl)
+
+    ! exp(r) = (exp(r / 256))^256 with |r/256| < 0.0014
+    rsh = rh / 256.0_dp
+    rsl = rl / 256.0_dp
+    eh = 1.0_dp
+    el = 0.0_dp
+    tmh = 1.0_dp
+    tml = 0.0_dp
+    do k = 1, 10
+        call dd_mul(tmh, tml, rsh, rsl, tmp_h, tmp_l)
+        call dd_div(tmp_h, tmp_l, real(k, dp), 0.0_dp, tmh, tml)
+        call dd_add(eh, el, tmh, tml, tmp_h, tmp_l)
+        eh = tmp_h
+        el = tmp_l
+    end do
+    do k = 1, 8
+        call dd_mul(eh, el, eh, el, tmp_h, tmp_l)
+        eh = tmp_h
+        el = tmp_l
+    end do
+    fh_hi = scale(eh, kexp)
+    fh_lo = scale(el, kexp)
+    if (abs(fh_hi) <= huge(1.0_dp) .and. abs(fh_lo) <= huge(1.0_dp) .and. &
+        fh_hi > 1.0e-150_dp .and. fh_hi < 1.0e150_dp .and. abs(fh_lo) < 1.0e140_dp) then
+        ok = .true.
+    end if
+end subroutine dd_hpow_approx
+
+!> Extract a 101-bit double-double approximation (fh_hi + fh_lo) from a
+!> base-2^16 limb integer d(1:nd) * 2^e_base when safely within normal binary64
+!> range. True value satisfies fh_hi + fh_lo <= F < fh_hi + fh_lo + 2^(e_lo)
+!> (relative error < 2^-99, safely bounded by 2^-94 in Ziv certification).
+pure subroutine extract_dd_factor(d, nd, e_base, fh_hi, fh_lo, ok)
+    integer(int64), intent(in) :: d(:)
+    integer, intent(in) :: nd
+    integer(int64), intent(in) :: e_base
+    real(dp), intent(out) :: fh_hi, fh_lo
+    logical, intent(out) :: ok
+    integer :: bl, top_limb, bit, limb, off, s_hi, s_lo, k
+    integer(int64) :: m_hi, m_lo, e_hi, e_lo, v
+
+    ok = .false.
+    fh_hi = 0.0_dp
+    fh_lo = 0.0_dp
+    if (nd <= 0) return
+
+    top_limb = nd
+    do while (top_limb > 0)
+        if (d(top_limb) /= 0_int64) exit
+        top_limb = top_limb - 1
+    end do
+    if (top_limb == 0) return
+
+    v = d(top_limb)
+    bl = (top_limb - 1) * 16
+    do while (v > 0_int64)
+        bl = bl + 1
+        v = ishft(v, -1)
+    end do
+
+    s_hi = bl - 53
+    s_lo = bl - 101
+    e_hi = e_base + int(s_hi, int64)
+    e_lo = e_base + int(s_lo, int64)
+    if (e_hi > 450_int64 .or. e_hi < -450_int64 .or. e_lo < -500_int64) return
+
+    m_hi = 0_int64
+    do k = 0, 52
+        bit = s_hi + k
+        if (bit >= 0) then
+            limb = bit / 16 + 1
+            if (limb <= top_limb) then
+                off = mod(bit, 16)
+                if (btest(d(limb), off)) m_hi = ibset(m_hi, k)
+            end if
+        end if
+    end do
+
+    m_lo = 0_int64
+    do k = 0, 47
+        bit = s_lo + k
+        if (bit >= 0) then
+            limb = bit / 16 + 1
+            if (limb <= top_limb) then
+                off = mod(bit, 16)
+                if (btest(d(limb), off)) m_lo = ibset(m_lo, k)
+            end if
+        end if
+    end do
+
+    fh_hi = scale(real(m_hi, dp), int(e_hi))
+    fh_lo = scale(real(m_lo, dp), int(e_lo))
+    if (fh_hi > 1.0e-150_dp .and. fh_hi < 1.0e150_dp) ok = .true.
+end subroutine extract_dd_factor
+
 !> Correctly rounded a + (x+1)*(b-a)/2 (round ties to even).
+!> Uses a certified Ziv EFT fast path in normal binary64 range and falls back
+!> to the exact 280-limb fixed-point evaluator whenever rounding is near a tie
+!> or operands are near exponent limits.
 pure function affine_image(a, b, x) result(t)
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     real(dp), intent(in) :: a, b, x
     real(dp) :: t
-    integer(int64) :: ma(0:aff_nl - 1), mb(0:aff_nl - 1), mx(0:aff_nl - 1)
-    integer(int64) :: one(0:aff_nl - 1), m1(0:aff_nl - 1), p1(0:aff_nl - 1)
-    integer(int64) :: t1(0:aff_nl - 1), t2(0:aff_nl - 1), ms(0:aff_nl - 1)
-    logical :: sa, sb, sx, s1, sp, st1, st2, ss
+    real(dp) :: s1, e1, s2, e2, p1, q1, p2, q2, r1, r2, sh, eh, hi, lo, lo_in, mag, err
 
-    if (.not. ieee_is_finite(a) .or. .not. ieee_is_finite(b) .or. .not. ieee_is_finite(x)) then
+    if (.not. (abs(a) <= huge(1.0_dp) .and. abs(b) <= huge(1.0_dp) .and. abs(x) <= huge(1.0_dp))) then
         t = a + b + x
         return
     end if
+    ! Ziv EFT filter (zero large stack arrays and no per-call IEEE env save/restore):
+    ! provably bit-identical to exact ties-to-even rounding.
+    if (abs(a) < 1.0e150_dp .and. abs(b) < 1.0e150_dp .and. abs(x) <= 2.0_dp .and. &
+        (a == 0.0_dp .or. abs(a) > 1.0e-150_dp) .and. &
+        (b == 0.0_dp .or. abs(b) > 1.0e-150_dp)) then
+        call eft_two_sum(1.0_dp, -x, s1, e1)
+        call eft_two_sum(1.0_dp, x, s2, e2)
+        call eft_two_prod(a, s1, p1, q1)
+        call eft_two_prod(b, s2, p2, q2)
+        r1 = a * e1
+        r2 = b * e2
+        call eft_two_sum(p1, p2, sh, eh)
+        lo_in = ((eh + q1) + q2) + (r1 + r2)
+        call eft_two_sum(sh, lo_in, hi, lo)
+        hi = 0.5_dp * hi
+        lo = 0.5_dp * lo
+        mag = abs(p1) + abs(p2) + abs(q1) + abs(q2) + abs(r1) + abs(r2)
+        err = 32.0_dp * (epsilon(1.0_dp) * epsilon(1.0_dp)) * mag + 4.0_dp * epsilon(1.0_dp) * abs(lo)
+        if (abs(hi) > 1.0e-250_dp .and. abs(hi + lo) <= huge(1.0_dp) .and. &
+            (hi + (lo + err)) == (hi + (lo - err))) then
+            t = hi + lo
+            return
+        end if
+    end if
+    t = affine_image_exact(a, b, x)
+end function affine_image
+
+!> Exact 280-limb fixed-point fallback for affine_image (separate stack frame).
+pure function affine_image_exact(a, b, x) result(t)
+    real(dp), intent(in) :: a, b, x
+    real(dp) :: t
+    integer(int64) :: ma(0:aff_nl - 1), mb(0:aff_nl - 1), mx(0:aff_nl - 1)
+    integer(int64) :: one(0:aff_nl - 1), m1(0:aff_nl - 1), p1l(0:aff_nl - 1)
+    integer(int64) :: t1(0:aff_nl - 1), t2(0:aff_nl - 1), ms(0:aff_nl - 1)
+    logical :: sa, sb, sx, s1l, sp, st1, st2, ss
+
     call aff_from_double(a, sa, ma)
     call aff_from_double(b, sb, mb)
     call aff_from_double(x, sx, mx)
     one = 0_int64
     ! 2**1074 sits in limb 67, bit 2 (1074 = 67*16 + 2).
     one(67) = 4_int64
-    call aff_sadd(.false., one,.not. sx, mx, s1, m1)
-    call aff_sadd(.false., one, sx, mx, sp, p1)
-    call aff_smul(sa, ma, s1, m1, st1, t1)
-    call aff_smul(sb, mb, sp, p1, st2, t2)
+    call aff_sadd(.false., one,.not. sx, mx, s1l, m1)
+    call aff_sadd(.false., one, sx, mx, sp, p1l)
+    call aff_smul(sa, ma, s1l, m1, st1, t1)
+    call aff_smul(sb, mb, sp, p1l, st2, t2)
     call aff_sadd(st1, t1, st2, t2, ss, ms)
     t = aff_round(ss, ms)
-end function affine_image
+end function affine_image_exact
 
 pure subroutine aff_from_double(val, neg, mag)
     real(dp), intent(in) :: val
@@ -1307,12 +1611,19 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
     integer(int64) :: s(fl), s2(fl), pow(fl), term(fl), nxt(fl), lsig(fl)
     integer(int64) :: l2(fl), inv(fl), lg(fl), mag(fl), prod(2 * fl + 4)
     integer(int64) :: qv(fl), frac(fl), ex(fl)
+    integer(int64), save :: l2_cache(fl) = 0_int64, inv_l2_cache(fl) = 0_int64
+    logical, save :: l2_cached = .false.
     integer(int64) :: eun, ia
     integer :: k
     logical :: negy, negsum, pure_int, overflow
     status = 0
     nfloor = 0_int64
     call fp_zero(sig)
+    if (.not. l2_cached) then
+        call fp_ln2(l2_cache)
+        call fp_recip_unit(l2_cache, inv_l2_cache)
+        l2_cached = .true.
+    end if
     if (half == 0.0_dp) then
         ! Flushed half-width is the positive gap below the tiniest subnormal.
         hm = ishft(1_int64, 52)
@@ -1354,8 +1665,8 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
         lsig = nxt
     end do
     call fp_shl1(lsig)
-    call fp_ln2(l2)
-    call fp_recip_unit(l2, inv)
+    l2 = l2_cache
+    inv = inv_l2_cache
     call fp_mul_raw(lsig, inv, prod)
     call fp_take(prod, lg, .false.)
     ! |sum| = |eun + log2(sig)| with log2 in lg
@@ -1397,7 +1708,7 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
         status = 1
         return
     end if
-    call fp_ln2(l2)
+    l2 = l2_cache
     call fp_mul_raw(frac, l2, prod)
     call fp_take(prod, term, .false.)
     call fp_exp(term, ex)

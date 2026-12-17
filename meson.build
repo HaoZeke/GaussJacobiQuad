@@ -14,6 +14,7 @@ _py_pkg = get_option('python_package')
 # Languages / compilers
 cc = meson.get_compiler('c')
 _fc = meson.get_compiler('fortran')
+fs = import('fs')
 
 # Coarray Fortran for rec_caf (this_image / num_images / coarrays).
 # Override with -Dfcoarray=lib when linking OpenCoarrays multi-image.
@@ -21,6 +22,19 @@ _caf_mode = get_option('fcoarray')
 if _fc.get_id() == 'gcc'
   _args += '-fcoarray=' + _caf_mode
 endif
+
+# Safe per-TU HPC flags: never use -ffast-math or -ffinite-math-only because
+# ieee_is_finite and EFT rounding rely on strict IEEE-754 semantics.
+_hpc_args = []
+if get_option('buildtype') != 'debug'
+  _hpc_args = _fc.get_supported_arguments([
+    '-fno-math-errno',
+    '-fno-trapping-math',
+    '-ftree-vectorize',
+    '-fvect-cost-model=dynamic',
+  ])
+endif
+_eft_args = _fc.get_supported_arguments(['-ffp-contract=off'])
 
 # ---------------------- Dependencies
 # Prefer FlexiBLAS: one wrapper over BLAS, LAPACK and LAPACKE whose
@@ -65,20 +79,52 @@ endif
 # with required: false moved the failure from configure to link, and
 # only where the link forbids undefined symbols: a toolchain without
 # -Wl,--no-undefined produced a library with LAPACKE_* left dangling,
-# which fails at load in whatever program picks it up. FlexiBLAS carries
-# LAPACKE itself, so it needs no second library.
-if _blas_backend != 'flexiblas' and not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
+# which fails at load in whatever program picks it up. Some FlexiBLAS
+# builds wrap Fortran BLAS/LAPACK + CBLAS without LAPACKE, so probe
+# LAPACKE_dsteqr unconditionally and fall back to lapacke or openblas.
+if not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
   _lapacke = dependency('lapacke', required: false)
   if _lapacke.found()
     _deps += _lapacke
   else
-    _deps += cc.find_library('lapacke', required: true)
+    _lapacke_lib = cc.find_library('lapacke', required: false)
+    if _lapacke_lib.found()
+      _deps += _lapacke_lib
+    else
+      _ob_lapacke = cc.find_library('openblas', required: false)
+      if _ob_lapacke.found() and cc.has_function('LAPACKE_dsteqr', dependencies: _ob_lapacke)
+        _deps += _ob_lapacke
+      else
+        _deps += cc.find_library('lapacke', required: true)
+      endif
+    endif
   endif
 endif
 
+# Required rgsafemath certified SIMD/EFT math dependency.
+# Uses installed pkg-config deps if present, otherwise builds subprojects/rgsafemath.
+_rg_dep = dependency('rgsafemath', required: false)
+_rg_f90_dep = dependency('rgsafemath_f90', required: false)
+if not _rg_dep.found() or not _rg_f90_dep.found()
+  _rg_sp = subproject(
+    'rgsafemath',
+    default_options: [
+      'build_tests=false',
+      'build_fortran=true',
+      'with_highway=disabled',
+      'with_par=false',
+      'werror=false',
+    ],
+    required: true,
+  )
+  _rg_dep = _rg_sp.get_variable('rgsafemath_dep')
+  _rg_f90_dep = _rg_sp.get_variable('rgsafemath_f90_dep')
+endif
+_rg_deps = [_rg_dep, _rg_f90_dep]
+_args += _fc.get_supported_arguments(['-Wno-missing-include-dirs'])
+
 # C executables still link with cc even when link_language is fortran.
 # libgfortran then needs libquadmath from the gfortran private libdir.
-fs = import('fs')
 _qm = run_command(_fc, '-print-file-name=libquadmath.so', check: false)
 if _qm.returncode() == 0
   _qm_path = _qm.stdout().strip()
@@ -87,15 +133,18 @@ if _qm.returncode() == 0
   endif
 endif
 
-summary({'BLAS backend': _blas_backend}, section: 'Dependencies')
+summary({
+  'BLAS backend': _blas_backend,
+  'rgsafemath': _rg_dep.version(),
+}, section: 'Dependencies')
 
-# Fortran kernel sources shared by the static/shared lib and the Python extension
-_gjp_f_sources = files(
+# Fortran compute kernels (compiled with safe vectorization flags)
+_gjp_kernel_sources = files(
   'src/gjp_constants.f90',
   'src/gjp_types.f90',
+  'src/gjp_common.f90',
   'src/gjp_rec.f90',
   'src/gjp_lapack.f90',
-  'src/gjp_common.f90',
   'src/gjp_imtqlx.f90',
   'src/gjp_imtqlx_dc.f90',
   'src/gjp_gw.f90',
@@ -105,7 +154,6 @@ _gjp_f_sources = files(
   'src/gjp_glr.f90',
   'src/gjp_auto.f90',
   'src/gjp_caf.f90',
-  'src/GaussJacobiQuad.f90',
 )
 
 # ---------------------- Native library / apps / C ABI (skip install when packaging wheel)
@@ -141,19 +189,35 @@ if not _py_pkg
   # Compiler-specific, same layout tblite uses for installed .mod files.
   _mod_sub = meson.project_name() + '/' + _fc.get_id() + '-' + _fc.version()
 
-  gjplib = library('GaussJacobiQuad',
-                sources: [_gjp_f_sources, files('src/gjp_version.f90')],
-                fortran_args: _args,
-                dependencies: _deps,
-                install: true,
+  gjp_kernels = static_library(
+    'gjp_kernels',
+    sources: _gjp_kernel_sources,
+    fortran_args: _args + _hpc_args,
+    dependencies: _deps + _rg_deps,
+    pic: true,
+    install: false,
   )
+
+  # GaussJacobiQuad.f90 contains exact Ziv EFT TwoSum/TwoProd scaling and
+  # ieee_is_finite checks, so compile it with -ffp-contract=off.
+  gjplib = library(
+    'GaussJacobiQuad',
+    sources: files('src/GaussJacobiQuad.f90', 'src/gjp_version.f90'),
+    link_whole: [gjp_kernels],
+    include_directories: gjp_kernels.private_dir_include(),
+    fortran_args: _args + _eft_args,
+    dependencies: _deps + _rg_deps,
+    install: true,
+  )
+
+  _gjp_mod_inc = [gjplib.private_dir_include(), gjp_kernels.private_dir_include()]
 
   gaussjacobiquad_dep = declare_dependency(
     link_with: gjplib,
-    # .mod files are written to the library private build dir. Export that
-    # directory so a subproject consumer can `use GaussJacobiQuad`.
-    include_directories: gjplib.private_dir_include(),
-    dependencies: _deps,
+    # .mod files are written to the library private build dirs. Export both
+    # directories so a subproject consumer can `use GaussJacobiQuad` or helpers.
+    include_directories: _gjp_mod_inc,
+    dependencies: _deps + _rg_deps,
   )
 
   test_dep_mod = executable('test_dep_mod',
@@ -183,6 +247,7 @@ if not _py_pkg
                         sources: [
                           'app/gjp_quad.f90',
                         ],
+                        include_directories: _gjp_mod_inc,
                         fortran_args: _args,
                         link_with: [gjplib],
                         dependencies: _deps,
@@ -194,6 +259,7 @@ if not _py_pkg
                         sources: [
                           'app/gjp_quad_rec.f90',
                         ],
+                        include_directories: _gjp_mod_inc,
                         fortran_args: _args,
                         link_with: [gjplib],
                         dependencies: _deps,
@@ -205,6 +271,7 @@ if not _py_pkg
                         sources: [
                           'app/gjp_quad_gw.f90',
                         ],
+                        include_directories: _gjp_mod_inc,
                         fortran_args: _args,
                         link_with: [gjplib],
                         dependencies: _deps,
@@ -216,6 +283,7 @@ if not _py_pkg
                         sources: [
                           'app/gjp_quad_algo665.f90',
                         ],
+                        include_directories: _gjp_mod_inc,
                         fortran_args: _args,
                         link_with: [gjplib],
                         dependencies: _deps,
@@ -235,8 +303,7 @@ if not _py_pkg
                         ],
                         include_directories: [
                           include_directories('interfaces/CInterface'),
-                          gjplib.private_dir_include(),
-                        ],
+                        ] + _gjp_mod_inc,
                         fortran_args: _args,
                         link_with: [gjplib],
                         dependencies: _deps,
@@ -285,6 +352,7 @@ if not _py_pkg
 
   test_scale = executable('test_scale_interval',
                          sources: ['test/test_scale_interval.f90'],
+                         include_directories: _gjp_mod_inc,
                          fortran_args: _args,
                          link_with: [gjplib],
                          dependencies: _deps,
@@ -295,6 +363,7 @@ if not _py_pkg
 
   test_glr_caf_large = executable('test_glr_caf_large',
     sources: ['test/test_glr_caf_large.f90'],
+    include_directories: _gjp_mod_inc,
     fortran_args: _args,
     link_with: [gjplib],
     dependencies: _deps,
@@ -316,6 +385,7 @@ if not _py_pkg
 
   test_gjp_version = executable('test_gjp_version',
     sources: 'interfaces/CInterface/test_gjp_version.f90',
+    include_directories: _gjp_mod_inc,
     fortran_args: _args,
     link_with: [gjplib],
     dependencies: _deps,
@@ -345,7 +415,7 @@ if not _py_pkg
   test(
     'fpm_install_version',
     _sh,
-    args: [files('ci/test_fpm_install_version.sh')],
+    args: [files('ci/test_fpm_install_version.sh'), meson.current_build_dir()],
     timeout: 900,
   )
   # Wheel config (pyproject.toml -Dpython_package=true) must compile gjp_version.
@@ -363,7 +433,7 @@ endif
 if _py_pkg
   py = import('python').find_installation(pure: false)
   py_dep = py.dependency()
-  py_deps = [py_dep] + _deps
+  py_deps = [py_dep] + _deps + _rg_deps
   # gfortran runtime when the C linker drives the shared object
   _gfrt = cc.find_library('gfortran', required: false)
   if _gfrt.found()
@@ -378,13 +448,24 @@ if _py_pkg
     py_deps += _m
   endif
 
-  # Same module the native library adds beside _gjp_f_sources. The facade
+  gjp_kernels_py = static_library(
+    'gjp_kernels_py',
+    sources: _gjp_kernel_sources,
+    fortran_args: _args + _hpc_args,
+    dependencies: _deps + _rg_deps,
+    pic: true,
+    install: false,
+  )
+
+  # Same module the native library adds beside _gjp_kernel_sources. The facade
   # uses gjp_version, so a wheel that omits it fails with gjp_version.mod missing.
   _ext_sources = files(
     'python/src/gauss_jacobi_quad/_core.c',
     'interfaces/CInterface/GaussJacobiQuadCInterp.c',
     'src/GaussJacobiQuadCCompat.f90',
-  ) + _gjp_f_sources + files('src/gjp_version.f90')
+    'src/GaussJacobiQuad.f90',
+    'src/gjp_version.f90',
+  )
 
   # Free-threaded CPython is a different ABI: full C API + Py_mod_gil, not abi3.
   _py_is_ft = run_command(
@@ -397,9 +478,13 @@ if _py_pkg
     py.extension_module(
       '_core',
       sources: _ext_sources,
-      include_directories: include_directories('interfaces/CInterface'),
+      link_whole: [gjp_kernels_py],
+      include_directories: [
+        include_directories('interfaces/CInterface'),
+        gjp_kernels_py.private_dir_include(),
+      ],
       dependencies: py_deps,
-      fortran_args: _args,
+      fortran_args: _args + _eft_args,
       c_args: ['-DGJP_FULL_API=1'],
       install: true,
       subdir: 'gauss_jacobi_quad',
@@ -409,9 +494,13 @@ if _py_pkg
     py.extension_module(
       '_core',
       sources: _ext_sources,
-      include_directories: include_directories('interfaces/CInterface'),
+      link_whole: [gjp_kernels_py],
+      include_directories: [
+        include_directories('interfaces/CInterface'),
+        gjp_kernels_py.private_dir_include(),
+      ],
       dependencies: py_deps,
-      fortran_args: _args,
+      fortran_args: _args + _eft_args,
       # Stable ABI: one abi3 wheel for CPython >= 3.9 (see Py_LIMITED_API in _core.c)
       limited_api: '3.9',
       install: true,
