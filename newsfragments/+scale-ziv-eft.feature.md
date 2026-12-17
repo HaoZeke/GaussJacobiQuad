@@ -1,1 +1,0 @@
-Accelerate `gauss_jacobi_scale` on non-integer powers with a double-double Ziv EFT pre-filter while preserving exact binary64 ties-to-even rounding and fallback to 1280-bit arithmetic on near-ties, extreme exponents, and subnormals.

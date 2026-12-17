@@ -1,3 +1,17 @@
+0.3.0 (2026-12-17)
+
+# Features
+
+- Accelerate `gauss_jacobi_scale` on non-integer powers with a double-double Ziv EFT pre-filter while preserving exact binary64 ties-to-even rounding and fallback to 1280-bit arithmetic on near-ties, extreme exponents, and subnormals.
+- Integrate `rgsafemath` (`v0.5.3`) directly across the Fortran quadrature kernels (`sincospi_certified_slice`, `exp_certified_slice`, `blue_norm2`, `safe_givens`, `sum2`, `dot2`) via Meson (`subprojects/rgsafemath.wrap` or pkg-config) and `fpm` (`external-modules = ["rgsafemath"]`), with no duplicated pure-Fortran reimplementation.
+- Upgrade `bogaert` to true O(n) iteration-free 4-term Gauss-Legendre node and weight asymptotics, `glr` to an O(n) 3-term Jacobi ODE Taylor march from the center root with Halley polish and Sturm sign-variation safeguarding, `rec` to precomputed-recurrence tiled Halley iterations with Sturm safeguarding, `algo665_dc` to O(n^2)-time / O(n)-space Cuppen-Gu-Eisenstat divide-and-conquer, centered Stirling odd-power log-gamma weight ratios through M^-9, and recalibrate `select_method_auto` with Pareto-optimal thresholds fitted from paired timing and 35-digit mpmath sweeps.
+- Wire the pure-Rust `spectral` feature in `gauss-jacobi-quad` to `rgsafemath-core` v0.5.3 (`Sum2`, `dot2`, `comp_clenshaw`, `sinhc_pair_certified`, `sincospi_certified_slice`, `cospi_certified_slice`, `exp_certified`, `phi1_certified`, `phi2_certified`, `ln1p_certified`, `log_sum_exp_certified`).
+
+# Improved Documentation
+
+- Document the `rgsafemath` dependency, updated `select_method_auto` Pareto thresholds, and the O(n) Bogaert and GLR algorithms across the Org-mode docs and crate README.
+
+
 0.2.11 (2026-12-14)
 
 # Bugfixes

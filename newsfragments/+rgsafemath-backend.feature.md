@@ -1,1 +1,0 @@
-Integrate `rgsafemath` (`v0.5.3`) directly across the Fortran quadrature kernels (`sincospi_certified_slice`, `exp_certified_slice`, `blue_norm2`, `safe_givens`, `sum2`, `dot2`) via Meson (`subprojects/rgsafemath.wrap` or pkg-config) and `fpm` (`external-modules = ["rgsafemath"]`), with no duplicated pure-Fortran reimplementation.
