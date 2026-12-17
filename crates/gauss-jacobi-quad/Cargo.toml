@@ -2,11 +2,10 @@
 name = "gauss-jacobi-quad"
 version = "0.2.11"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.89"
 license = "MIT"
 description = "Rust bindings for GaussJacobiQuad (Fortran Gauss–Jacobi quadrature via C ABI)"
 repository = "https://github.com/HaoZeke/GaussJacobiQuad"
-homepage = "https://github.com/HaoZeke/GaussJacobiQuad"
 documentation = "https://docs.rs/gauss-jacobi-quad"
 readme = "README.md"
 keywords = ["quadrature", "gauss-jacobi", "numerical", "fortran", "ffi"]
@@ -15,12 +14,13 @@ exclude = ["/target"]
 
 [dependencies]
 rustfft = { version = "6.2", optional = true }
+rgsafemath-core = { version = "0.5.3", optional = true }
 thiserror = "1"
 
 [features]
 default = ["native"]
 native = []
-spectral = ["dep:rustfft"]
+spectral = ["dep:rustfft", "dep:rgsafemath-core"]
 
 [dev-dependencies]
 approx = "0.5"

@@ -1,0 +1,1 @@
+Wire the pure-Rust `spectral` feature in `gauss-jacobi-quad` to `rgsafemath-core` v0.5.3 (`Sum2`, `dot2`, `comp_clenshaw`, `sinhc_pair_certified`, `sincospi_certified_slice`, `cospi_certified_slice`, `exp_certified`, `phi1_certified`, `phi2_certified`, `ln1p_certified`, `log_sum_exp_certified`).

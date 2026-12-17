@@ -8,7 +8,7 @@ Gauss–Jacobi quadrature nodes and weights via the **C ABI** of `libgjp_cinterp
 
 ```toml
 [dependencies]
-gauss-jacobi-quad = "0.2"
+gauss-jacobi-quad = "0.3"
 ```
 
 Build the native library first (from the GaussJacobiQuad repo):
@@ -28,6 +28,13 @@ use gauss_jacobi_quad::{gauss_jacobi, Method};
 let (x, w) = gauss_jacobi(32, 0.0, 0.0, Method::Auto)?;
 let (x, w) = gauss_jacobi(40, 0.5, 0.5, Method::Glr)?;
 ```
+
+## Pure-Rust `spectral` feature
+
+Enable `--no-default-features --features spectral` for pure-Rust Clenshaw-Curtis,
+DCT-I/DST-I, compensated Clenshaw (`comp_clenshaw`), and certified exponential
+enclosure/panel integrators backed by `rgsafemath-core` (no native Fortran
+library required).
 
 ## License
 

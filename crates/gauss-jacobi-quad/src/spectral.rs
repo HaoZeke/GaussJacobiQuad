@@ -572,10 +572,8 @@ where
     checked_nodes(panels, 1, "monotone enclosure")?;
     let step = upper / panels as f64;
     let panel_weight_factor = -(-step).exp_m1();
-    let mut lower = 0.0;
-    let mut lower_correction = 0.0;
-    let mut upper_sum = 0.0;
-    let mut upper_correction = 0.0;
+    let mut lower_acc = rgsafemath_core::Sum2::new();
+    let mut upper_acc = rgsafemath_core::Sum2::new();
     let mut previous = 0.0;
     let mut monotone = true;
     for panel in 0..panels {
@@ -596,11 +594,13 @@ where
             break;
         }
         let weight = (-left).exp() * panel_weight_factor;
-        kahan_add(&mut lower, &mut lower_correction, previous * weight);
-        kahan_add(&mut upper_sum, &mut upper_correction, current * weight);
+        lower_acc.add(previous * weight);
+        upper_acc.add(current * weight);
         previous = current;
     }
-    let upper_sum = upper_sum + (-upper).exp();
+    upper_acc.add((-upper).exp());
+    let lower = lower_acc.value();
+    let upper_sum = upper_acc.value();
     validate_finite(lower, "monotone enclosure lower bound", 0)?;
     validate_finite(upper_sum, "monotone enclosure upper bound", 0)?;
     Ok(MonotoneExponentialEnclosure {
@@ -655,13 +655,6 @@ where
         }
     }
     Ok((lower, upper, total_panels))
-}
-
-fn kahan_add(sum: &mut f64, correction: &mut f64, value: f64) {
-    let adjusted = value - *correction;
-    let next = *sum + adjusted;
-    *correction = (next - *sum) - adjusted;
-    *sum = next;
 }
 
 /// Composite trapezoid in log space over equally refined segments.
@@ -722,11 +715,10 @@ where
             }
         }
     }
-    let Some(largest) = terms.iter().copied().max_by(f64::total_cmp) else {
+    if terms.is_empty() {
         return Ok(None);
-    };
-    let scaled_sum: f64 = terms.iter().map(|term| (*term - largest).exp()).sum();
-    let result = largest + scaled_sum.ln();
+    }
+    let result = rgsafemath_core::log_sum_exp_certified(&terms);
     validate_finite(result, "log composite result", 0)?;
     Ok(Some(result))
 }
@@ -745,7 +737,7 @@ where
 {
     validate_interval(lower, upper, "log-stable trapezoid")?;
     checked_nodes(panels, 1, "log-stable trapezoid")?;
-    let mut sum = 0.0;
+    let mut sum = rgsafemath_core::Sum2::new();
     let mut previous = log_value(lower);
     validate_finite(previous, "log-stable sample", 0)?;
     for index in 0..panels {
@@ -757,9 +749,13 @@ where
         // `top` is the exact log-sum-exp scale bound for both endpoints, not
         // a floor: subtracting it makes each exponential no larger than one.
         let top = if previous >= next { previous } else { next };
-        sum += width * top.exp() * 0.5 * ((previous - top).exp() + (next - top).exp());
+        let scaled = rgsafemath_core::exp_certified(top);
+        let left_unit = rgsafemath_core::exp_certified(previous - top);
+        let right_unit = rgsafemath_core::exp_certified(next - top);
+        sum.add(width * scaled * 0.5 * (left_unit + right_unit));
         previous = next;
     }
+    let sum = sum.value();
     validate_finite(sum, "log-stable result", 0)?;
     Ok(sum)
 }
@@ -845,16 +841,27 @@ pub fn piecewise_exponential_panel(
     {
         validate_finite(value, "piecewise panel argument", index)?;
     }
-    let exponent_delta = exponent1 - exponent0;
+    let d = exponent1 - exponent0;
     let amplitude_delta = amplitude1 - amplitude0;
-    let value0 = (-exponent0).exp();
-    let integral = if exponent_delta.abs() < 1.0e-10 {
-        width * value0 * (amplitude0 + 0.5 * amplitude_delta)
+    // phi_1(-d) = (1 - exp(-d)) / d and phi_1(-d) - phi_2(-d) is the linear
+    // moment. Both are smooth at d = 0 (1 and 1/2). For d < -700 the factored
+    // exp(-exponent0) * phi(-d) overflows before the product is finite, so the
+    // panel is rewritten with exp(-exponent1):
+    // exp(-exponent0) * phi_1(-d) = (exp(-exponent1) - exp(-exponent0)) / (-d).
+    let integral = if d < -700.0 {
+        let span = -d;
+        let value0 = rgsafemath_core::exp_certified(-exponent0);
+        let value1 = rgsafemath_core::exp_certified(-exponent1);
+        let inv_span = 1.0 / span;
+        let inv_span_sq = inv_span * inv_span;
+        let constant_scaled = (value1 - value0) * inv_span;
+        let linear_scaled = (value0 - value1) * inv_span_sq + value1 * inv_span;
+        width * (amplitude0 * constant_scaled + amplitude_delta * linear_scaled)
     } else {
-        let decay = (-exponent_delta).exp();
-        let constant_integral = (1.0 - decay) / exponent_delta;
-        let linear_integral =
-            (1.0 - decay * (1.0 + exponent_delta)) / (exponent_delta * exponent_delta);
+        let neg_d = -d;
+        let value0 = rgsafemath_core::exp_certified(-exponent0);
+        let constant_integral = rgsafemath_core::phi1_certified(neg_d);
+        let linear_integral = constant_integral - rgsafemath_core::phi2_certified(neg_d);
         width * value0 * (amplitude0 * constant_integral + amplitude_delta * linear_integral)
     };
     validate_finite(integral, "piecewise panel integral", 0)?;
@@ -889,8 +896,14 @@ where
     let half = 0.5 * (upper - lower);
     let mut samples = filled(nodes, 0.0, "Clenshaw-Curtis samples")?;
     let mut errors = filled(nodes, 0.0, "Clenshaw-Curtis sample errors")?;
+    let mut fractions = filled(nodes, 0.0, "Clenshaw-Curtis fractions")?;
+    let mut cosines = filled(nodes, 0.0, "Clenshaw-Curtis cosines")?;
+    for (index, frac) in fractions.iter_mut().enumerate() {
+        *frac = index as f64 / degree as f64;
+    }
+    rgsafemath_core::cospi_certified_slice(&fractions, &mut cosines);
     for index in 0..=degree {
-        let coordinate = (PI * index as f64 / degree as f64).cos();
+        let coordinate = cosines[index];
         let (value, error) =
             sample(middle + half * coordinate).map_err(EvaluationError::Evaluator)?;
         validate_finite(value, "Clenshaw-Curtis sample", index)?;
@@ -908,16 +921,27 @@ where
     }
     let mut coefficients = filled(nodes, 0.0, "Clenshaw-Curtis coefficients")?;
     let mut rounding = 0.0_f64;
+    let period = (degree as u128) * 2;
     for (mode, coefficient) in coefficients.iter_mut().enumerate() {
-        let mut sum = 0.5 * samples[0];
+        let mut sum_acc = rgsafemath_core::Sum2::new();
+        sum_acc.add(0.5 * samples[0]);
         let mut error = 0.5 * errors[0];
         for index in 1..degree {
-            let cosine = (PI * (index * mode) as f64 / degree as f64).cos();
-            sum += samples[index] * cosine;
+            let rem = ((index as u128) * (mode as u128) % period) as usize;
+            // cos(pi * (2*degree - rem) / degree) = cos(pi * rem / degree).
+            let cosine = if rem <= degree {
+                cosines[rem]
+            } else {
+                cosines[(period as usize) - rem]
+            };
+            let (p, pe) = rgsafemath_core::two_prod_fma(samples[index], cosine);
+            sum_acc.add(p);
+            sum_acc.add(pe);
             error += errors[index] * cosine.abs();
         }
         let endpoint = if mode % 2 == 0 { 0.5 } else { -0.5 };
-        sum += endpoint * samples[degree];
+        sum_acc.add(endpoint * samples[degree]);
+        let sum = sum_acc.value();
         error += 0.5 * errors[degree];
         let scale = if mode == 0 || mode == degree {
             1.0 / degree as f64
@@ -946,8 +970,7 @@ where
     // `previous` is therefore a history statistic, not a numerical floor.
     let mut previous = 0.0_f64;
     let mut monotone = true;
-    for index in 0..=degree {
-        let coordinate = (PI * index as f64 / degree as f64).cos();
+    for (index, &coordinate) in cosines.iter().enumerate() {
         let above = half * (at_plus - clenshaw(&antiderivative, coordinate));
         validate_finite(above, "Clenshaw-Curtis partial integral", index)?;
         if above + rounding < previous {
@@ -967,29 +990,30 @@ where
     })
 }
 
-/// Evaluate a Chebyshev series by Clenshaw recurrence.
+/// Evaluate a Chebyshev series by compensated Clenshaw recurrence.
 pub fn clenshaw(coefficients: &[f64], coordinate: f64) -> f64 {
     clenshaw_bound(coefficients, coordinate).0
 }
 
-/// Chebyshev-series value and a forward roundoff estimate.
+/// Chebyshev-series value and a certified forward-error bound.
+///
+/// `coefficients[k]` multiplies `T_k`. An empty series is `(0, 0)`. A nonempty
+/// series whose certified bound is exactly zero still reports the historical
+/// positive a priori scale, so existing tolerance checks stay strict.
 pub fn clenshaw_bound(coefficients: &[f64], coordinate: f64) -> (f64, f64) {
-    let mut next = 0.0;
-    let mut current = 0.0;
-    let mut l1 = 0.0;
-    for &term in coefficients.iter().rev() {
-        l1 += term.abs();
-        let updated = term + 2.0 * coordinate * current - next;
-        next = current;
-        current = updated;
+    let (value, bound) = rgsafemath_core::comp_clenshaw(coefficients, coordinate);
+    if bound != 0.0 || coefficients.is_empty() {
+        return (value, bound);
     }
-    let value = current - coordinate * next;
+    let mut magnitude = 0.0;
+    for term in coefficients {
+        magnitude += term.abs();
+    }
+    if value.abs() > magnitude {
+        magnitude = value.abs();
+    }
     let operations = coefficients.len() as f64 * 3.0 + 2.0;
-    // `l1` bounds the exact series on [-1, 1], while `abs(value)` covers
-    // evaluation outside that interval and accumulated rounding. Their larger
-    // value is therefore the derived forward-error scale, not a value floor.
-    let scale = if l1 >= value.abs() { l1 } else { value.abs() };
-    (value, operations * f64::EPSILON * scale)
+    (value, operations * f64::EPSILON * magnitude)
 }
 
 /// Coefficients of an indefinite Chebyshev antiderivative.
@@ -1040,51 +1064,47 @@ fn direct_synthesize(
     sine: bool,
 ) -> Result<Vec<f64>, SpectralError> {
     let nodes = validate_coefficients(coeff.len(), m, k_count, d, "direct coefficients")?;
-    let (theta, _, _) = half_period_grid(m, 1.0)?;
     let output_len = checked_product(nodes, d, "direct synthesis")?;
     let mut out = filled(output_len, 0.0, "direct synthesis")?;
+    if k_count == 0 {
+        return Ok(out);
+    }
+    let mut fractions = filled(k_count, 0.0, "direct synthesis phase")?;
+    let mut sines = filled(k_count, 0.0, "direct synthesis sine")?;
+    let mut cosines = filled(k_count, 0.0, "direct synthesis cosine")?;
+    let mut columns = filled(coeff.len(), 0.0, "direct synthesis coefficients")?;
+    for mode in 0..k_count {
+        for component in 0..d {
+            columns[component * k_count + mode] = coeff[mode * d + component];
+        }
+    }
+    let inv_m = 1.0 / m as f64;
     for t in 0..=m {
-        for k in 0..k_count {
-            let phase = theta[t] * k as f64;
-            let basis = if sine { phase.sin() } else { phase.cos() };
-            for a in 0..d {
-                out[t * d + a] += basis * coeff[k * d + a];
-            }
+        let t_over_m = t as f64 * inv_m;
+        for (mode, frac) in fractions.iter_mut().enumerate() {
+            // theta[t] * mode = pi * (t * mode / m).
+            *frac = t_over_m * mode as f64;
+        }
+        rgsafemath_core::sincospi_certified_slice(&fractions, &mut sines, &mut cosines);
+        let basis = if sine { &sines } else { &cosines };
+        for component in 0..d {
+            let column = &columns[component * k_count..(component + 1) * k_count];
+            out[t * d + component] = rgsafemath_core::dot2(basis, column);
         }
     }
     Ok(out)
 }
 
-/// `sinhc h = sinh(h)/h` and `E` with `d sinhc/dh = h E`, from their series.
+/// `sinhc(h) = sinh(h) / h` and `E = (h * cosh(h) - sinh(h)) / h^3`.
 ///
-/// Every term is nonnegative. The finite iteration limit is larger than the
-/// binary64 exponent range, so a finite series must settle or underflow before
-/// the limit; a non-finite intermediate is refused immediately.
+/// Both factors are even, and the certified pair is `(1, 1/3)` at zero.
+/// `d sinhc/dh = h E`.
 fn sinhc_pair(h: f64) -> Result<(f64, f64), SpectralError> {
     validate_finite(h, "sinhc argument", 0)?;
-    let h2 = h * h;
-    validate_finite(h2, "sinhc squared argument", 0)?;
-    let mut value = 1.0;
-    let mut slope = 0.0;
-    let mut e = 1.0 / 6.0;
-    let mut n = 1.0_f64;
-    for _ in 0..4096 {
-        let term = e * h2;
-        let slope_term = 2.0 * n * e;
-        validate_finite(term, "sinhc term", n as usize)?;
-        validate_finite(slope_term, "sinhc slope term", n as usize)?;
-        let settled = term <= f64::EPSILON * value && slope_term <= f64::EPSILON * slope;
-        value += term;
-        slope += slope_term;
-        validate_finite(value, "sinhc value", n as usize)?;
-        validate_finite(slope, "sinhc slope", n as usize)?;
-        if settled {
-            return Ok((value, slope));
-        }
-        n += 1.0;
-        e *= h2 / ((2.0 * n) * (2.0 * n + 1.0));
-    }
-    Err(SpectralError::NonConverged { name: "sinhc" })
+    let (value, slope) = rgsafemath_core::sinhc_pair_certified(h);
+    validate_finite(value, "sinhc value", 0)?;
+    validate_finite(slope, "sinhc slope", 0)?;
+    Ok((value, slope))
 }
 
 /// `asinh(hi) - asinh(lo)` from the exact `gap = hi - lo`.
@@ -1096,7 +1116,9 @@ fn asinh_gap(hi: f64, lo: f64, gap: f64) -> Result<f64, SpectralError> {
     }
     let roots = (1.0 + hi * hi).sqrt() + (1.0 + lo * lo).sqrt();
     let bracket = 1.0 + (hi + lo) / roots;
-    let result = (gap * bracket * (-lo.asinh()).exp()).ln_1p();
+    let result = rgsafemath_core::ln1p_certified(
+        gap * bracket * rgsafemath_core::exp_certified(-lo.asinh()),
+    );
     validate_finite(result, "asinh gap", 0)?;
     Ok(result)
 }
@@ -1755,5 +1777,200 @@ mod tests {
             Err(SpectralError::Interval { .. }) => Ok(()),
             _ => Err("nonincreasing piecewise coordinates were not refused".to_string()),
         }
+    }
+
+    fn panel_closed_form(
+        width: f64,
+        amplitude0: f64,
+        amplitude1: f64,
+        exponent0: f64,
+        delta: f64,
+    ) -> f64 {
+        let amplitude_delta = amplitude1 - amplitude0;
+        let (constant_integral, linear_integral) = if delta.abs() <= 0.25 {
+            let mut constant = rgsafemath_core::Sum2::from_value(1.0);
+            let mut linear = rgsafemath_core::Sum2::from_value(0.5);
+            let mut constant_term = 1.0;
+            let mut linear_term = 0.5;
+            for k in 1..24 {
+                let kf = k as f64;
+                constant_term *= -delta / (kf + 1.0);
+                linear_term *= -delta * (kf + 1.0) / (kf * (kf + 2.0));
+                constant.add(constant_term);
+                linear.add(linear_term);
+            }
+            (constant.value(), linear.value())
+        } else {
+            let decay = (-delta).exp();
+            let constant_integral = (1.0 - decay) / delta;
+            let linear_integral = (1.0 - decay * (1.0 + delta)) / (delta * delta);
+            (constant_integral, linear_integral)
+        };
+        let value0 = (-exponent0).exp();
+        width * value0 * (amplitude0 * constant_integral + amplitude_delta * linear_integral)
+    }
+
+    #[test]
+    fn piecewise_exponential_panel_matches_closed_form() -> Result<(), String> {
+        let width = 1.25;
+        let amplitude0 = 0.8;
+        let amplitude1 = 1.7;
+        let exponent0 = 0.3;
+        for delta in [0.0, 1.0e-13, 1.0e-10, 1.0e-8, 1.0e-4, 1.0, -1.0] {
+            let value = piecewise_exponential_panel(
+                width,
+                amplitude0,
+                amplitude1,
+                exponent0,
+                exponent0 + delta,
+            )
+            .map_err(|error| error.to_string())?;
+            let reference = panel_closed_form(width, amplitude0, amplitude1, exponent0, delta);
+            let tolerance = 5.0e-12 * (1.0 + reference.abs());
+            if (value - reference).abs() > tolerance {
+                return Err(format!(
+                    "piecewise panel delta={delta:.3e} value={value:.16e} reference={reference:.16e}"
+                ));
+            }
+        }
+        let steep = piecewise_exponential_panel(2.0, 1.0, 1.0, 800.0, 0.0)
+            .map_err(|error| error.to_string())?;
+        check(
+            (steep - 2.0 / 800.0).abs() <= 1.0e-12,
+            "steep constant panel",
+        )?;
+        let steep_linear = piecewise_exponential_panel(1.0, 0.0, 4.0, 800.0, 0.0)
+            .map_err(|error| error.to_string())?;
+        let expected_linear = 4.0 * (1.0 / 800.0 - 1.0 / 640_000.0);
+        check(
+            (steep_linear - expected_linear).abs() <= 1.0e-12,
+            "steep linear panel",
+        )
+    }
+
+    fn sinhc_reference(h: f64) -> (f64, f64) {
+        if h == 0.0 {
+            return (1.0, 1.0 / 3.0);
+        }
+        let magnitude = h.abs();
+        if magnitude < 1.0e-3 {
+            let h2 = magnitude * magnitude;
+            let value = 1.0 + h2 * (1.0 / 6.0 + h2 / 120.0);
+            let slope = 1.0 / 3.0 + h2 * (1.0 / 30.0 + h2 / 840.0);
+            return (value, slope);
+        }
+        let growing = magnitude.exp();
+        let decaying = (-2.0 * magnitude).exp();
+        let value = growing * (1.0 - decaying) / (2.0 * magnitude);
+        let slope = growing * ((magnitude - 1.0) + (magnitude + 1.0) * decaying)
+            / (2.0 * magnitude * magnitude * magnitude);
+        (value, slope)
+    }
+
+    #[test]
+    fn sinhc_pair_matches_reference() -> Result<(), String> {
+        for argument in [0.0, 1.0e-12, 0.5, 1.0, 10.0, 100.0] {
+            let (value, slope) = super::sinhc_pair(argument).map_err(|error| error.to_string())?;
+            if argument == 0.0 {
+                check(value.to_bits() == 1.0_f64.to_bits(), "sinhc at zero")?;
+                check(
+                    slope.to_bits() == (1.0_f64 / 3.0).to_bits(),
+                    "sinhc slope at zero",
+                )?;
+                continue;
+            }
+            let (expected_value, expected_slope) = sinhc_reference(argument);
+            let value_tolerance = 1.0e-12 * (1.0 + expected_value.abs());
+            let slope_tolerance = 1.0e-12 * (1.0 + expected_slope.abs());
+            if (value - expected_value).abs() > value_tolerance
+                || (slope - expected_slope).abs() > slope_tolerance
+            {
+                return Err(format!(
+                    "sinhc({argument:.3e}) value={value:.16e} expected={expected_value:.16e} slope={slope:.16e} expected_slope={expected_slope:.16e}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn monotone_exponential_enclosure_keeps_small_panel_corrections() -> Result<(), String> {
+        let upper = 4.0;
+        let panels = 100_000usize;
+        let enclosure = monotone_exponential_enclosure(upper, panels, |point| {
+            Ok::<f64, SpectralError>(1.0 - (-point).exp())
+        })
+        .map_err(|error| error.to_string())?;
+        check(enclosure.monotone, "small-panel factor is monotone")?;
+
+        let step = upper / panels as f64;
+        let panel_weight_factor = -(-step).exp_m1();
+        let mut lower_acc = rgsafemath_core::Sum2::new();
+        let mut upper_acc = rgsafemath_core::Sum2::new();
+        let mut plain_lower = 0.0;
+        let mut previous = 0.0;
+        for panel in 0..panels {
+            let left = panel as f64 * step;
+            let right = (panel + 1) as f64 * step;
+            let current = 1.0 - (-right).exp();
+            let weight = (-left).exp() * panel_weight_factor;
+            lower_acc.add(previous * weight);
+            upper_acc.add(current * weight);
+            plain_lower += previous * weight;
+            previous = current;
+        }
+        upper_acc.add((-upper).exp());
+        let lower_ref = lower_acc.value();
+        let upper_ref = upper_acc.value();
+        let lower_gap = (enclosure.lower - lower_ref).abs();
+        let lower_scale = 4.0 * f64::EPSILON * (1.0 + lower_ref.abs());
+        check(lower_gap <= lower_scale, "compensated lower sum")?;
+        check(
+            (enclosure.upper - upper_ref).abs() <= 4.0 * f64::EPSILON * (1.0 + upper_ref.abs()),
+            "compensated upper sum",
+        )?;
+        check(
+            (plain_lower - lower_ref).abs() > lower_gap,
+            "plain sum hid the dropped Kahan correction",
+        )?;
+        let exact = 0.5 - (-upper).exp() + 0.5 * (-2.0 * upper).exp();
+        check(
+            enclosure.lower <= exact + 1.0e-9,
+            "lower bound exceeds the integral",
+        )?;
+        check(
+            enclosure.upper + 1.0e-9 >= exact,
+            "upper bound misses the integral",
+        )
+    }
+
+    fn chebyshev_at_half(mode: usize) -> f64 {
+        match mode % 6 {
+            0 => 1.0,
+            1 => 0.5,
+            2 => -0.5,
+            3 => -1.0,
+            4 => -0.5,
+            _ => 0.5,
+        }
+    }
+
+    #[test]
+    fn clenshaw_bound_keeps_digits_in_a_cancelling_series() -> Result<(), String> {
+        let terms = 16usize;
+        let mut coefficients = vec![0.0; terms];
+        for (mode, slot) in coefficients.iter_mut().enumerate() {
+            let mut term = if mode % 2 == 0 { 1.0e16 } else { -1.0e16 };
+            if mode == 0 {
+                term += 4096.0;
+            }
+            *slot = term / chebyshev_at_half(mode);
+        }
+        let (value, bound) = clenshaw_bound(&coefficients, 0.5);
+        check(
+            (value - 4096.0).abs() <= 1.0e-6,
+            "compensated cancelling Chebyshev series",
+        )?;
+        check(bound.is_finite() && bound >= 0.0, "cancelling series bound")
     }
 }
