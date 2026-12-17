@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 # END_HEADER
 """Tests against the CPython extension (not ctypes)."""
+
 from __future__ import annotations
 
 import importlib.util

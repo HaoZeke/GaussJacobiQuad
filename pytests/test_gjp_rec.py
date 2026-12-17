@@ -7,10 +7,15 @@
 # GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 # -----------------------------------------------------------------------------
 # END_HEADER
+import os
 import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def extract_values(output_str):
@@ -37,20 +42,37 @@ def extract_values(output_str):
     return np.array(roots), np.array(weights)
 
 
+def _rgsafemath_fpm_args():
+    """Return (--flag, --link-flag) additions for Meson-built rgsafemath if present."""
+    fflags = ["-fcoarray=single"]
+    ldflags = []
+    rg_root = ROOT / "bbdir" / "subprojects" / "rgsafemath"
+    if rg_root.is_dir():
+        mod = next((rg_root / "fortran").rglob("rgsafemath.mod"), None)
+        if mod is not None:
+            fflags.append(f"-I{mod.parent}")
+        f90_dir = rg_root / "fortran"
+        if (f90_dir / "librgsafemath_f90.a").is_file():
+            ldflags.append(f"-L{f90_dir}")
+        if (rg_root / "librgsafemath.a").is_file():
+            ldflags.append(f"-L{rg_root}")
+    extra_f = os.environ.get("FPM_FFLAGS", "").strip()
+    extra_l = os.environ.get("FPM_LDFLAGS", "").strip()
+    if extra_f:
+        fflags.append(extra_f)
+    if extra_l:
+        ldflags.append(extra_l)
+    args = ["--flag", " ".join(fflags)]
+    if ldflags:
+        args.extend(["--link-flag", " ".join(ldflags)])
+    return args
+
+
 def run_fortran(n, alpha, beta, method):
+    cmd = ["fpm", "run", "gjp_quad", *_rgsafemath_fpm_args(), "--",
+           str(n), "{:.1f}".format(alpha), "{:.1f}".format(beta), method]
     result = subprocess.run(
-        [
-            "fpm",
-            "run",
-            "gjp_quad",
-            "--flag",
-            "-fcoarray=single",
-            "--",
-            str(n),
-            "{:.1f}".format(alpha),
-            "{:.1f}".format(beta),
-            method,
-        ],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         check=False,
@@ -64,7 +86,7 @@ def run_fortran(n, alpha, beta, method):
 def run_python(n, alpha, beta):
     result = subprocess.run(
         [
-            "python",
+            sys.executable,
             "scripts/sympy_gauss_jac.py",
             "--npts",
             str(n),

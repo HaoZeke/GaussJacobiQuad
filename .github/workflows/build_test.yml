@@ -31,19 +31,26 @@ jobs:
         with:
           environment-file: environment.yml
           cache-environment: true
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: Build and Test
         shell: bash -l {0}
         run: |
           set -euo pipefail
           python scripts/test_add_headers.py
-          # Coarray Fortran for rec_caf (this_image / coarrays)
-          fpm build --flag "-fcoarray=single"
-          fpm test  --flag "-fcoarray=single"
 
-          # C library for ctypes pytests
+          # Meson build first (also builds subprojects/rgsafemath once)
           meson setup bbdir -Dfcoarray=single -Dwarning_level=1
           meson compile -C bbdir
           meson test -C bbdir
+
+          # Coarray Fortran for rec_caf (this_image / coarrays), reusing Meson-built rgsafemath
+          RG_MOD_DIR="$(dirname "$(find bbdir/subprojects/rgsafemath/fortran -name rgsafemath.mod | head -n 1)")"
+          RG_F90_DIR="bbdir/subprojects/rgsafemath/fortran"
+          RG_LIB_DIR="bbdir/subprojects/rgsafemath"
+          fpm build --flag "-fcoarray=single -I${RG_MOD_DIR}" --link-flag "-L${RG_F90_DIR} -L${RG_LIB_DIR}"
+          fpm test  --flag "-fcoarray=single -I${RG_MOD_DIR}" --link-flag "-L${RG_F90_DIR} -L${RG_LIB_DIR}"
+
+          # C library for ctypes pytests
           export GJP_CINTERP="$PWD/bbdir/libgjp_cinterp.so"
           export LD_LIBRARY_PATH="$PWD/bbdir:${LD_LIBRARY_PATH:-}"
           export DYLD_LIBRARY_PATH="$PWD/bbdir:${DYLD_LIBRARY_PATH:-}"

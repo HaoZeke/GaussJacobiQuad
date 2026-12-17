@@ -11,6 +11,36 @@ command -v gfortran
 gfortran --version | head -1
 command -v cafrun || command -v mpiexec
 command -v fpm
+
+# Prepare rgsafemath Fortran module + static library for fpm if not pre-supplied.
+if [[ -z "${RGSAFEMATH_DIR:-}" ]]; then
+  RG_TMP="$(mktemp -d)"
+  trap 'rm -rf "$RG_TMP"' EXIT
+  RG_VER="v0.5.3"
+  git clone --depth 1 --branch "$RG_VER" https://github.com/OmniPotentRPC/rgsafemath.git "$RG_TMP/src"
+  python3 - "$RG_VER" "$RG_TMP" <<'PY'
+import os, sys, tarfile, urllib.request
+ver, dst = sys.argv[1], sys.argv[2]
+url = f"https://github.com/OmniPotentRPC/rgsafemath/releases/download/{ver}/rgsafemath-linux-x86_64.tar.gz"
+tgz = os.path.join(dst, "rgsafemath.tar.gz")
+urllib.request.urlretrieve(url, tgz)
+with tarfile.open(tgz, "r:gz") as tf:
+    for m in tf.getmembers():
+        if os.path.basename(m.name) == "librgsafemath.a":
+            with tf.extractfile(m) as src, open(os.path.join(dst, "librgsafemath.a"), "wb") as out:
+                out.write(src.read())
+            break
+    else:
+        raise SystemExit("librgsafemath.a not found in release tarball")
+PY
+  gfortran -O3 -fPIC -J"$RG_TMP" -I"$RG_TMP" -c "$RG_TMP/src/fortran/src/rgsafemath_ffi.f90" -o "$RG_TMP/rgsafemath_ffi.o"
+  gfortran -O3 -fPIC -J"$RG_TMP" -I"$RG_TMP" -c "$RG_TMP/src/fortran/src/rgsafemath.f90" -o "$RG_TMP/rgsafemath.o"
+  ar rcs "$RG_TMP/librgsafemath_f90.a" "$RG_TMP/rgsafemath_ffi.o" "$RG_TMP/rgsafemath.o"
+  RGSAFEMATH_DIR="$RG_TMP"
+fi
+FCFLAGS="$FCFLAGS -I$RGSAFEMATH_DIR"
+LDFLAGS="$LDFLAGS -L$RGSAFEMATH_DIR"
+
 echo "FCFLAGS=$FCFLAGS"
 echo "LDFLAGS=$LDFLAGS"
 

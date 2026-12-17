@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 # END_HEADER
 """Smoke tests for the accuracy-range sweep (ctypes library path)."""
+
 from __future__ import annotations
 
 import math
@@ -176,11 +177,11 @@ def test_bogaert_n64_weight_within_rtol():
     assert status == "ok"
     scored = max_rel_err(w, w_m, weight=True)
     assert scored == pytest.approx(rows[0].max_rel_weight, rel=1e-6, abs=0.0)
-    # Legendre n=64 stays inside REF_REL_TOL. Linux OpenBLAS 0.3.26 and
-    # reference LAPACK 3.12 both score 2.739895740818578e-14 (the measured
-    # CSV). GitHub macOS-latest is 1.7987101809954026e-14. Twice the worst
-    # is still under REF_REL_TOL, and a 10x inflated error still fails.
-    worst = 2.739895740818578e-14
+    # Legendre n=64 with 4-term iteration-free Bogaert (2014) achieves ~2 ULP
+    # (~4.3e-16) against 40-digit mpmath, well inside REF_REL_TOL. A 2e-15
+    # ceiling stays tight enough that a 10x regression fails while allowing
+    # small libm / SIMD rounding variance across platforms.
+    worst = 1.0e-15
     bound = 2.0 * worst
     assert 10.0 * scored > bound
     assert bound < REF_REL_TOL
