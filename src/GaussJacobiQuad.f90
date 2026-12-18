@@ -1611,19 +1611,14 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
     integer(int64) :: s(fl), s2(fl), pow(fl), term(fl), nxt(fl), lsig(fl)
     integer(int64) :: l2(fl), inv(fl), lg(fl), mag(fl), prod(2 * fl + 4)
     integer(int64) :: qv(fl), frac(fl), ex(fl)
-    integer(int64), save :: l2_cache(fl) = 0_int64, inv_l2_cache(fl) = 0_int64
-    logical, save :: l2_cached = .false.
     integer(int64) :: eun, ia
     integer :: k
     logical :: negy, negsum, pure_int, overflow
     status = 0
     nfloor = 0_int64
     call fp_zero(sig)
-    if (.not. l2_cached) then
-        call fp_ln2(l2_cache)
-        call fp_recip_unit(l2_cache, inv_l2_cache)
-        l2_cached = .true.
-    end if
+    call fp_ln2(l2)
+    call fp_recip_unit(l2, inv)
     if (half == 0.0_dp) then
         ! Flushed half-width is the positive gap below the tiniest subnormal.
         hm = ishft(1_int64, 52)
@@ -1665,8 +1660,6 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
         lsig = nxt
     end do
     call fp_shl1(lsig)
-    l2 = l2_cache
-    inv = inv_l2_cache
     call fp_mul_raw(lsig, inv, prod)
     call fp_take(prod, lg, .false.)
     ! |sum| = |eun + log2(sig)| with log2 in lg
@@ -1708,7 +1701,6 @@ subroutine factor_hpow(p, half, status, nfloor, sig)
         status = 1
         return
     end if
-    l2 = l2_cache
     call fp_mul_raw(frac, l2, prod)
     call fp_take(prod, term, .false.)
     call fp_exp(term, ex)

@@ -83,6 +83,39 @@ def _resolve_from_dlpack(xp: Any):
     raise TypeError(f"Array namespace {xp!r} does not expose from_dlpack")
 
 
+def _requests_numpy_cpu(xp: Any, device: Any) -> bool:
+    return (xp is None or xp is np) and _is_cpu_device(device)
+
+
+def _copy_dlpack_buffer(buf: Any) -> np.ndarray:
+    """Copy a ``DLPackBuffer`` into a writable ndarray without ``np.from_dlpack``."""
+    import ctypes
+
+    n = int(buf.size)
+    out = np.empty(n, dtype=np.float64)
+    if n:
+        ctypes.memmove(out.ctypes.data, int(buf.data_ptr), n * 8)
+    return out
+
+
+def _writable_numpy_from_dlpack(buf: Any) -> np.ndarray:
+    """Import one DLPack producer as a writable float64 ndarray.
+
+    NumPy >= 2.3 can take a zero-copy writable view. NumPy 1.22..2.2 marks
+    ``from_dlpack`` read-only, so that path copies. NumPy 1.20..1.21 has no
+    ``from_dlpack``; ``DLPackBuffer`` is copied from its ``_core`` address.
+    """
+    if _NUMPY_DLPACK_WRITABLE:
+        return np.from_dlpack(buf)
+    if hasattr(np, "from_dlpack"):
+        return np.array(np.from_dlpack(buf), dtype=np.float64, copy=True)
+    if isinstance(buf, DLPackBuffer):
+        return _copy_dlpack_buffer(buf)
+    raise TypeError(
+        "NumPy 1.20-1.21 cannot import a DLPack producer that is not a DLPackBuffer"
+    )
+
+
 def _import_dlpack_buf(buf: Any, xp: Any, device: Any = None) -> Any:
     if xp == "dlpack":
         if not _is_cpu_device(device):
@@ -92,13 +125,14 @@ def _import_dlpack_buf(buf: Any, xp: Any, device: Any = None) -> Any:
             )
         return buf
 
+    if _requests_numpy_cpu(xp, device):
+        return _writable_numpy_from_dlpack(buf)
+
     if xp is None:
-        if not _is_cpu_device(device):
-            raise ValueError(
-                "Pass xp=<framework> (for example xp=torch, xp=jax.numpy, or xp=cupy) "
-                f"when requesting non-CPU device={device!r}"
-            )
-        return np.from_dlpack(buf)
+        raise ValueError(
+            "Pass xp=<framework> (for example xp=torch, xp=jax.numpy, or xp=cupy) "
+            f"when requesting non-CPU device={device!r}"
+        )
 
     from_dlpack = _resolve_from_dlpack(xp)
 
@@ -118,9 +152,9 @@ def _import_dlpack_buf(buf: Any, xp: Any, device: Any = None) -> Any:
         asarray = getattr(xp, "asarray", None)
         if not callable(asarray):
             raise
-        cpu_arr = np.from_dlpack(buf) if hasattr(np, "from_dlpack") else None
-        if cpu_arr is None:
+        if not (isinstance(buf, DLPackBuffer) or hasattr(np, "from_dlpack")):
             raise
+        cpu_arr = _writable_numpy_from_dlpack(buf)
         if device is not None:
             if mod_name.startswith("cupy") and hasattr(xp, "cuda"):
                 dev_id = device
@@ -166,17 +200,118 @@ def _import_dlpack_buf(buf: Any, xp: Any, device: Any = None) -> Any:
     raise TypeError(f"Could not place array from {xp!r} onto device={device!r}")
 
 
-def _check_host_dlpack_device(obj: Any, name: str) -> None:
+def _check_host_dlpack_device(
+    obj: Any, name: str, api: str = "gauss_jacobi_scale"
+) -> None:
     dev_fn = getattr(obj, "__dlpack_device__", None)
     if not callable(dev_fn):
         return
     dev_type, dev_id = dev_fn()
-    if int(dev_type) not in _HOST_DLPACK_DEVICE_TYPES:
+    # Non-integers (for example "bad") are reported by the C consumer, which
+    # checks each tuple element with PyLong_AsLong. Truncating here would hide
+    # device types that do not fit in int32.
+    try:
+        dev_type_i = int(dev_type)
+    except (TypeError, ValueError):
+        return
+    if dev_type_i not in _HOST_DLPACK_DEVICE_TYPES:
         raise ValueError(
-            f"gauss_jacobi_scale requires host CPU/pinned tensors for {name}; "
+            f"{api} requires host CPU/pinned tensors for {name}; "
             f"got dl_device=({dev_type}, {dev_id}). Move to CPU explicitly first "
             "(silent GPU-to-CPU transfers are disabled)."
         )
+
+
+def _numpy_from_dlpack_producer(obj: Any) -> np.ndarray:
+    """Turn a ``__dlpack__`` object NumPy cannot array-cast into an ndarray."""
+    if hasattr(np, "from_dlpack"):
+        return np.from_dlpack(obj)
+    if isinstance(obj, DLPackBuffer):
+        return _copy_dlpack_buffer(obj)
+    raise TypeError(
+        "cannot convert DLPack producer to an array without numpy.from_dlpack"
+    )
+
+
+def _coerce_scale_input(obj: Any) -> Any:
+    if isinstance(obj, np.ndarray):
+        return obj
+    if isinstance(obj, DLPackBuffer) or (
+        hasattr(obj, "__dlpack__") and not hasattr(obj, "__array__")
+    ):
+        return _numpy_from_dlpack_producer(obj)
+    return obj
+
+
+def _fill_dlpack_buffer(buf: Any, arr: np.ndarray) -> None:
+    import ctypes
+
+    src = np.ascontiguousarray(arr, dtype=np.float64)
+    n = int(buf.size)
+    if n:
+        ctypes.memmove(int(buf.data_ptr), int(src.ctypes.data), n * 8)
+
+
+def _dlpack_buffers_from_arrays(x_np: np.ndarray, w_np: np.ndarray) -> Tuple[Any, Any]:
+    """Own ``DLPackBuffer`` copies when NumPy itself cannot export ``__dlpack__``."""
+    n = int(x_np.shape[0])
+    xb, wb = _core.rule_dlpack(n, 0.0, 0.0, None)
+    _fill_dlpack_buffer(xb, x_np)
+    _fill_dlpack_buffer(wb, w_np)
+    return xb, wb
+
+
+def _place_numpy_on_xp(arr: np.ndarray, xp: Any, device: Any) -> Any:
+    asarray = getattr(xp, "asarray", None)
+    if not callable(asarray):
+        raise TypeError(
+            f"Array namespace {xp!r} does not expose asarray or from_dlpack"
+        )
+    out = None
+    if device is not None:
+        try:
+            return asarray(arr, device=device)
+        except TypeError:
+            out = asarray(arr)
+    else:
+        out = asarray(arr)
+    if device is None or _is_cpu_device(device):
+        return out
+    to_method = getattr(out, "to", None)
+    if callable(to_method):
+        return to_method(device=device)
+    mod_name = getattr(xp, "__name__", "")
+    if mod_name.startswith("jax"):
+        import jax
+
+        return jax.device_put(out, device)
+    raise TypeError(f"Could not place array from {xp!r} onto device={device!r}")
+
+
+def _finish_numpy_scale(
+    x_np: np.ndarray, w_np: np.ndarray, xp: Any, device: Any
+) -> Tuple[Any, Any]:
+    """Honor ``xp`` / ``device`` for results computed without a DLPack consumer."""
+    if _requests_numpy_cpu(xp, device):
+        return x_np, w_np
+    if xp == "dlpack":
+        if not _is_cpu_device(device):
+            raise ValueError(
+                "xp='dlpack' returns CPU-resident DLPackBuffer; "
+                f"cannot place on device={device!r}"
+            )
+        return _dlpack_buffers_from_arrays(x_np, w_np)
+    if xp is None:
+        raise ValueError(
+            "Pass xp=<framework> (for example xp=torch, xp=jax.numpy, or xp=cupy) "
+            f"when requesting non-CPU device={device!r}"
+        )
+    if hasattr(x_np, "__dlpack__") and hasattr(w_np, "__dlpack__"):
+        return (
+            _import_dlpack_buf(x_np, xp, device=device),
+            _import_dlpack_buf(w_np, xp, device=device),
+        )
+    return _place_numpy_on_xp(x_np, xp, device), _place_numpy_on_xp(w_np, xp, device)
 
 
 def _infer_namespace(obj: Any) -> Any:
@@ -234,8 +369,8 @@ def gauss_jacobi_into(
     pin_memory=True)`` for async GPU DMA). Rejects non-host GPU tensors and
     read-only buffers with ``ValueError``.
     """
-    _check_host_dlpack_device(x_out, "x_out")
-    _check_host_dlpack_device(w_out, "w_out")
+    _check_host_dlpack_device(x_out, "x_out", "gauss_jacobi_into")
+    _check_host_dlpack_device(w_out, "w_out", "gauss_jacobi_into")
     for name, dst in (("x_out", x_out), ("w_out", w_out)):
         flags = getattr(dst, "flags", None)
         if getattr(flags, "writeable", True) is False:
@@ -300,12 +435,13 @@ def gauss_jacobi(
     -------
     nodes, weights : 1-D float64 array/tensor of shape (npts,)
     """
-    if xp is None and device is None:
+    if _requests_numpy_cpu(xp, device):
         if _NUMPY_DLPACK_WRITABLE:
             x_buf, w_buf = _core.rule_dlpack(
                 int(npts), float(alpha), float(beta), method
             )
             return np.from_dlpack(x_buf), np.from_dlpack(w_buf)
+        # NumPy < 2.3, including 1.20-1.21 which has no np.from_dlpack.
         x_ba, w_ba = _core.rule_buf(int(npts), float(alpha), float(beta), method)
         return np.frombuffer(x_ba, dtype=np.float64), np.frombuffer(
             w_ba, dtype=np.float64
@@ -383,13 +519,13 @@ def gauss_jacobi_scale(
                 raise
 
     if x_buf is None or w_buf is None:
-        x_arr = np.ascontiguousarray(nodes, dtype=np.float64)
-        w_arr = np.ascontiguousarray(weights, dtype=np.float64)
+        x_arr = np.ascontiguousarray(_coerce_scale_input(nodes), dtype=np.float64)
+        w_arr = np.ascontiguousarray(_coerce_scale_input(weights), dtype=np.float64)
         if x_arr.ndim != 1 or w_arr.ndim != 1:
             raise TypeError("nodes and weights must be 1-d sequences")
         if x_arr.shape != w_arr.shape:
             raise ValueError("nodes and weights must have the same length")
-        if _NUMPY_DLPACK_WRITABLE or hasattr(x_arr, "__dlpack__"):
+        if hasattr(x_arr, "__dlpack__") and hasattr(w_arr, "__dlpack__"):
             x_buf, w_buf = _core.scale_dlpack(
                 x_arr,
                 w_arr,
@@ -399,6 +535,7 @@ def gauss_jacobi_scale(
                 float(b),
             )
         else:
+            # NumPy 1.20-1.21 arrays have no __dlpack__. Still honor xp/device.
             x_ba, w_ba = _core.scale_buf(
                 x_arr.tobytes(),
                 w_arr.tobytes(),
@@ -407,16 +544,13 @@ def gauss_jacobi_scale(
                 float(a),
                 float(b),
             )
-            return np.frombuffer(x_ba, dtype=np.float64), np.frombuffer(
-                w_ba, dtype=np.float64
+            return _finish_numpy_scale(
+                np.frombuffer(x_ba, dtype=np.float64),
+                np.frombuffer(w_ba, dtype=np.float64),
+                out_xp,
+                device,
             )
 
-    if out_xp is None and device is None and not _NUMPY_DLPACK_WRITABLE:
-        # Preserve writable NumPy ndarray contract on NumPy < 2.3
-        return (
-            np.array(np.from_dlpack(x_buf), dtype=np.float64, copy=True),
-            np.array(np.from_dlpack(w_buf), dtype=np.float64, copy=True),
-        )
     return _import_dlpack_buf(x_buf, out_xp, device=device), _import_dlpack_buf(
         w_buf, out_xp, device=device
     )

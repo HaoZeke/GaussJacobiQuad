@@ -194,7 +194,7 @@ pub fn status_string(status: Status) -> String {
     }
 }
 
-/// Compute Gauss–Jacobi nodes and weights.
+/// Compute Gauss-Jacobi nodes and weights.
 ///
 /// Returns `(nodes, weights)` of length `npts`, ordered as produced by the
 /// library (typically ascending nodes).
@@ -354,6 +354,33 @@ pub fn vec_to_dlpack(values: Vec<f64>) -> Result<dlpk::DLPackTensor, Error> {
     dlpk::DLPackTensor::try_from(values).map_err(|e| Error::DlPack(e.to_string()))
 }
 
+/// Byte length of `n` host `f64` values after the slice-safety checks.
+///
+/// Called before `from_raw_parts` / `from_raw_parts_mut`. Rust requires
+/// `n * size_of::<f64>() <= isize::MAX`. The C ABI takes the count as
+/// `c_int`, so `n` must also fit in `i32`. A zero length is rejected here
+/// so callers never build a slice from an empty tensor.
+#[cfg(all(feature = "native", feature = "dlpack"))]
+fn dlpack_f64_nbytes(n: usize) -> Result<usize, Error> {
+    if n == 0 {
+        return Err(Error::DlPack(
+            "zero-length DLPack tensor rejected".to_string(),
+        ));
+    }
+    if n > i32::MAX as usize {
+        return Err(Error::DlPack(format!("DLPack length {n} exceeds i32::MAX")));
+    }
+    let nbytes = n
+        .checked_mul(std::mem::size_of::<f64>())
+        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
+    if nbytes > isize::MAX as usize {
+        return Err(Error::DlPack(format!(
+            "DLPack byte length {nbytes} exceeds isize::MAX"
+        )));
+    }
+    Ok(nbytes)
+}
+
 #[cfg(all(feature = "native", feature = "dlpack"))]
 fn dlpack_host_f64_slice(tensor: &dlpk::DLPackTensor) -> Result<&[f64], Error> {
     use dlpk::sys::{DLDataTypeCode, DLDeviceType};
@@ -400,9 +427,8 @@ fn dlpack_host_f64_slice(tensor: &dlpk::DLPackTensor) -> Result<&[f64], Error> {
             )));
         }
     }
-    if n == 0 {
-        return Ok(&[]);
-    }
+    // Length bounds before `data_ptr` / `from_raw_parts` (no slice on failure).
+    let nbytes = dlpack_f64_nbytes(n)?;
     // dlpk::DLPackTensor::data_ptr already applies `byte_offset`.
     let ptr = tensor
         .data_ptr::<f64>()
@@ -418,18 +444,32 @@ fn dlpack_host_f64_slice(tensor: &dlpk::DLPackTensor) -> Result<&[f64], Error> {
         ));
     }
     let addr = ptr as usize;
-    let nbytes = n
-        .checked_mul(std::mem::size_of::<f64>())
-        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
     if addr.checked_add(nbytes).is_none() {
         return Err(Error::DlPack("DLPack byte range overflows".to_string()));
     }
-    // SAFETY: Validated host-accessible, 1-D contiguous, 8-byte aligned float64 tensor of length n.
+    // SAFETY: host-accessible, 1-D contiguous, 8-byte aligned float64.
+    // `dlpack_f64_nbytes` guaranteed `n <= i32::MAX` and
+    // `n * size_of::<f64>() <= isize::MAX`, and `n > 0`.
     Ok(unsafe { std::slice::from_raw_parts(ptr, n) })
 }
 
+/// Validated mutable host `f64` pointer and length for `tensor`.
+///
+/// Returns the pointer instead of a `&mut [f64]`. `gauss_jacobi_into_dlpack`
+/// must reject overlapping `x_dst` and `w_dst` before
+/// `from_raw_parts_mut`: two live mutable slices of the same bytes would be
+/// undefined behavior. The length checks in [`dlpack_f64_nbytes`] run before
+/// this function returns, so every `from_raw_parts_mut` caller has already
+/// enforced `n <= i32::MAX` and `nbytes <= isize::MAX`.
+///
+/// `dlpk` 0.4.1 exposes `DLPackTensor::flags` and `DLPackTensor::is_copied`.
+/// `is_copied()` is true when `DLPACK_FLAG_BITMASK_IS_COPIED` is set. The
+/// dlpk 0.4.1 header says that bit means the consumer solely owns the buffer
+/// until the deleter runs. `TryFrom<Vec<T>>` (used by [`vec_to_dlpack`]) sets
+/// it, so an owned copy is a valid destination and is not rejected.
+/// `is_read_only()` is the write prohibition.
 #[cfg(all(feature = "native", feature = "dlpack"))]
-fn dlpack_host_f64_ptr_mut(tensor: &mut dlpk::DLPackTensor) -> Result<(*mut f64, usize), Error> {
+fn dlpack_host_f64_slice_mut(tensor: &mut dlpk::DLPackTensor) -> Result<(*mut f64, usize), Error> {
     use dlpk::sys::{DLDataTypeCode, DLDeviceType};
 
     if tensor.is_read_only() {
@@ -479,10 +519,10 @@ fn dlpack_host_f64_ptr_mut(tensor: &mut dlpk::DLPackTensor) -> Result<(*mut f64,
             )));
         }
     }
-    if n == 0 {
-        return Ok((ptr::null_mut(), 0));
-    }
+    // Length bounds before `data_ptr_mut` / `from_raw_parts_mut`.
+    let nbytes = dlpack_f64_nbytes(n)?;
     // dlpk::DLPackTensor::data_ptr_mut already applies `byte_offset`.
+    // It panics if READ_ONLY is set; that flag was rejected above.
     let ptr = tensor
         .data_ptr_mut::<f64>()
         .map_err(|e| Error::DlPack(e.to_string()))?;
@@ -497,9 +537,6 @@ fn dlpack_host_f64_ptr_mut(tensor: &mut dlpk::DLPackTensor) -> Result<(*mut f64,
         ));
     }
     let addr = ptr as usize;
-    let nbytes = n
-        .checked_mul(std::mem::size_of::<f64>())
-        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
     if addr.checked_add(nbytes).is_none() {
         return Err(Error::DlPack("DLPack byte range overflows".to_string()));
     }
@@ -522,6 +559,11 @@ pub fn gauss_jacobi_dlpack(
 /// Compute Gauss-Jacobi nodes and weights directly into caller-owned writable
 /// host-accessible (`kDLCPU`, `kDLCUDAHost`, `kDLROCMHost`, `kDLCUDAManaged`)
 /// DLPack v1.0 tensors with zero internal allocations.
+///
+/// `dlpk` 0.4.1 `is_copied()` means sole consumer ownership, which
+/// [`vec_to_dlpack`] sets. Those tensors are accepted. Read-only tensors,
+/// overlapping `x_dst` and `w_dst`, a length outside `1..=i32::MAX`, and a
+/// byte size above `isize::MAX` are rejected.
 #[cfg(all(feature = "native", feature = "dlpack"))]
 pub fn gauss_jacobi_into_dlpack(
     npts: usize,
@@ -538,17 +580,15 @@ pub fn gauss_jacobi_into_dlpack(
             method: method.as_c_str().map(str::to_string),
         });
     }
-    let (x_ptr, x_len) = dlpack_host_f64_ptr_mut(x_dst)?;
-    let (w_ptr, w_len) = dlpack_host_f64_ptr_mut(w_dst)?;
+    let (x_ptr, x_len) = dlpack_host_f64_slice_mut(x_dst)?;
+    let (w_ptr, w_len) = dlpack_host_f64_slice_mut(w_dst)?;
     if x_len != npts || w_len != npts {
         return Err(Error::DlPack(format!(
             "destination lengths ({}, {}) must match npts={}",
             x_len, w_len, npts
         )));
     }
-    let nbytes = npts
-        .checked_mul(std::mem::size_of::<f64>())
-        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
+    let nbytes = dlpack_f64_nbytes(npts)?;
     let x_start = x_ptr as usize;
     let w_start = w_ptr as usize;
     if x_start < w_start + nbytes && w_start < x_start + nbytes {
@@ -556,6 +596,12 @@ pub fn gauss_jacobi_into_dlpack(
             "x_dst and w_dst DLPack buffers must not overlap".to_string(),
         ));
     }
+    // SAFETY: `dlpack_host_f64_slice_mut` checked host device, rank 1, f64,
+    // unit stride, alignment, non-null, `n <= i32::MAX`, and
+    // `nbytes <= isize::MAX`. Lengths match `npts` and the ranges do not
+    // overlap, so both slices may exist together. The C call writes them.
+    let x = unsafe { std::slice::from_raw_parts_mut(x_ptr, x_len) };
+    let w = unsafe { std::slice::from_raw_parts_mut(w_ptr, w_len) };
     let c_method: Option<CString> = match method.as_c_str() {
         None => None,
         Some(s) => Some(CString::new(s)?),
@@ -564,7 +610,16 @@ pub fn gauss_jacobi_into_dlpack(
         Some(value) => value.as_ptr(),
         None => ptr::null(),
     };
-    let st = unsafe { gauss_jacobi_rule_c(npts as c_int, alpha, beta, x_ptr, w_ptr, method_ptr) };
+    let st = unsafe {
+        gauss_jacobi_rule_c(
+            npts as c_int,
+            alpha,
+            beta,
+            x.as_mut_ptr(),
+            w.as_mut_ptr(),
+            method_ptr,
+        )
+    };
     let status = Status::from(st);
     if status != Status::Ok {
         return Err(Error::Library {
@@ -581,7 +636,9 @@ pub fn gauss_jacobi_into_dlpack(
 /// `dlpk::DLPackTensor` outputs.
 ///
 /// Rejects non-host GPU tensors explicitly (never performs silent GPU-to-CPU
-/// host copies).
+/// host copies), and rejects zero-length tensors, non-float64 data, rank
+/// other than 1, non-unit stride, and lengths that do not fit in `i32` or
+/// whose byte size exceeds `isize::MAX`.
 #[cfg(all(feature = "native", feature = "dlpack"))]
 pub fn gauss_jacobi_scale_dlpack(
     nodes: &dlpk::DLPackTensor,

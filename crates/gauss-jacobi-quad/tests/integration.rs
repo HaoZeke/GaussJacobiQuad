@@ -42,9 +42,12 @@ fn dlpack_rule_into_and_scale_roundtrip() {
     assert_eq!(x_dl.dtype().code, DLDataTypeCode::kDLFloat);
     assert_eq!(x_dl.dtype().bits, 64);
 
-    // Zero-allocation write directly into caller-owned DLPack buffers
+    // Zero-allocation write directly into caller-owned DLPack buffers.
+    // vec_to_dlpack sets IS_COPIED (sole consumer ownership in dlpk 0.4.1).
     let mut x_dst = vec_to_dlpack(vec![0.0_f64; 32]).unwrap();
     let mut w_dst = vec_to_dlpack(vec![0.0_f64; 32]).unwrap();
+    assert!(x_dst.is_copied());
+    assert!(w_dst.is_copied());
     gauss_jacobi_into_dlpack(32, 0.5, 1.5, Method::Auto, &mut x_dst, &mut w_dst).unwrap();
     let x_ref = unsafe { std::slice::from_raw_parts(x_dl.data_ptr::<f64>().unwrap(), 32) };
     let w_ref = unsafe { std::slice::from_raw_parts(w_dl.data_ptr::<f64>().unwrap(), 32) };
@@ -171,4 +174,352 @@ fn dlpack_rule_into_and_scale_roundtrip() {
     );
     assert!(gauss_jacobi_into_dlpack(32, 0.5, 1.5, Method::Auto, &mut gpu_x, &mut ok_w).is_err());
     assert!(gauss_jacobi_scale_dlpack(&gpu_x, &ok_w, 0.5, 1.5, 0.0, 2.0).is_err());
+}
+
+/// Build a DLPack v1 tensor. `shape` and `strides` must outlive the result.
+/// The deleter frees only the managed header, not `data`.
+#[cfg(feature = "dlpack")]
+fn managed_tensor(
+    data: *mut std::ffi::c_void,
+    shape: &mut [i64],
+    strides: Option<&mut [i64]>,
+    device_type: gauss_jacobi_quad::dlpk::sys::DLDeviceType,
+    flags: u64,
+    code: gauss_jacobi_quad::dlpk::sys::DLDataTypeCode,
+    bits: u8,
+) -> gauss_jacobi_quad::dlpk::DLPackTensor {
+    use gauss_jacobi_quad::dlpk::sys::{
+        DLDataType, DLDevice, DLManagedTensorVersioned, DLPackVersion, DLTensor,
+    };
+    use gauss_jacobi_quad::dlpk::DLPackTensor;
+
+    let shape_ptr = if shape.is_empty() {
+        std::ptr::null_mut()
+    } else {
+        shape.as_mut_ptr()
+    };
+    let strides_ptr = match strides {
+        Some(values) => values.as_mut_ptr(),
+        None => std::ptr::null_mut(),
+    };
+    let managed = Box::new(DLManagedTensorVersioned {
+        version: DLPackVersion { major: 1, minor: 0 },
+        manager_ctx: std::ptr::null_mut(),
+        deleter: Some({
+            unsafe extern "C" fn free_box(p: *mut DLManagedTensorVersioned) {
+                if !p.is_null() {
+                    drop(unsafe { Box::from_raw(p) });
+                }
+            }
+            free_box
+        }),
+        flags,
+        dl_tensor: DLTensor {
+            data,
+            device: DLDevice {
+                device_type,
+                device_id: 0,
+            },
+            ndim: shape.len() as i32,
+            dtype: DLDataType {
+                code,
+                bits,
+                lanes: 1,
+            },
+            shape: shape_ptr,
+            strides: strides_ptr,
+            byte_offset: 0,
+        },
+    });
+    unsafe { DLPackTensor::from_ptr(Box::into_raw(managed)) }
+}
+
+#[cfg(feature = "dlpack")]
+#[test]
+fn dlpack_rejects_bad_tensors() {
+    use gauss_jacobi_quad::dlpk::sys::{
+        DLDataTypeCode, DLDeviceType, DLPACK_FLAG_BITMASK_IS_COPIED, DLPACK_FLAG_BITMASK_READ_ONLY,
+    };
+    use gauss_jacobi_quad::{
+        gauss_jacobi_into_dlpack, gauss_jacobi_scale_dlpack, vec_to_dlpack, Error, Method, Status,
+    };
+
+    let owned = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    assert!(owned.is_copied());
+    assert_eq!(owned.flags(), DLPACK_FLAG_BITMASK_IS_COPIED);
+
+    let mut cpu = [0.0_f64; 16];
+    let mut shape_ro = [4_i64];
+    let mut stride_ro = [1_i64];
+    let mut shape_ok = [4_i64];
+    let mut stride_ok = [1_i64];
+    let mut ro = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_ro,
+        Some(&mut stride_ro),
+        DLDeviceType::kDLCPU,
+        DLPACK_FLAG_BITMASK_READ_ONLY | DLPACK_FLAG_BITMASK_IS_COPIED,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let mut ok = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_ok,
+        Some(&mut stride_ok),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut ro, &mut ok).unwrap_err();
+    assert!(err.to_string().contains("READ_ONLY"), "{err}");
+    drop(ro);
+    drop(ok);
+
+    let mut shape_gpu = [4_i64];
+    let mut stride_gpu = [1_i64];
+    let mut gpu = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_gpu,
+        Some(&mut stride_gpu),
+        DLDeviceType::kDLROCM,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&gpu, &gpu, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("silent GPU-to-CPU"), "{err}");
+    let mut w_ok = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let err = gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut gpu, &mut w_ok).unwrap_err();
+    assert!(err.to_string().contains("silent GPU-to-CPU"), "{err}");
+    drop(gpu);
+
+    let mut shape_rank = [2_i64, 4];
+    let mut stride_rank = [4_i64, 1];
+    let mut rank = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_rank,
+        Some(&mut stride_rank),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&rank, &rank, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("ndim=2"), "{err}");
+    let mut w_rank = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let err =
+        gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut rank, &mut w_rank).unwrap_err();
+    assert!(err.to_string().contains("ndim=2"), "{err}");
+    drop(rank);
+
+    let mut shape0: [i64; 0] = [];
+    let scalar = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape0,
+        None,
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&scalar, &scalar, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("ndim=0"), "{err}");
+    drop(scalar);
+
+    let mut shape_f32 = [4_i64];
+    let mut stride_f32 = [1_i64];
+    let f32_tensor = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_f32,
+        Some(&mut stride_f32),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        32,
+    );
+    let err = gauss_jacobi_scale_dlpack(&f32_tensor, &f32_tensor, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("bits=32"), "{err}");
+    drop(f32_tensor);
+
+    let mut shape_i64 = [4_i64];
+    let mut stride_i64 = [1_i64];
+    let mut ints = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_i64,
+        Some(&mut stride_i64),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLInt,
+        64,
+    );
+    let mut w_f64 = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let err =
+        gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut ints, &mut w_f64).unwrap_err();
+    assert!(err.to_string().contains("kDLInt"), "{err}");
+    drop(ints);
+
+    let mut shape_st = [4_i64];
+    let mut stride_st = [2_i64];
+    let mut strided = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut shape_st,
+        Some(&mut stride_st),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&strided, &strided, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("stride 2"), "{err}");
+    let mut w_st = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let err =
+        gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut strided, &mut w_st).unwrap_err();
+    assert!(err.to_string().contains("stride 2"), "{err}");
+    drop(strided);
+
+    let mut x_short = vec_to_dlpack(vec![0.0_f64; 8]).unwrap();
+    let mut w_short = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let err = gauss_jacobi_into_dlpack(8, 0.0, 0.0, Method::Auto, &mut x_short, &mut w_short)
+        .unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("must match npts"), "{text}");
+    assert!(text.contains("(8, 4)"), "{text}");
+
+    let x_len = vec_to_dlpack(vec![0.0_f64; 4]).unwrap();
+    let w_len = vec_to_dlpack(vec![0.0_f64; 3]).unwrap();
+    let err = gauss_jacobi_scale_dlpack(&x_len, &w_len, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(matches!(err, Error::ScaleLength), "{err}");
+
+    let mut alias_x_shape = [8_i64];
+    let mut alias_w_shape = [8_i64];
+    let mut alias_x_stride = [1_i64];
+    let mut alias_w_stride = [1_i64];
+    let mut alias_x = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut alias_x_shape,
+        Some(&mut alias_x_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let mut alias_w = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut alias_w_shape,
+        Some(&mut alias_w_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_into_dlpack(8, 0.0, 0.0, Method::Auto, &mut alias_x, &mut alias_w)
+        .unwrap_err();
+    assert!(err.to_string().contains("overlap"), "{err}");
+    drop(alias_x);
+    drop(alias_w);
+
+    let mut part_x_shape = [8_i64];
+    let mut part_w_shape = [8_i64];
+    let mut part_x_stride = [1_i64];
+    let mut part_w_stride = [1_i64];
+    let part_w_ptr = unsafe { cpu.as_mut_ptr().add(4) };
+    let mut part_x = managed_tensor(
+        cpu.as_mut_ptr().cast(),
+        &mut part_x_shape,
+        Some(&mut part_x_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let mut part_w = managed_tensor(
+        part_w_ptr.cast(),
+        &mut part_w_shape,
+        Some(&mut part_w_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err =
+        gauss_jacobi_into_dlpack(8, 0.0, 0.0, Method::Auto, &mut part_x, &mut part_w).unwrap_err();
+    assert!(err.to_string().contains("overlap"), "{err}");
+    drop(part_x);
+    drop(part_w);
+
+    let empty_x = vec_to_dlpack(Vec::<f64>::new()).unwrap();
+    let empty_w = vec_to_dlpack(Vec::<f64>::new()).unwrap();
+    let err = gauss_jacobi_scale_dlpack(&empty_x, &empty_w, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("zero-length"), "{err}");
+    let mut empty_xi = vec_to_dlpack(Vec::<f64>::new()).unwrap();
+    let mut empty_wi = vec_to_dlpack(Vec::<f64>::new()).unwrap();
+    let err = gauss_jacobi_into_dlpack(4, 0.0, 0.0, Method::Auto, &mut empty_xi, &mut empty_wi)
+        .unwrap_err();
+    assert!(err.to_string().contains("zero-length"), "{err}");
+
+    let mut npts_x = vec_to_dlpack(vec![0.0_f64; 1]).unwrap();
+    let mut npts_w = vec_to_dlpack(vec![0.0_f64; 1]).unwrap();
+    let err =
+        gauss_jacobi_into_dlpack(0, 0.0, 0.0, Method::Auto, &mut npts_x, &mut npts_w).unwrap_err();
+    match err {
+        Error::Library { status, .. } => assert_eq!(status, Status::ErrNpts),
+        other => panic!("zero npts reported as {other}"),
+    }
+
+    let mut huge_buf = [0.0_f64; 1];
+    let mut huge_shape = [(i32::MAX as i64) + 1];
+    let mut huge_stride = [1_i64];
+    let mut huge = managed_tensor(
+        huge_buf.as_mut_ptr().cast(),
+        &mut huge_shape,
+        Some(&mut huge_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&huge, &huge, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("i32::MAX"), "{err}");
+    let mut huge_w = vec_to_dlpack(vec![0.0_f64; 1]).unwrap();
+    let err =
+        gauss_jacobi_into_dlpack(1, 0.0, 0.0, Method::Auto, &mut huge, &mut huge_w).unwrap_err();
+    assert!(err.to_string().contains("i32::MAX"), "{err}");
+    drop(huge);
+
+    // On 32-bit, a length can fit in i32 and still overflow isize as bytes.
+    let n_isize = (isize::MAX as usize) / std::mem::size_of::<f64>() + 1;
+    if n_isize <= i32::MAX as usize {
+        let mut buf = [0.0_f64; 1];
+        let mut shape = [i64::try_from(n_isize).unwrap()];
+        let mut stride = [1_i64];
+        let wide = managed_tensor(
+            buf.as_mut_ptr().cast(),
+            &mut shape,
+            Some(&mut stride),
+            DLDeviceType::kDLCPU,
+            0,
+            DLDataTypeCode::kDLFloat,
+            64,
+        );
+        let err = gauss_jacobi_scale_dlpack(&wide, &wide, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+        assert!(err.to_string().contains("isize::MAX"), "{err}");
+        drop(wide);
+    }
+
+    let mut neg_shape = [-1_i64];
+    let mut neg_stride = [1_i64];
+    let mut neg_buf = [0.0_f64; 1];
+    let neg = managed_tensor(
+        neg_buf.as_mut_ptr().cast(),
+        &mut neg_shape,
+        Some(&mut neg_stride),
+        DLDeviceType::kDLCPU,
+        0,
+        DLDataTypeCode::kDLFloat,
+        64,
+    );
+    let err = gauss_jacobi_scale_dlpack(&neg, &neg, 0.0, 0.0, 0.0, 1.0).unwrap_err();
+    assert!(err.to_string().contains("non-negative"), "{err}");
+    drop(neg);
 }

@@ -475,3 +475,337 @@ def test_dlpack_torch_cpu_and_optional_cuda():
             gauss_jacobi_scale(xg, wg, 0.0, 0.0, 0.0, 1.0)
         with pytest.raises(ValueError, match="silent GPU-to-CPU"):
             gauss_jacobi_into(256, 0.0, 0.0, xg, wg)
+
+
+def _assert_writable_f64(x, w, n):
+    assert isinstance(x, np.ndarray) and isinstance(w, np.ndarray)
+    assert x.shape == (n,) and w.shape == (n,)
+    assert x.dtype == np.float64 and w.dtype == np.float64
+    assert bool(x.flags.writeable) and bool(w.flags.writeable)
+    x[0] = x[0]
+    w[0] = w[0]
+
+
+def _dl_types():
+    """ctypes mirrors of the DLPack 1.0 / 0.8 structs in GaussJacobiQuadDLPack.h."""
+    import ctypes
+    from ctypes import (
+        POINTER,
+        c_int32,
+        c_int64,
+        c_uint8,
+        c_uint16,
+        c_uint32,
+        c_uint64,
+        c_void_p,
+    )
+
+    class DLDevice(ctypes.Structure):
+        _fields_ = [("device_type", c_int32), ("device_id", c_int32)]
+
+    class DLDataType(ctypes.Structure):
+        _fields_ = [("code", c_uint8), ("bits", c_uint8), ("lanes", c_uint16)]
+
+    class DLTensor(ctypes.Structure):
+        _fields_ = [
+            ("data", c_void_p),
+            ("device", DLDevice),
+            ("ndim", c_int32),
+            ("dtype", DLDataType),
+            ("shape", POINTER(c_int64)),
+            ("strides", POINTER(c_int64)),
+            ("byte_offset", c_uint64),
+        ]
+
+    class DLManagedTensor(ctypes.Structure):
+        _fields_ = [
+            ("dl_tensor", DLTensor),
+            ("manager_ctx", c_void_p),
+            ("deleter", c_void_p),
+        ]
+
+    class DLPackVersion(ctypes.Structure):
+        _fields_ = [("major", c_uint32), ("minor", c_uint32)]
+
+    class DLManagedTensorVersioned(ctypes.Structure):
+        _fields_ = [
+            ("version", DLPackVersion),
+            ("manager_ctx", c_void_p),
+            ("deleter", c_void_p),
+            ("flags", c_uint64),
+            ("dl_tensor", DLTensor),
+        ]
+
+    return c_int64, DLTensor, DLManagedTensor, DLManagedTensorVersioned
+
+
+def _pycapsule(address, name):
+    import ctypes
+
+    new_cap = ctypes.pythonapi.PyCapsule_New
+    new_cap.restype = ctypes.py_object
+    new_cap.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+    return new_cap(ctypes.c_void_p(address), name, None)
+
+
+def _owned_tensor(arr, keep, c_int64, tensor_t):
+    """Build a DLTensor value. Nested ctypes structs are copies, so assign the result."""
+    import ctypes
+
+    tensor = tensor_t()
+    shape = (c_int64 * 1)(int(arr.shape[0]))
+    strides = (c_int64 * 1)(1)
+    tensor.data = arr.__array_interface__["data"][0]
+    tensor.device.device_type = 1  # kDLCPU
+    tensor.device.device_id = 0
+    tensor.ndim = 1
+    tensor.dtype.code = 2  # kDLFloat
+    tensor.dtype.bits = 64
+    tensor.dtype.lanes = 1
+    tensor.shape = ctypes.cast(shape, ctypes.POINTER(c_int64))
+    tensor.strides = ctypes.cast(strides, ctypes.POINTER(c_int64))
+    tensor.byte_offset = 0
+    keep.extend((shape, strides, arr))
+    return tensor
+
+
+def _v1_capsule(arr, flags, keep):
+    import ctypes
+
+    c_int64, tensor_t, _, managed_t = _dl_types()
+    managed = managed_t()
+    managed.version.major = 1
+    managed.version.minor = 0
+    managed.flags = flags
+    managed.deleter = None
+    managed.dl_tensor = _owned_tensor(arr, keep, c_int64, tensor_t)
+    keep.append(managed)
+    return _pycapsule(ctypes.addressof(managed), b"dltensor_versioned")
+
+
+def _v0_capsule(arr, keep):
+    import ctypes
+
+    c_int64, tensor_t, managed_t, _ = _dl_types()
+    managed = managed_t()
+    managed.deleter = None
+    managed.dl_tensor = _owned_tensor(arr, keep, c_int64, tensor_t)
+    keep.append(managed)
+    return _pycapsule(ctypes.addressof(managed), b"dltensor")
+
+
+class _CopiedV1Producer:
+    """DLPack v1.0 producer that records copy=False and sets IS_COPIED."""
+
+    def __init__(self, n):
+        self.arr = np.zeros(n, dtype=np.float64)
+        self.keep = []
+        self.calls = []
+
+    def __dlpack_device__(self):
+        return (1, 0)
+
+    def __dlpack__(self, *args, **kwargs):
+        self.calls.append(kwargs)
+        # DLPACK_FLAG_BITMASK_IS_COPIED == 1 << 1
+        return _v1_capsule(self.arr, 2, self.keep)
+
+
+class _V08Producer:
+    """v0.8-only producer: TypeError on max_version=/copy=, then a dltensor capsule."""
+
+    def __init__(self, arr):
+        self.arr = arr
+        self.keep = []
+
+    def __dlpack_device__(self):
+        return (1, 0)
+
+    def __dlpack__(self, *args, **kwargs):
+        if args or kwargs:
+            raise TypeError("v0.8 producer does not accept max_version or copy")
+        return _v0_capsule(self.arr, self.keep)
+
+
+class _V08ReadOnlyBuffer(_V08Producer):
+    """Read-only buffer-protocol view of a v0.8 tensor (PEP 688 on 3.12+)."""
+
+    def __init__(self, n):
+        super().__init__(np.zeros(n, dtype=np.float64))
+        self._raw = self.arr.tobytes()
+
+    def __buffer__(self, flags):
+        return memoryview(self._raw)
+
+
+class _RoV08Array(np.ndarray):
+    """Read-only ndarray whose __dlpack__ exports only DLPack v0.8."""
+
+    def __new__(cls, n):
+        obj = np.zeros(n, dtype=np.float64).view(cls)
+        obj.keep = []
+        obj.flags.writeable = False
+        return obj
+
+    def __dlpack_device__(self):
+        return (1, 0)
+
+    def __dlpack__(self, *args, **kwargs):
+        if args or kwargs:
+            raise TypeError("v0.8 producer does not accept max_version or copy")
+        return _v0_capsule(self, self.keep)
+
+
+def _as_numpy_result(arr):
+    if isinstance(arr, DLPackBuffer):
+        return np.from_dlpack(arr)
+    return np.asarray(arr)
+
+
+def test_into_rejects_copied_v1_and_checks_copy_false():
+    """In-place import must request copy=False and refuse IS_COPIED tensors."""
+    prod = _CopiedV1Producer(4)
+    with pytest.raises(ValueError, match="copied"):
+        gauss_jacobi_into(4, 0.0, 0.0, prod, np.zeros(4, dtype=np.float64))
+    assert prod.calls
+    assert prod.calls[0].get("copy") is False
+    assert prod.calls[0].get("max_version") == (1, 0)
+
+
+def test_into_rejects_readonly_and_unverified_v08():
+    """v0.8 has no writability flags; refuse read-only and buffer-less producers."""
+    with pytest.raises(ValueError, match="v0.8"):
+        gauss_jacobi_into(4, 0.0, 0.0, _V08Producer(np.zeros(4)), np.zeros(4))
+    with pytest.raises(ValueError, match="v0.8"):
+        gauss_jacobi_into(4, 0.0, 0.0, _V08ReadOnlyBuffer(4), np.zeros(4))
+
+    import gauss_jacobi_quad._core as core
+
+    ro = _RoV08Array(4)
+    assert memoryview(ro).readonly
+    with pytest.raises(ValueError, match="v0.8"):
+        core.rule_into_dlpack(4, 0.0, 0.0, ro, np.zeros(4, dtype=np.float64))
+
+
+def test_into_length_mismatch_reports_nonzero_lengths():
+    with pytest.raises(ValueError) as exc:
+        gauss_jacobi_into(5, 0.0, 0.0, np.zeros(7), np.zeros(11))
+    msg = str(exc.value)
+    assert "len=7" in msg
+    assert "len=11" in msg
+    assert "npts=5" in msg
+    assert "len=0" not in msg
+
+
+def test_numpy_cpu_results_are_writable(monkeypatch):
+    """xp=np and CPU device stay writable, including the NumPy < 2.3 fallback."""
+    import gauss_jacobi_quad as gj
+
+    n = 8
+    for kwargs in (
+        {},
+        {"xp": np},
+        {"device": "cpu"},
+        {"device": (1, 0)},
+        {"xp": np, "device": "cpu"},
+    ):
+        x, w = gauss_jacobi(n, 0.0, 0.0, **kwargs)
+        _assert_writable_f64(x, w, n)
+
+    x, w = gauss_jacobi(n, 0.0, 0.0)
+    for kwargs in (
+        {"xp": np},
+        {"device": "cpu"},
+        {"device": (1, 0)},
+        {"xp": np, "device": "cpu"},
+    ):
+        xs, ws = gauss_jacobi_scale(x, w, 0.0, 0.0, 0.0, 1.0, **kwargs)
+        _assert_writable_f64(xs, ws, n)
+
+    monkeypatch.setattr(gj, "_NUMPY_DLPACK_WRITABLE", False)
+    x, w = gauss_jacobi(n, 0.0, 0.0, xp=np)
+    _assert_writable_f64(x, w, n)
+    x, w = gauss_jacobi(n, 0.0, 0.0, device="cpu")
+    _assert_writable_f64(x, w, n)
+    x, w = gauss_jacobi(n, 0.0, 0.0, device=(1, 0))
+    _assert_writable_f64(x, w, n)
+    base_x, base_w = gauss_jacobi(n, 0.0, 0.0)
+    xs, ws = gauss_jacobi_scale(base_x, base_w, 0.0, 0.0, -1.0, 1.0, xp=np)
+    _assert_writable_f64(xs, ws, n)
+    xs, ws = gauss_jacobi_scale(base_x, base_w, 0.0, 0.0, -1.0, 1.0, device="cpu")
+    _assert_writable_f64(xs, ws, n)
+
+
+def test_scale_accepts_dlpack_buffer_with_list_or_float32():
+    xb, wb = gauss_jacobi_dlpack(8, 0.5, 0.25)
+    x_np = np.array(np.from_dlpack(xb), dtype=np.float64, copy=True)
+    w_np = np.array(np.from_dlpack(wb), dtype=np.float64, copy=True)
+    xs_ref, ws_ref = gauss_jacobi_scale(x_np, w_np, 0.5, 0.25, 0.0, 2.0)
+
+    xs, ws = gauss_jacobi_scale(xb, w_np.tolist(), 0.5, 0.25, 0.0, 2.0)
+    assert np.allclose(_as_numpy_result(xs), xs_ref)
+    assert np.allclose(_as_numpy_result(ws), ws_ref)
+
+    xs, ws = gauss_jacobi_scale(xb, w_np.astype(np.float32), 0.5, 0.25, 0.0, 2.0)
+    assert _as_numpy_result(xs).shape == (8,)
+    assert np.allclose(_as_numpy_result(xs), xs_ref)
+    assert np.allclose(_as_numpy_result(ws), ws_ref)
+
+
+def test_into_gpu_error_names_gauss_jacobi_into():
+    class _FakeCudaDst:
+        def __dlpack_device__(self):
+            return (2, 0)
+
+        def __dlpack__(self, **kwargs):
+            raise AssertionError("__dlpack__ must not be invoked on GPU tensor")
+
+    with pytest.raises(ValueError, match="gauss_jacobi_into") as exc:
+        gauss_jacobi_into(4, 0.0, 0.0, _FakeCudaDst(), np.zeros(4))
+    assert "gauss_jacobi_scale" not in str(exc.value)
+    assert "silent GPU-to-CPU" in str(exc.value)
+
+
+def test_bad_dlpack_tuple_elements_are_rejected():
+    """PyLong_AsLong failures and wide device types must not be truncated away."""
+    import gauss_jacobi_quad._core as core
+
+    buf, _wb = gauss_jacobi_dlpack(4, 0.0, 0.0)
+    with pytest.raises(TypeError):
+        buf.__dlpack__(max_version=("bad", 0))
+    with pytest.raises(TypeError):
+        buf.__dlpack__(max_version=(0, "bad"))
+    with pytest.raises(TypeError):
+        buf.__dlpack__(dl_device=("bad", 0))
+    with pytest.raises(TypeError):
+        buf.__dlpack__(dl_device=(1, "bad"))
+
+    class _BadDevice:
+        def __init__(self, dev):
+            self._dev = dev
+
+        def __dlpack_device__(self):
+            return self._dev
+
+        def __dlpack__(self, **kwargs):
+            raise AssertionError("export must not run after a bad device tuple")
+
+    w = np.zeros(4, dtype=np.float64)
+    with pytest.raises(TypeError):
+        core.rule_into_dlpack(4, 0.0, 0.0, _BadDevice(("bad", 0)), w)
+    with pytest.raises(TypeError):
+        core.rule_into_dlpack(4, 0.0, 0.0, _BadDevice((1, "bad")), w)
+    with pytest.raises(TypeError):
+        gauss_jacobi_into(4, 0.0, 0.0, _BadDevice(("bad", 0)), w)
+
+    wide = _BadDevice((1 << 33, 0))
+    with pytest.raises((ValueError, OverflowError)):
+        core.rule_into_dlpack(4, 0.0, 0.0, wide, w)
+    with pytest.raises(ValueError, match="gauss_jacobi_into") as exc:
+        gauss_jacobi_into(4, 0.0, 0.0, wide, w)
+    assert "gauss_jacobi_scale" not in str(exc.value)
+
+    # Low 32 bits are kDLCPU; a truncating cast would accept this device.
+    disguised = _BadDevice((1 + (1 << 32), 0))
+    with pytest.raises((ValueError, OverflowError)):
+        core.rule_into_dlpack(4, 0.0, 0.0, disguised, w)

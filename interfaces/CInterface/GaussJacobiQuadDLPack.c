@@ -141,6 +141,9 @@ static int gjp_extract_host_f64_1d(const DLManagedTensorVersioned *managed, int 
     addr = base + (uintptr_t)t->byte_offset;
     if ((addr % sizeof(double)) != 0U)
         return GJP_ERR_BOUNDS;
+    /* Reject before the size_t multiply so a 32-bit size_t cannot wrap. */
+    if ((uint64_t)n64 > (uint64_t)(SIZE_MAX / sizeof(double)))
+        return GJP_ERR_BOUNDS;
     nbytes = (size_t)n64 * sizeof(double);
     if (nbytes > (size_t)(UINTPTR_MAX - addr))
         return GJP_ERR_BOUNDS;

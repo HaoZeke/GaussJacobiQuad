@@ -1,0 +1,1 @@
+Harden DLPack v1.0: IS_COPIED and v0.8 write guards, NumPy < 2.3 writable coverage for xp=np and device="cpu", subinterpreter and finalization safety, capsule spec compliance, thread-safe factor_hpow, a Rust isize::MAX check, and 32-bit overflow guards.

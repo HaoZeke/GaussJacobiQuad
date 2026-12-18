@@ -504,6 +504,33 @@ int main(void) {
             fprintf(stderr, "FAIL dlpack into read-only should reject, got st=%d\n", st);
             rc = 1;
         }
+        /* Owned IS_COPIED tensors without READ_ONLY remain writable in C (caller retains ownership);
+         * READ_ONLY | IS_COPIED must still be rejected without modifying destination buffers. */
+        {
+            double xkeep[32], wkeep[32];
+            dx.dl_tensor.device.device_type = kDLCPU;
+            dx.flags = DLPACK_FLAG_BITMASK_IS_COPIED;
+            dw.flags = DLPACK_FLAG_BITMASK_IS_COPIED;
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &dx, &dw);
+            if (st != GJP_OK) {
+                fprintf(stderr, "FAIL dlpack into owned IS_COPIED should succeed, got st=%d\n", st);
+                rc = 1;
+            }
+            dx.flags = DLPACK_FLAG_BITMASK_READ_ONLY | DLPACK_FLAG_BITMASK_IS_COPIED;
+            dw.flags = 0ULL;
+            for (i = 0; i < 32; ++i) {
+                dst_x[i] = -123.0;
+                dst_w[i] = -456.0;
+            }
+            memcpy(xkeep, dst_x, sizeof xkeep);
+            memcpy(wkeep, dst_w, sizeof wkeep);
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &dx, &dw);
+            if (st != GJP_ERR_BOUNDS || memcmp(dst_x, xkeep, sizeof xkeep) ||
+                memcmp(dst_w, wkeep, sizeof wkeep)) {
+                fprintf(stderr, "FAIL dlpack into READ_ONLY|IS_COPIED should reject, got st=%d\n", st);
+                rc = 1;
+            }
+        }
         /* Honor aligned non-zero byte_offset and reject misaligned byte_offset */
         {
             double padded_x[34], padded_w[34];

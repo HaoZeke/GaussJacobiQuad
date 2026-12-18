@@ -10,9 +10,12 @@
 /**
  * GaussJacobiQuad -- Zero-copy DLPack v1.0 / v0.8 C ABI.
  *
- * Self-contained DLPack ABI definitions guarded by DLPACK_DLPACK_H_ so
- * downstream code may either include <dlpack/dlpack.h> before this header
- * or use it standalone with zero external dependencies.
+ * Self-contained DLPack ABI definitions. Base types (DLDevice through
+ * DLManagedTensor) are guarded by DLPACK_DLPACK_H_. DLPack 1.0 additions
+ * (version macros, flag bitmasks, DLPackVersion, DLManagedTensorVersioned)
+ * are guarded separately so an upstream v0.8 <dlpack/dlpack.h> included
+ * first still provides DLManagedTensorVersioned without redefining v0.8
+ * types. Standalone use needs no external DLPack header.
  *
  * GPU / device contract:
  * - Owned exports (`gauss_jacobi_rule_dlpack_c`, `gauss_jacobi_scale_dlpack_c`)
@@ -38,12 +41,6 @@ extern "C" {
 
 #ifndef DLPACK_DLPACK_H_
 #define DLPACK_DLPACK_H_
-
-#define DLPACK_MAJOR_VERSION 1
-#define DLPACK_MINOR_VERSION 0
-
-#define DLPACK_FLAG_BITMASK_READ_ONLY (1ULL << 0ULL)
-#define DLPACK_FLAG_BITMASK_IS_COPIED (1ULL << 1ULL)
 
 typedef enum {
     kDLCPU = 1,
@@ -99,6 +96,20 @@ typedef struct DLManagedTensor {
     void (*deleter)(struct DLManagedTensor *self);
 } DLManagedTensor;
 
+#endif /* DLPACK_DLPACK_H_ */
+
+/* v1.0 additions. Upstream v0.8 sets DLPACK_DLPACK_H_ but not these. */
+#ifndef DLPACK_FLAG_BITMASK_READ_ONLY
+#define DLPACK_FLAG_BITMASK_READ_ONLY (1ULL << 0ULL)
+#endif
+#ifndef DLPACK_FLAG_BITMASK_IS_COPIED
+#define DLPACK_FLAG_BITMASK_IS_COPIED (1ULL << 1ULL)
+#endif
+
+#if !defined(DLPACK_MAJOR_VERSION)
+#define DLPACK_MAJOR_VERSION 1
+#define DLPACK_MINOR_VERSION 0
+
 typedef struct {
     uint32_t major;
     uint32_t minor;
@@ -111,8 +122,7 @@ typedef struct DLManagedTensorVersioned {
     uint64_t flags;
     DLTensor dl_tensor;
 } DLManagedTensorVersioned;
-
-#endif /* DLPACK_DLPACK_H_ */
+#endif /* !DLPACK_MAJOR_VERSION */
 
 /**
  * Compute Gauss-Jacobi nodes and weights and export them as owned 64-byte
@@ -130,8 +140,11 @@ int gauss_jacobi_rule_dlpack_c(int npts, double alpha, double beta, const char *
  * host-accessible (`kDLCPU`, `kDLCUDAHost`, `kDLROCMHost`, `kDLCUDAManaged`)
  * 1-D contiguous writable float64 DLPack v1.0 tensors of length `npts`.
  *
- * Zero internal allocation; non-host GPU tensors and read-only tensors return
- * `GJP_ERR_BOUNDS` without modifying buffers.
+ * Zero internal allocation. Non-host GPU tensors and read-only tensors
+ * (`DLPACK_FLAG_BITMASK_READ_ONLY`) return `GJP_ERR_BOUNDS` without modifying
+ * buffers. Caller-owned tensors with `DLPACK_FLAG_BITMASK_IS_COPIED` (and
+ * without `DLPACK_FLAG_BITMASK_READ_ONLY`) remain writable because this C API
+ * does not invoke their deleter.
  */
 int gauss_jacobi_rule_into_dlpack_c(int npts, double alpha, double beta, const char *method,
                                     DLManagedTensorVersioned *x_dst,

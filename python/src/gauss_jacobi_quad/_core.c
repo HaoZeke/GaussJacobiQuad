@@ -166,7 +166,18 @@ gjp_py_dlpack_ctx_release(gjp_py_dlpack_ctx *ctx)
     if (!ctx)
         return;
     if (ctx->owner) {
-        if (Py_IsInitialized()) {
+        /* PyGILState_Ensure attaches to the main interpreter, so skip it when
+         * the runtime is gone. Py_IsFinalizing is only in the 3.13+ stable ABI
+         * (and the full API); Limited API 3.9 keeps the initialized check. */
+        int skip_decref = 0;
+#if !defined(Py_LIMITED_API) || Py_LIMITED_API >= 0x030D0000
+        if (!Py_IsInitialized() || Py_IsFinalizing())
+            skip_decref = 1;
+#else
+        if (!Py_IsInitialized())
+            skip_decref = 1;
+#endif
+        if (!skip_decref) {
             PyGILState_STATE gstate = PyGILState_Ensure();
             Py_DECREF(ctx->owner);
             PyGILState_Release(gstate);
@@ -249,8 +260,10 @@ gjp_dlpack_buf_dlpack(PyObject *self, PyObject *args, PyObject *kwargs)
             return NULL;
         }
         long dev_type = PyLong_AsLong(PyTuple_GetItem(dl_device_obj, 0));
+        if (dev_type == -1 && PyErr_Occurred())
+            return NULL;
         long dev_id = PyLong_AsLong(PyTuple_GetItem(dl_device_obj, 1));
-        if (PyErr_Occurred())
+        if (dev_id == -1 && PyErr_Occurred())
             return NULL;
         if (dev_type != (long)kDLCPU || dev_id != 0) {
             PyErr_Format(PyExc_BufferError,
@@ -266,8 +279,10 @@ gjp_dlpack_buf_dlpack(PyObject *self, PyObject *args, PyObject *kwargs)
             return NULL;
         }
         long maj = PyLong_AsLong(PyTuple_GetItem(max_version_obj, 0));
+        if (maj == -1 && PyErr_Occurred())
+            return NULL;
         long min = PyLong_AsLong(PyTuple_GetItem(max_version_obj, 1));
-        if (PyErr_Occurred())
+        if (min == -1 && PyErr_Occurred())
             return NULL;
         if (maj < 0 || min < 0) {
             PyErr_SetString(PyExc_ValueError, "max_version components must be non-negative");
@@ -534,6 +549,13 @@ gjp_dlpack_validate_tensor(const DLTensor *t, const char *caller, double **ptr_o
             PyErr_SetString(PyExc_ValueError, "DLPack input data+byte_offset must be 8-byte aligned");
             return -1;
         }
+        /* 32-bit size_t / Py_ssize_t: INT_MAX elements still overflow n * sizeof(double). */
+        if ((uint64_t)n64 > (uint64_t)(SIZE_MAX / sizeof(double)) ||
+            (uint64_t)n64 > (uint64_t)(PY_SSIZE_T_MAX / sizeof(double))) {
+            PyErr_SetString(PyExc_ValueError,
+                            "DLPack input length overflows size_t or Py_ssize_t");
+            return -1;
+        }
         size_t nbytes = (size_t)n64 * sizeof(double);
         if (nbytes > (size_t)(UINTPTR_MAX - addr)) {
             PyErr_SetString(PyExc_ValueError, "DLPack input byte range overflows address space");
@@ -547,13 +569,101 @@ gjp_dlpack_validate_tensor(const DLTensor *t, const char *caller, double **ptr_o
     return 0;
 }
 
+/* In-place consumers must not write a v0.8 tensor whose writability is unknown.
+ * DLPack v0.8 has no READ_ONLY / IS_COPIED flags. PyMemoryView_FromObject is in
+ * the stable ABI since 3.3 (safe under Py_LIMITED_API 0x03090000). */
+static int
+gjp_dlpack_v0_require_mutable(PyObject *obj, const char *caller, gjp_dlpack_view *view)
+{
+    int readonly = 1;
+    PyObject *mv = PyMemoryView_FromObject(obj);
+    if (!mv) {
+        if (!PyErr_ExceptionMatches(PyExc_TypeError) &&
+            !PyErr_ExceptionMatches(PyExc_BufferError)) {
+            gjp_dlpack_view_release(view);
+            return -1;
+        }
+        PyErr_Clear();
+    } else {
+        PyObject *ro = PyObject_GetAttrString(mv, "readonly");
+        Py_DECREF(mv);
+        if (!ro) {
+            gjp_dlpack_view_release(view);
+            return -1;
+        }
+        int truth = PyObject_IsTrue(ro);
+        Py_DECREF(ro);
+        if (truth < 0) {
+            gjp_dlpack_view_release(view);
+            return -1;
+        }
+        readonly = truth;
+    }
+    if (readonly) {
+        gjp_dlpack_view_release(view);
+        PyErr_Format(PyExc_ValueError,
+                     "%s refuses to mutate an unverified or read-only DLPack v0.8 tensor in place",
+                     caller);
+        return -1;
+    }
+    return 0;
+}
+
+/* Request a capsule. Writable imports ask for copy=False so a producer that
+ * honors it does not hand back an IS_COPIED buffer. TypeError on copy= or
+ * max_version= falls through to the older signatures. */
+static PyObject *
+gjp_dlpack_call_export(PyObject *dlpack_fn, int require_writable)
+{
+    PyObject *empty_args = PyTuple_New(0);
+    PyObject *cap = NULL;
+    if (!empty_args)
+        return NULL;
+
+    if (require_writable) {
+        PyObject *kw = Py_BuildValue("{s:(ii),s:O}", "max_version", 1, 0, "copy", Py_False);
+        if (!kw) {
+            Py_DECREF(empty_args);
+            return NULL;
+        }
+        cap = PyObject_Call(dlpack_fn, empty_args, kw);
+        Py_DECREF(kw);
+        if (!cap && PyErr_ExceptionMatches(PyExc_TypeError)) {
+            PyErr_Clear();
+            kw = Py_BuildValue("{s:(ii)}", "max_version", 1, 0);
+            if (!kw) {
+                Py_DECREF(empty_args);
+                return NULL;
+            }
+            cap = PyObject_Call(dlpack_fn, empty_args, kw);
+            Py_DECREF(kw);
+        }
+    } else {
+        PyObject *kw = Py_BuildValue("{s:(ii)}", "max_version", 1, 0);
+        if (!kw) {
+            Py_DECREF(empty_args);
+            return NULL;
+        }
+        cap = PyObject_Call(dlpack_fn, empty_args, kw);
+        Py_DECREF(kw);
+    }
+    if (!cap && PyErr_ExceptionMatches(PyExc_TypeError)) {
+        PyErr_Clear();
+        cap = PyObject_Call(dlpack_fn, empty_args, NULL);
+    }
+    Py_DECREF(empty_args);
+    return cap;
+}
+
 static int
 gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
                         gjp_dlpack_view *view)
 {
     memset(view, 0, sizeof(*view));
 
-    /* Fast device pre-check before minting a DLPack capsule */
+    /* Fast device pre-check before minting a DLPack capsule. Compare the
+     * device type as a long: truncating to int32_t would accept values such
+     * as kDLCPU + 2^32. */
     if (PyObject_HasAttrString(obj, "__dlpack_device__")) {
         PyObject *dev = PyObject_CallMethod(obj, "__dlpack_device__", NULL);
         if (!dev)
@@ -564,11 +674,18 @@ gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
             return -1;
         }
         long dev_type = PyLong_AsLong(PyTuple_GetItem(dev, 0));
-        long dev_id = PyLong_AsLong(PyTuple_GetItem(dev, 1));
-        Py_DECREF(dev);
-        if (PyErr_Occurred())
+        if (dev_type == -1 && PyErr_Occurred()) {
+            Py_DECREF(dev);
             return -1;
-        if (!gjp_dlpack_is_host_accessible((int32_t)dev_type)) {
+        }
+        long dev_id = PyLong_AsLong(PyTuple_GetItem(dev, 1));
+        if (dev_id == -1 && PyErr_Occurred()) {
+            Py_DECREF(dev);
+            return -1;
+        }
+        Py_DECREF(dev);
+        if (dev_type != (long)kDLCPU && dev_type != (long)kDLCUDAHost &&
+            dev_type != (long)kDLROCMHost && dev_type != (long)kDLCUDAManaged) {
             PyErr_Format(
                 PyExc_ValueError,
                 "%s requires host-accessible CPU/pinned tensors; got dl_device=(%ld, %ld). "
@@ -584,22 +701,7 @@ gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
         return -1;
     }
 
-    /* Request DLPack v1.0 first; fall back to zero-arg v0.8 if producer rejects max_version */
-    PyObject *empty_args = PyTuple_New(0);
-    PyObject *kw = Py_BuildValue("{s:(ii)}", "max_version", 1, 0);
-    if (!empty_args || !kw) {
-        Py_XDECREF(empty_args);
-        Py_XDECREF(kw);
-        Py_DECREF(dlpack_fn);
-        return -1;
-    }
-    PyObject *cap = PyObject_Call(dlpack_fn, empty_args, kw);
-    Py_DECREF(kw);
-    if (!cap && PyErr_ExceptionMatches(PyExc_TypeError)) {
-        PyErr_Clear();
-        cap = PyObject_Call(dlpack_fn, empty_args, NULL);
-    }
-    Py_DECREF(empty_args);
+    PyObject *cap = gjp_dlpack_call_export(dlpack_fn, require_writable);
     Py_DECREF(dlpack_fn);
     if (!cap)
         return -1;
@@ -607,23 +709,35 @@ gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
     if (PyCapsule_IsValid(cap, "dltensor_versioned")) {
         DLManagedTensorVersioned *m =
             (DLManagedTensorVersioned *)PyCapsule_GetPointer(cap, "dltensor_versioned");
-        if (!m || PyCapsule_SetName(cap, "used_dltensor_versioned") < 0 ||
-            PyCapsule_SetDestructor(cap, NULL) < 0) {
+        /* DLPack Python spec: rename only. The producer destructor no-ops once
+         * the name is no longer "dltensor_versioned"; the consumer calls deleter. */
+        if (!m || PyCapsule_SetName(cap, "used_dltensor_versioned") < 0) {
             Py_DECREF(cap);
             return -1;
         }
         Py_DECREF(cap);
         view->v1 = m;
-        if (m->version.major != (uint32_t)DLPACK_MAJOR_VERSION) {
-            gjp_dlpack_view_release(view);
-            PyErr_Format(PyExc_ValueError, "unsupported DLPack major version %u",
-                         (unsigned)m->version.major);
-            return -1;
+        {
+            uint32_t major = m->version.major;
+            if (major != (uint32_t)DLPACK_MAJOR_VERSION) {
+                gjp_dlpack_view_release(view);
+                PyErr_Format(PyExc_ValueError, "unsupported DLPack major version %u",
+                             (unsigned)major);
+                return -1;
+            }
         }
-        if (require_writable && ((m->flags & DLPACK_FLAG_BITMASK_READ_ONLY) != 0ULL)) {
+        if (require_writable &&
+            ((m->flags & (DLPACK_FLAG_BITMASK_READ_ONLY | DLPACK_FLAG_BITMASK_IS_COPIED)) !=
+             0ULL)) {
+            int copied = (m->flags & DLPACK_FLAG_BITMASK_IS_COPIED) != 0ULL;
             gjp_dlpack_view_release(view);
-            PyErr_Format(PyExc_ValueError, "%s requires writable DLPack destination buffers",
-                         caller);
+            if (copied) {
+                PyErr_Format(PyExc_ValueError,
+                             "%s cannot mutate a copied DLPack tensor in place", caller);
+            } else {
+                PyErr_Format(PyExc_ValueError,
+                             "%s requires writable DLPack destination buffers", caller);
+            }
             return -1;
         }
         if (gjp_dlpack_validate_tensor(&m->dl_tensor, caller, &view->data, &view->len) < 0) {
@@ -635,8 +749,7 @@ gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
 
     if (PyCapsule_IsValid(cap, "dltensor")) {
         DLManagedTensor *m = (DLManagedTensor *)PyCapsule_GetPointer(cap, "dltensor");
-        if (!m || PyCapsule_SetName(cap, "used_dltensor") < 0 ||
-            PyCapsule_SetDestructor(cap, NULL) < 0) {
+        if (!m || PyCapsule_SetName(cap, "used_dltensor") < 0) {
             Py_DECREF(cap);
             return -1;
         }
@@ -646,6 +759,8 @@ gjp_dlpack_acquire_view(PyObject *obj, int require_writable, const char *caller,
             gjp_dlpack_view_release(view);
             return -1;
         }
+        if (require_writable && gjp_dlpack_v0_require_mutable(obj, caller, view) < 0)
+            return -1;
         return 0;
     }
 
@@ -810,12 +925,14 @@ gjp_rule_into_dlpack(PyObject *module, PyObject *args, PyObject *kwargs)
     }
 
     if (xv.len != npts_ss || wv.len != npts_ss) {
+        Py_ssize_t xlen = xv.len;
+        Py_ssize_t wlen = wv.len;
         gjp_dlpack_view_release(&xv);
         gjp_dlpack_view_release(&wv);
         Py_XDECREF(method_bytes);
         PyErr_Format(PyExc_ValueError,
                      "x_out (len=%zd) and w_out (len=%zd) must match npts=%zd",
-                     xv.len, wv.len, npts_ss);
+                     xlen, wlen, npts_ss);
         return NULL;
     }
 
@@ -1364,22 +1481,26 @@ gjp_mod_exec(PyObject *module)
     st->error = PyErr_NewException("gauss_jacobi_quad.GaussJacobiError", PyExc_RuntimeError, NULL);
     if (!st->error)
         return -1;
-    Py_INCREF(st->error);
+    /* PyModule_AddObject steals a reference only when it returns 0. On failure
+     * the caller still owns the new reference, so drop it here. The module-state
+     * reference is taken only after a successful add (Limited API 3.9 has no
+     * PyModule_AddObjectRef). */
     if (PyModule_AddObject(module, "GaussJacobiError", st->error) < 0) {
         Py_DECREF(st->error);
         st->error = NULL;
         return -1;
     }
+    Py_INCREF(st->error);
 
     st->buf_type = (PyTypeObject *)PyType_FromSpec(&gjp_dlpack_buf_spec);
     if (!st->buf_type)
         return -1;
-    Py_INCREF(st->buf_type);
     if (PyModule_AddObject(module, "DLPackBuffer", (PyObject *)st->buf_type) < 0) {
         Py_DECREF(st->buf_type);
         st->buf_type = NULL;
         return -1;
     }
+    Py_INCREF(st->buf_type);
 
     if (PyModule_AddIntConstant(module, "GJP_OK", GJP_OK) < 0)
         return -1;
@@ -1406,8 +1527,9 @@ gjp_mod_exec(PyObject *module)
 
 static PyModuleDef_Slot gjp_slots[] = {
     {Py_mod_exec, (void *)gjp_mod_exec},
-#if defined(Py_mod_multiple_interpreters) && defined(Py_MOD_PER_INTERPRETER_GIL_SUPPORTED)
-    {Py_mod_multiple_interpreters, Py_MOD_PER_INTERPRETER_GIL_SUPPORTED},
+#if defined(Py_mod_multiple_interpreters) && defined(Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED)
+    /* PyGILState_Ensure in the DLPack deleter binds the main interpreter. */
+    {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
 #endif
 #if defined(Py_mod_gil) && defined(Py_MOD_GIL_NOT_USED)
     /* Free-threaded full-API builds only (not available under Limited API). */
