@@ -1,3 +1,10 @@
+0.4.2 (2026-12-17)
+
+# Bugfixes
+
+- Fix `gauss_jacobi_scale` on NumPy `< 2.1` (Python 3.9 `cp39-abi3` wheel) when scaling read-only NumPy arrays or mixed `DLPackBuffer` + sequence inputs (`BufferError` fallback to `scale_buf` + writable coercion).
+
+
 0.4.1 (2026-12-17)
 
 # Bugfixes
