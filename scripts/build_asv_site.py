@@ -11,14 +11,17 @@
 """Publish ASV results into an interactive asv-tachyon dashboard directory.
 
 Runs ``asv publish`` into ``--html-dir``, overlays the ``asv-tachyon`` UI, and
-writes ``commits.json`` + ``site.json`` sidecars for commit subjects and
-cross-links back to the unified Doxygen (doxyYoda) documentation site.
+writes ``commits.json`` + ``site.json`` sidecars. The bundled asv-tachyon
+script does not read ``site.json``, so the published ``index.html`` also gets
+a Docs link back to the documentation site.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +29,15 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+_BENCH_TITLE = "GaussJacobiQuad Benchmarks (asv-tachyon)"
+_BACK_BEGIN = "<!-- gjq-docs-back -->"
+_BACK_END = "<!-- /gjq-docs-back -->"
+_BACK_RE = re.compile(
+    r"[ \t]*" + re.escape(_BACK_BEGIN) + r".*?" + re.escape(_BACK_END) + r"\n?",
+    re.DOTALL,
+)
+_TITLE_RE = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
 
 
 def _run(cmd: list[str], cwd: Path) -> None:
@@ -90,6 +102,70 @@ def _write_sidecars(
     )
 
 
+def _docs_back_snippet(docs_url: str) -> str:
+    href = html.escape(docs_url, quote=True)
+    return f"""{_BACK_BEGIN}
+<style>
+a.gjq-docs-back {{
+  position: fixed;
+  z-index: 50;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.28));
+  border-radius: var(--radius-sm, 10px);
+  background: var(--bg2, #141e32);
+  color: var(--text, #eef3ff);
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+}}
+a.gjq-docs-back:hover,
+a.gjq-docs-back:focus-visible {{
+  color: var(--accent, #2dd4bf);
+  border-color: var(--accent, #2dd4bf);
+  outline: none;
+}}
+@media print {{
+  a.gjq-docs-back {{ display: none !important; }}
+}}
+</style>
+<a class="gjq-docs-back" href="{href}">Docs</a>
+{_BACK_END}
+"""
+
+
+def _inject_docs_back(html_dir: Path, docs_url: str) -> None:
+    """Add a theme-native Docs link. asv-tachyon's JS ignores site.json."""
+    index = html_dir / "index.html"
+    if not index.is_file():
+        raise FileNotFoundError(f"Expected {index} after asv-tachyon install")
+    text = index.read_text(encoding="utf-8")
+    text = _BACK_RE.sub("", text)
+    title = f"<title>{html.escape(_BENCH_TITLE)}</title>"
+    if _TITLE_RE.search(text):
+        text = _TITLE_RE.sub(title, text, count=1)
+    elif "</head>" in text:
+        text = text.replace("</head>", f"    {title}\n  </head>", 1)
+    else:
+        text = title + "\n" + text
+    snippet = _docs_back_snippet(docs_url)
+    if re.search(r"</body>", text, flags=re.IGNORECASE):
+        text = re.sub(
+            r"[ \t]*</body>",
+            lambda _match: snippet + "</body>",
+            text,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+    else:
+        text = text.rstrip() + "\n" + snippet
+    index.write_text(text, encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -134,6 +210,7 @@ def main() -> int:
 
     _run([tachyon_bin, "install", "--no-backup", str(html_dir)], cwd=ROOT)
     _write_sidecars(html_dir, ROOT, args.docs_url, args.repo_url, args.bench_url)
+    _inject_docs_back(html_dir, args.docs_url)
 
     for required in ("index.html", "index.json", "commits.json", "site.json"):
         path = html_dir / required

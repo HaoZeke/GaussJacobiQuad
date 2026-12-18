@@ -26,13 +26,13 @@ contains
 !> @brief Computes the Jacobi matrix for given parameters.
 !>
 !> The Jacobi matrix is computed as:
-!> \[
+!> \f[
 !> J_{i,j} = \begin{cases}
 !>   \alpha & \text{if } i = j \\
 !>   \beta  & \text{if } |i-j| = 1 \\
 !>   0     & \text{otherwise}
 !> \end{cases}
-!> \]
+!> \f]
 !>
 !> @param[in] n Size of the matrix, number of points
 !> @param[in] alpha parameter for Jacobi polynomials
@@ -69,10 +69,10 @@ end function jacobi_matrix
 !> @brief Computes the zeroth moment for Jacobi polynomials.
 !>
 !> The zeroth moment is computed using the formula:
-!> \[
+!> \f[
 !> \text{zmom} = 2^{(\alpha + \beta + 1)} \frac{\Gamma(\alpha + 1) \Gamma(\beta + 1)}{\Gamma(2 + \alpha + \beta)}
-!> \]
-!> Where \(\Gamma\) is the gamma function.
+!> \f]
+!> Where \f$\Gamma\f$ is the gamma function.
 !>
 !> @param[in] alpha parameter for Jacobi polynomials
 !> @param[in] beta parameter for Jacobi polynomials

@@ -14,7 +14,7 @@
 !>   [2] N. Hale and A. Townsend, "Fast computation of Gauss-Jacobi
 !>       quadrature nodes and weights", SISC, 2012.
 !>   [3] Kautsky, J., Elhay, S. Calculation of the weights of interpolatory
-!>   quadratures. Numer. Math. 40, 407–422 (1982).
+!>   quadratures. Numer. Math. 40, 407-422 (1982).
 !>   https://doi.org/10.1007/BF01396453
 module gjp_gw
 use gjp_types, only: dp, gjp_sparse_matrix
@@ -31,14 +31,14 @@ contains
 !> the LAPACK DSTEQR routine is used, utilizing its specific form for tridiagonal matrices.
 !>
 !> The Jacobi matrix is represented as:
-!> \[
+!> \f[
 !> J = \begin{bmatrix}
 !>   \alpha & \beta  & 0      & \cdots & 0      \\
 !>   \beta  & \alpha & \beta  & \cdots & 0      \\
 !>   \vdots & \vdots & \ddots & \ddots & \vdots \\
 !>   0      & 0      & \cdots & \beta  & \alpha
 !> \end{bmatrix}
-!> \]
+!> \f]
 !>
 !> `Z` is initialized as the identity matrix, and the eigenvectors are used to compute the wts.
 !>

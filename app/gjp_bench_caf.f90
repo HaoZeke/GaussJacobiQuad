@@ -10,13 +10,13 @@
 !> Timed multi-image CAF driver for all quadrature methods.
 !>
 !> Modes:
-!>   single  — one rule; method=rec_caf uses node partition (speedup for rec).
-!>   batch   — nbatch independent rules (α fixed, β varies); partitions rules
+!>   single  - one rule; method=rec_caf uses node partition (speedup for rec).
+!>   batch   - nbatch independent rules (alpha fixed, beta varies); partitions rules
 !>             across images for rec / gw / algo665 (speedup for all).
 !>
 !> Usage:
-!>   gjp_bench_caf single <method> <npts> <alpha> <beta> [ntrials] [nwarm]
-!>   gjp_bench_caf batch  <method> <npts> <nbatch> <alpha> <beta0> [ntrials] [nwarm]
+!>   gjp_bench_caf single `<method>` `<npts>` `<alpha>` `<beta>` [ntrials] [nwarm]
+!>   gjp_bench_caf batch  `<method>` `<npts>` `<nbatch>` `<alpha>` `<beta0>` [ntrials] [nwarm]
 !>
 !> method: rec_caf | rec | gw | algo665
 program gjp_bench_caf

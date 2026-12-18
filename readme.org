@@ -1,4 +1,4 @@
-* GaussJacobiQuad [[https://zenodo.org/badge/latestdoi/667604312][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
+* GaussJacobiQuad [[https://doi.org/10.5281/zenodo.8285112][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
 
 ** About
 A permissively licensed modern *Fortran* implementation of Gauss-Jacobi quadrature:
@@ -18,18 +18,18 @@ overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust:
 
 | Benchmark (Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5, =rgsafemath v0.6.0=) | =GaussJacobiQuad= | Baseline | Speedup / accuracy gain |
 |---------------------------------------------------------------------------+-------------------+----------+-------------------------|
-| Legendre =n = 64= | =1.80 us= (=0.94 us= C) | SciPy =94.7 us= / NumPy =510 us= | *52.5x* vs SciPy / *283x* vs NumPy |
-| Legendre =n = 1024= | =13.3 us= (=12.1 us= C) | SciPy =16.0 ms= / NumPy =56.1 ms= / GW =503 ms= | *1,209x* vs SciPy / *4,229x* vs NumPy |
-| Legendre =n = 65536= | =0.53 ms= | SciPy =59.4 s= | *112,789x* vs SciPy |
-| Jacobi =n = 1024=, \(\alpha = \beta = 0.5\) | =167 us= | SciPy =16.9 ms= / GW =495 ms= | *101x* vs SciPy / *2,962x* vs GW |
-| Jacobi =n = 2048=, \(\alpha = \beta = 0.5\) | =327 us= | SciPy =62.6 ms= | *191x* vs SciPy |
-| 8-thread Python batch (64 rules, =n = 1024=) | =4.28 ms= (4.9x scaling) | SciPy =612.2 ms= | *143x* faster (GIL released) |
+| Legendre ~n = 64~ | =1.80 us= (=0.94 us= C) | SciPy =94.7 us= / NumPy =510 us= | *52.5x* vs SciPy / *283x* vs NumPy |
+| Legendre ~n = 1024~ | =13.3 us= (=12.1 us= C) | SciPy =16.0 ms= / NumPy =56.1 ms= / GW =503 ms= | *1,209x* vs SciPy / *4,229x* vs NumPy |
+| Legendre ~n = 65536~ | =0.53 ms= | SciPy =59.4 s= | *112,789x* vs SciPy |
+| Jacobi ~n = 1024~, \(\alpha = \beta = 0.5\) | =167 us= | SciPy =16.9 ms= / GW =495 ms= | *101x* vs SciPy / *2,962x* vs GW |
+| Jacobi ~n = 2048~, \(\alpha = \beta = 0.5\) | =327 us= | SciPy =62.6 ms= | *191x* vs SciPy |
+| 8-thread Python batch (64 rules, ~n = 1024~) | =4.28 ms= (4.9x scaling) | SciPy =612.2 ms= | *143x* faster (GIL released) |
 | Accuracy vs 40-digit =mpmath= (=(64, 0, 0)= / =(256, 80, 1)=) | wt err =2.8e-16= / =6.1e-13= | SciPy =1.1e-12= / =1.9e-10= | *3,750x* / *316x* tighter weights |
 
 Who uses it:
-- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=).
-- *Python & GPU scientific pipelines*: drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no silent device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
-- *Rust libraries*: C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
+- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=). =gauss_lobatto= is an \(O(n)\) Gauss-Lobatto-Legendre rule on =[-1, 1]= for spectral elements (=featom=).
+- *Python & GPU scientific pipelines* ([[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]): drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no silent device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
+- *Rust libraries* ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]]): C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
 
 Full tables, accuracy comparisons, interval-scaling stress tests, and honest
 tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]], reproduce via =python scripts/bench_compare.py=).
@@ -96,7 +96,7 @@ for certified SIMD/EFT primitives.
 
 ** Install from released packages
 
-*** Rust (crates.io)
+*** Rust ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]])
 
 #+begin_src toml
 # Cargo.toml
@@ -112,7 +112,7 @@ use gauss_jacobi_quad::{gauss_jacobi, Method};
 let (x, w) = gauss_jacobi(32, 0.0, 0.0, Method::Auto)?;
 #+end_src
 
-*** Python (PyPI)
+*** Python ([[https://pypi.org/project/gauss-jacobi-quad/][PyPI]])
 
 CPython *extension* (=ISO_C_BINDING= =gauss_jacobi_rule_c=, multi-phase init).
 Wheels: Stable ABI =cp39-abi3= (3.9+ GIL) and free-threaded ~cp313t~ / ~cp314t~.

@@ -36,6 +36,35 @@ TRACKER = (
     ' data-token="482cffac762a401db027f91133951573"></script>'
 )
 
+HEAD_EXTRA = (
+    '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
+    '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi and '
+    'Gauss-Lobatto-Legendre quadrature in modern Fortran, C, Python (DLPack), and Rust '
+    'with certified rgsafemath accuracy.">\n'
+    '<meta property="og:title" content="GaussJacobiQuad Documentation">\n'
+    '<meta property="og:description" content="Fast O(n) Gauss-Jacobi and '
+    'Gauss-Lobatto-Legendre quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
+    '<meta property="og:type" content="website">\n'
+    '<meta property="og:url" content="https://gjq.rgoswami.me/">\n'
+    '<meta property="og:site_name" content="GaussJacobiQuad">\n'
+    '<meta name="twitter:card" content="summary">\n'
+    '<script type="application/ld+json">\n'
+    '{"@context":"https://schema.org","@type":"SoftwareSourceCode",'
+    '"name":"GaussJacobiQuad","url":"https://gjq.rgoswami.me/",'
+    '"codeRepository":"https://github.com/HaoZeke/GaussJacobiQuad",'
+    '"license":"https://opensource.org/licenses/MIT",'
+    '"programmingLanguage":["Fortran","C","Python","Rust"],'
+    '"author":{"@type":"Person","name":"Rohit Goswami","url":"https://rgoswami.me/"}}\n'
+    "</script>"
+)
+
+TITLE_LINKS = (
+    '<a href="$relpath^bench/">Benchmarks</a>'
+    '<a href="https://pypi.org/project/gauss-jacobi-quad/">PyPI</a>'
+    '<a href="https://crates.io/crates/gauss-jacobi-quad">crates.io</a>'
+    '<a href="https://github.com/HaoZeke/GaussJacobiQuad">GitHub</a>'
+)
+
 
 def page_id_for(rel: PurePosixPath) -> str:
     """Map a path relative to docs/orgmode/ to a stable Doxygen page ID."""
@@ -74,9 +103,12 @@ def prepare_doxygen() -> None:
     end = footer.index("</div>", start) + len("</div>")
     if header.count(tracker) != 1:
         raise ValueError("Expected one Antics script in the doxyYoda header")
-    (theme / "gjq-header.html").write_text(
-        header.replace(tracker, TRACKER), encoding="utf-8"
-    )
+    patched_header = header.replace(tracker, TRACKER)
+    if "<!-- doxyyoda:head-extra -->" in patched_header:
+        patched_header = patched_header.replace("<!-- doxyyoda:head-extra -->", HEAD_EXTRA, 1)
+    if "<!-- doxyyoda:title-links -->" in patched_header:
+        patched_header = patched_header.replace("<!-- doxyyoda:title-links -->", TITLE_LINKS, 1)
+    (theme / "gjq-header.html").write_text(patched_header, encoding="utf-8")
     (theme / "gjq-footer.html").write_text(
         footer[:start] + credits("$relpath^") + footer[end:], encoding="utf-8"
     )

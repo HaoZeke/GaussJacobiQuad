@@ -15,12 +15,12 @@ sits inside a solver loop or spans general Jacobi weights \((1-x)^{\alpha}(1+x)^
   eigenproblem in \(O(n^{2})\) time with Python wrapper overhead. At
   \(n = 65536\), =roots_legendre= takes *59.4 seconds* vs *0.53 ms* here
   (*112,789x faster*). On the 75-cell accuracy sweep
-  (=n = 8, 32, 64=; \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), SciPy fails
+  (~n = 8, 32, 64~; \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), SciPy fails
   the \(10^{-13}\) relative-accuracy check against 40-digit =mpmath= on *47 of
   75 cells* and loses 2 to 4 digits on weights at moderate/large \(n\).
 - =sympy.integrals.quadrature.gauss_jacobi= is an arbitrary-precision symbolic
   oracle, not a runtime generator (*5,811x to 410,197x slower* at \(n = 16..32\)).
-- Classical Golub-Welsch via LAPACK =dsteqr= (=method="gw"=) scales as
+- Classical Golub-Welsch via LAPACK =dsteqr= (~method="gw"~) scales as
   \(O(n^{2})\) to \(O(n^{3})\) (*503 ms* at \(n = 1024\) vs *13.3 us* here,
   *37,974x faster*).
 - Naive interval scaling (=0.5*(b-a)*x + 0.5*(a+b)= and
@@ -51,7 +51,7 @@ for distributed multi-image execution.
 
 ** 2. Python scientific computing and GPU/ML physics pipelines
 
-Install one wheel (=pip install gauss-jacobi-quad=, Stable ABI =cp39-abi3= plus
+Install one wheel from [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] (=pip install gauss-jacobi-quad=, Stable ABI =cp39-abi3= plus
 free-threaded ~cp313t~ / ~cp314t~) as a drop-in speed and accuracy upgrade over
 =scipy.special.roots_legendre= and =roots_jacobi=. The CPython extension writes
 directly into 64-byte cache-line aligned *DLPack v1.0* buffers. On the CPU that
@@ -65,7 +65,7 @@ SciPy).
 
 ** 3. Rust numerical and verified-enclosure libraries
 
-The =gauss-jacobi-quad= crate offers safe Rust bindings over =libgjp_cinterp=
+The [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] crate =gauss-jacobi-quad= offers safe Rust bindings over =libgjp_cinterp=
 for full Gauss-Jacobi rules, zero-copy DLPack v1.0 tensor export
 (=--features dlpack= via =dlpk=), plus a pure-Rust
 =--no-default-features --features spectral= mode (Clenshaw-Curtis panels,
@@ -85,7 +85,7 @@ relative node accuracy and \(10^{-15}\) to \(10^{-11}\) weight accuracy against
 
 All numbers below were measured on one workstation (AMD Ryzen 9 9950X, x86_64
 AVX-512F/AVX2+FMA, GCC/gfortran 16.2.1, Python 3.12.14, NumPy 2.5.5, SciPy
-1.18.1, =rgsafemath v0.6.0=, =OPENBLAS_NUM_THREADS=1=). Reproduce on your own
+1.18.1, =rgsafemath v0.6.0=, ~OPENBLAS_NUM_THREADS=1~). Reproduce on your own
 hardware with:
 
 #+begin_src bash
@@ -183,6 +183,7 @@ comparison tables, heatmaps, and regression tracking) is published via
 =asv-tachyon= alongside the unified Doxygen documentation at:
 
 - Live dashboard: [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]]
+- Packages: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] and [[https://crates.io/crates/gauss-jacobi-quad][crates.io]]
 - Pull-request regression comments: =HaoZeke/asv-perch= + =asv-spyglass=
   (=.github/workflows/ci_benchmark.yml= and =ci_bench_commenter.yml=)
 - Historical result storage: orphan branch =asv-results= updated by
@@ -218,16 +219,16 @@ shootouts (=benchmarks/bench_vs_baselines.py=: vs SciPy, NumPy, LAPACK GW, and
 | 256 | 80.0 | 1.0 | =1.81e-15= | =6.11e-13= | =4.79e-16= | =1.93e-10= | *316x* |
 | 1024 | 0.5 | 0.5 | =8.09e-16= | =1.52e-11= | =3.29e-15= | =3.35e-09= | *220x* |
 
-Across the full 75-cell =scripts/accuracy_ranges.py= sweep (=n = 8, 32, 64=,
+Across the full 75-cell =scripts/accuracy_ranges.py= sweep (~n = 8, 32, 64~,
 \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), =auto= achieves worst-case
-=max_rel_node = 5.60e-15= and =max_rel_weight = 1.70e-12= with zero failures
+~max_rel_node = 5.60e-15~ and ~max_rel_weight = 1.70e-12~ with zero failures
 (see [[file:../howto/accuracy.org][Howto: Accuracy]]).
 
 ** Exact interval scaling (=gauss_jacobi_scale=)
 
 | Stress case | =gauss_jacobi_scale= | Naive float64 scaling |
 |-------------+----------------------+-----------------------|
-| \(\alpha = 1022, \beta = 0\) on \([0, 0.8]\) | All 8 weights finite and positive (=min w = 8.72e-112=) | Underflows every weight to =0.0= |
+| \(\alpha = 1022, \beta = 0\) on \([0, 0.8]\) | All 8 weights finite and positive (~min w = 8.72e-112~) | Underflows every weight to =0.0= |
 | Wide interval \([-10^{308}, 10^{308}]\) | All nodes and weights finite inside \([a, b]\) | =(b - a)= overflows to =Inf/NaN= |
 
 * When NOT to use GaussJacobiQuad

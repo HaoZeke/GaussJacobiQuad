@@ -8,6 +8,7 @@
 - Documentation hub: https://gjq.rgoswami.me/guide.html
 - Full single-file corpus: https://gjq.rgoswami.me/llms-full.txt
 - PyPI package: https://pypi.org/project/gauss-jacobi-quad/
+- Rust crate: https://crates.io/crates/gauss-jacobi-quad
 - License: MIT
 
 ## Install
@@ -15,7 +16,7 @@
 - Python (wheels, Stable ABI `cp39-abi3` plus free-threaded `cp313t` / `cp314t`): `pip install gauss-jacobi-quad`
 - Fortran (fpm): add `GaussJacobiQuad` git dependency in `fpm.toml`
 - C / Meson: `meson setup bbdir -Dfcoarray=single && meson compile -C bbdir`
-- Rust crate: `crates/gauss-jacobi-quad` (`native` C ABI feature and pure-Rust `spectral` feature)
+- Rust crate: https://crates.io/crates/gauss-jacobi-quad (`crates/gauss-jacobi-quad`; `native` C ABI feature and pure-Rust `spectral` feature)
 
 ## Core API
 
@@ -36,6 +37,7 @@
   - `gauss_jacobi_scale(nodes, weights, alpha, beta, a, b)`
   - `dlpack` feature (`dlpk::DLPackTensor`): `vec_to_dlpack`, `gauss_jacobi_dlpack`, `gauss_jacobi_into_dlpack`, `gauss_jacobi_scale_dlpack`
   - `spectral` module (`ChirpGrid`, `ChirpMap`, `ClenshawCurtisPanel`, `HalfPeriodGrid`, `MonotoneExponentialEnclosure`)
+- `gauss_lobatto`: O(n) Gauss-Lobatto-Legendre nodes and weights on [-1, 1] for spectral elements (featom), in Fortran, the C ABI, Python (including DLPack), and Rust.
 - Methods: `auto`, `rec`, `gw`, `algo665`, `algo665_dc`, `sturm`, `glr`, `bogaert` (Legendre `n >= 21`), plus Coarray Fortran (`CAF`) in Fortran.
 
 ## Why GaussJacobiQuad?

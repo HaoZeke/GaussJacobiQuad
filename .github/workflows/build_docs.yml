@@ -38,27 +38,15 @@ jobs:
           environment-file: environment.yml
           init-shell: bash
           cache-environment: true
-      - name: Get external tags
-        shell: bash -el {0}
-        run: |
-          set -euo pipefail
-          cd apidocs
-          mkdir -p tags
-          cd tags
-          # Best-effort: doxygen still builds without this tag file
-          curl -fsSL --retry 3 --retry-delay 2 --max-time 60 \
-            https://upload.cppreference.com/mwiki/images/f/f8/cppreference-doxygen-web.tag.xml \
-            -o cppreference-doxygen-web.tag.xml \
-            || echo "warn: cppreference tag download failed; continuing without it"
       - name: Get Theme
         shell: bash -el {0}
         run: |
           set -euo pipefail
           cd apidocs
-          curl -fsSL https://github.com/HaoZeke/doxyYoda/releases/download/v0.2.2/doxyYoda_0.2.2.tar.gz \
-            -o doxyYoda_0.2.2.tar.gz
-          echo "edbd5f13cd2a611cccd5a8e020df3298b084056f48cb8b5ae07c461ecc97ae3a  doxyYoda_0.2.2.tar.gz" | sha256sum -c -
-          tar xf doxyYoda_0.2.2.tar.gz
+          curl -fsSL https://github.com/HaoZeke/doxyYoda/releases/download/v0.3.0/doxyYoda_0.3.0.tar.gz \
+            -o doxyYoda_0.3.0.tar.gz
+          echo "e42620837e546024621217068fe874d0f462ecfb93a9f823f09f187f6ffc8520  doxyYoda_0.3.0.tar.gz" | sha256sum -c -
+          tar xf doxyYoda_0.3.0.tar.gz
       - name: Install official pandoc
         # Conda-forge pandoc has hung on methods.org org tables on GHA; use
         # the upstream amd64 .deb (same major as local/dev).

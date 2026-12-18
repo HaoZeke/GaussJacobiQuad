@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-labelledby="gjqTitle">
+  <title id="gjqTitle">GaussJacobiQuad</title>
+  <style>
+    .gjq-halo { stroke: #e4ebe0; }
+    .gjq-ink { stroke: #3a5a4c; }
+    .gjq-fill { fill: #3a5a4c; fill-opacity: 0.13; }
+    .gjq-ember { fill: #d4782a; stroke: #e4ebe0; }
+    @media (prefers-color-scheme: dark) {
+      .gjq-halo { stroke: #1a261c; }
+      .gjq-ink { stroke: #e4ebe0; }
+      .gjq-fill { fill: #e4ebe0; fill-opacity: 0.14; }
+      .gjq-ember { fill: #d4782a; stroke: #1a261c; }
+    }
+  </style>
+  <path class="gjq-fill" fill="#3a5a4c" fill-opacity="0.13" d="M5.00 20.00C5.31 20.59 6.25 23.34 6.88 23.57C7.50 23.79 8.12 22.39 8.75 21.34C9.38 20.29 10.00 18.52 10.62 17.27C11.25 16.03 11.88 14.67 12.50 13.86C13.12 13.05 13.75 12.51 14.38 12.42C15.00 12.32 15.62 12.67 16.25 13.29C16.88 13.90 17.50 14.98 18.12 16.10C18.75 17.22 19.38 18.70 20.00 20.00C20.62 21.30 21.25 22.78 21.88 23.90C22.50 25.02 23.12 26.10 23.75 26.71C24.38 27.33 25.00 27.68 25.62 27.58C26.25 27.49 26.88 26.95 27.50 26.14C28.12 25.33 28.75 23.97 29.38 22.73C30.00 21.48 30.62 19.71 31.25 18.66C31.88 17.61 32.50 16.21 33.12 16.43C33.75 16.66 34.69 19.41 35.00 20.00Z"/>
+  <path class="gjq-halo" fill="none" stroke="#e4ebe0" stroke-width="2.55" stroke-linecap="round" d="M5.00 20.00H35.00"/>
+  <path class="gjq-halo" fill="none" stroke="#e4ebe0" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round" d="M5.00 20.00C5.31 20.59 6.25 23.34 6.88 23.57C7.50 23.79 8.12 22.39 8.75 21.34C9.38 20.29 10.00 18.52 10.62 17.27C11.25 16.03 11.88 14.67 12.50 13.86C13.12 13.05 13.75 12.51 14.38 12.42C15.00 12.32 15.62 12.67 16.25 13.29C16.88 13.90 17.50 14.98 18.12 16.10C18.75 17.22 19.38 18.70 20.00 20.00C20.62 21.30 21.25 22.78 21.88 23.90C22.50 25.02 23.12 26.10 23.75 26.71C24.38 27.33 25.00 27.68 25.62 27.58C26.25 27.49 26.88 26.95 27.50 26.14C28.12 25.33 28.75 23.97 29.38 22.73C30.00 21.48 30.62 19.71 31.25 18.66C31.88 17.61 32.50 16.21 33.12 16.43C33.75 16.66 34.69 19.41 35.00 20.00"/>
+  <path class="gjq-ink" fill="none" stroke="#3a5a4c" stroke-width="1.45" stroke-linecap="round" d="M5.00 20.00H35.00"/>
+  <path class="gjq-ink" fill="none" stroke="#3a5a4c" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" d="M5.00 20.00C5.31 20.59 6.25 23.34 6.88 23.57C7.50 23.79 8.12 22.39 8.75 21.34C9.38 20.29 10.00 18.52 10.62 17.27C11.25 16.03 11.88 14.67 12.50 13.86C13.12 13.05 13.75 12.51 14.38 12.42C15.00 12.32 15.62 12.67 16.25 13.29C16.88 13.90 17.50 14.98 18.12 16.10C18.75 17.22 19.38 18.70 20.00 20.00C20.62 21.30 21.25 22.78 21.88 23.90C22.50 25.02 23.12 26.10 23.75 26.71C24.38 27.33 25.00 27.68 25.62 27.58C26.25 27.49 26.88 26.95 27.50 26.14C28.12 25.33 28.75 23.97 29.38 22.73C30.00 21.48 30.62 19.71 31.25 18.66C31.88 17.61 32.50 16.21 33.12 16.43C33.75 16.66 34.69 19.41 35.00 20.00"/>
+  <circle class="gjq-ember" cx="9.39" cy="20" r="1.15" fill="#d4782a" stroke="#e4ebe0" stroke-width="0.45"/>
+  <circle class="gjq-ember" cx="30.61" cy="20" r="1.15" fill="#d4782a" stroke="#e4ebe0" stroke-width="0.45"/>
+  <circle class="gjq-ember" cx="5" cy="20" r="1.6" fill="#d4782a" stroke="#e4ebe0" stroke-width="0.5"/>
+  <circle class="gjq-ember" cx="35" cy="20" r="1.6" fill="#d4782a" stroke="#e4ebe0" stroke-width="0.5"/>
+  <circle class="gjq-ember" cx="20" cy="20" r="2" fill="#d4782a" stroke="#e4ebe0" stroke-width="0.55"/>
+</svg>

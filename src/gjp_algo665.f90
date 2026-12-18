@@ -34,14 +34,14 @@ contains
 !> the LAPACK DSTEQR routine is used, utilizing its specific form for tridiagonal matrices.
 !>
 !> The Jacobi matrix is represented as:
-!> \[
+!> \f[
 !> J = \begin{bmatrix}
 !>   \alpha & \beta  & 0      & \cdots & 0      \\
 !>   \beta  & \alpha & \beta  & \cdots & 0      \\
 !>   \vdots & \vdots & \ddots & \ddots & \vdots \\
 !>   0      & 0      & \cdots & \beta  & \alpha
 !> \end{bmatrix}
-!> \]
+!> \f]
 !>
 !> `Z` is initialized as the identity matrix, and the eigenvectors are used to compute the wts.
 !>

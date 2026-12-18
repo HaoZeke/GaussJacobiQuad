@@ -8,6 +8,10 @@ Permissively licensed *modern Fortran* Gauss–Jacobi quadrature: nodes and
 weights on \([-1, 1]\) for weight \((1-x)^{\alpha}(1+x)^{\beta}\) (\(\alpha,\beta > -1\)). Multiple algorithms,
 optional auto selection, Coarray Fortran paths, and C/Python surfaces.
 
+Released packages: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] and
+[[https://crates.io/crates/gauss-jacobi-quad][crates.io]].
+Live charts: [[https://gjq.rgoswami.me/bench/][interactive ASV dashboard]].
+
 *Navigation* follows the [[https://diataxis.fr/][Diátaxis]] map (same pattern as
 [[https://rsx.rgoswami.me/][rsx]] docs):
 
@@ -15,6 +19,8 @@ optional auto selection, Coarray Fortran paths, and C/Python surfaces.
 |------|-------|
 | Why use this? Speedups & user stories | [[file:explanation/benchmarks.org][Explanation: Why & Benchmarks]] |
 | Live interactive benchmark charts | [[https://gjq.rgoswami.me/bench/][ASV Dashboard (asv-tachyon)]] |
+| Python package | [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] |
+| Rust crate | [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] |
 | Install and compute one rule | [[file:tutorials/quickstart.org][Tutorials · Quickstart]] |
 | C / Python / CAF / Release recipes | [[file:howto/bindings.org][Howto · Bindings]], [[file:howto/caf.org][Howto · CAF]], [[file:howto/accuracy.org][Howto · Accuracy]], [[file:howto/release.org][Howto · Release]] |
 | Why these methods / auto policy | [[file:explanation/methods.org][Explanation · Methods]] |
@@ -24,18 +30,18 @@ optional auto selection, Coarray Fortran paths, and C/Python surfaces.
 
 * Features
 
-- Preferred entry: =gauss_jacobi_rule= (optional method; blank / ="auto"= → policy;
+- Preferred entry: =gauss_jacobi_rule= (optional method; blank / ~"auto"~ → policy;
   multi-image auto selects =*_caf=)
 - Methods: =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=, and
   =*_caf= variants (=rec_caf=, =sturm_caf=, =glr_caf=, =bogaert_caf=, =algo665_dc_caf=, …)
 - CAF: root / eigenvalue / half-node ownership; multi-rule batch API
-- C: =gauss_jacobi_rule_c= + DLPack v1.0 (=GaussJacobiQuadDLPack.h=); Python: PyPI
+- C: =gauss_jacobi_rule_c= + DLPack v1.0 (=GaussJacobiQuadDLPack.h=); Python: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]
   =gauss-jacobi-quad= (CPU zero-copy DLPack v1.0 into writable =float64= NumPy,
   PyTorch, and JAX; in-place pinned =kDLCUDAHost=, =kDLROCMHost=, and
   =kDLCUDAManaged=; explicit host-to-device via ~device="cuda"~ or CuPy;
   Fortran solves on the CPU with no silent device-to-host copy; GIL-released;
   Stable ABI =cp39-abi3= + free-threaded ~cp313t~ / ~cp314t~ wheels); Rust:
-  crates.io =gauss-jacobi-quad= (=native=, =dlpack= via =dlpk=, and pure-Rust
+  [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] =gauss-jacobi-quad= (=native=, =dlpack= via =dlpk=, and pure-Rust
   =spectral=)
 - Certified SIMD/EFT math via =rgsafemath= (=v0.6.0=) across Fortran and Rust
 - SymPy accuracy harness for regime checks
@@ -67,8 +73,8 @@ All guides and API pages render into one Doxygen (=doxyYoda=) site at
 
 * Released packages
 
-- *Rust*: crates.io crate =gauss-jacobi-quad= (C-FFI to =libgjp_cinterp=)
-- *Python*: PyPI package =gauss-jacobi-quad= — CPython extension over =ISO_C_BINDING=;
+- *Rust*: [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] crate =gauss-jacobi-quad= (C-FFI to =libgjp_cinterp=)
+- *Python*: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] package =gauss-jacobi-quad= — CPython extension over =ISO_C_BINDING=;
   wheels: one Stable ABI (=cp39-abi3=) for 3.9+ GIL, plus free-threaded (~cp313t~ / ~cp314t~)
 - *GitHub*: tags =vX.Y.Z=; Fortran via fpm/meson as usual
 
