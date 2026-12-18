@@ -69,8 +69,17 @@ def _rgsafemath_fpm_args():
 
 
 def run_fortran(n, alpha, beta, method):
-    cmd = ["fpm", "run", "gjp_quad", *_rgsafemath_fpm_args(), "--",
-           str(n), "{:.1f}".format(alpha), "{:.1f}".format(beta), method]
+    cmd = [
+        "fpm",
+        "run",
+        "gjp_quad",
+        *_rgsafemath_fpm_args(),
+        "--",
+        str(n),
+        "{:.1f}".format(alpha),
+        "{:.1f}".format(beta),
+        method,
+    ]
     result = subprocess.run(
         cmd,
         stdout=subprocess.PIPE,

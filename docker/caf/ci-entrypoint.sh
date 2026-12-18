@@ -16,12 +16,14 @@ command -v fpm
 if [[ -z "${RGSAFEMATH_DIR:-}" ]]; then
   RG_TMP="$(mktemp -d)"
   trap 'rm -rf "$RG_TMP"' EXIT
-  RG_VER="v0.5.3"
+  RG_VER="v0.6.0"
   git clone --depth 1 --branch "$RG_VER" https://github.com/OmniPotentRPC/rgsafemath.git "$RG_TMP/src"
   python3 - "$RG_VER" "$RG_TMP" <<'PY'
-import os, sys, tarfile, urllib.request
+import os, platform, sys, tarfile, urllib.request
 ver, dst = sys.argv[1], sys.argv[2]
-url = f"https://github.com/OmniPotentRPC/rgsafemath/releases/download/{ver}/rgsafemath-linux-x86_64.tar.gz"
+arch = platform.machine().lower()
+tar_arch = "aarch64" if arch in ("aarch64", "arm64") else "x86_64"
+url = f"https://github.com/OmniPotentRPC/rgsafemath/releases/download/{ver}/rgsafemath-linux-{tar_arch}.tar.gz"
 tgz = os.path.join(dst, "rgsafemath.tar.gz")
 urllib.request.urlretrieve(url, tgz)
 with tarfile.open(tgz, "r:gz") as tf:

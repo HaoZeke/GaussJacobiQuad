@@ -9,7 +9,7 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!> Empirical Pareto-optimal policy calibrated from elja timing + 35-digit
+!> Empirical Pareto-optimal policy calibrated from paired x86_64 timing + 35-digit
 !> mpmath accuracy sweeps (`scripts/bench_dispatch_sweep.py` +
 !> `scripts/pysr_dispatch_fit.py`, 91.8% oracle match, 1.018x mean regret).
 !> When num_images() > 1 the CAF-capable names are preferred so multi-image

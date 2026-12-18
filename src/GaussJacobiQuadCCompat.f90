@@ -94,22 +94,21 @@ integer(c_int) function dispatch_method(npts, alpha, beta, x, wts, method) resul
     real(dp), intent(in) :: alpha, beta
     real(c_double), intent(out) :: x(npts), wts(npts)
     character(len=*), intent(in) :: method
-    real(dp) :: xd(npts), wd(npts)
 
     status = GJP_OK
     select case (trim(method))
     case ("rec")
-        call gauss_jacobi_rec(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_rec(npts, alpha, beta, x, wts)
     case ("gw")
-        call gauss_jacobi_gw(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_gw(npts, alpha, beta, x, wts)
     case ("algo665")
-        call gauss_jacobi_algo665(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_algo665(npts, alpha, beta, x, wts)
     case ("algo665_dc")
-        call gauss_jacobi_algo665_dc(npts, alpha, beta, xd, wd, use_caf=.false.)
+        call gauss_jacobi_algo665_dc(npts, alpha, beta, x, wts, use_caf=.false.)
     case ("sturm")
-        call gauss_jacobi_sturm(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_sturm(npts, alpha, beta, x, wts)
     case ("glr")
-        call gauss_jacobi_glr(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_glr(npts, alpha, beta, x, wts)
     case ("bogaert")
         if (abs(alpha) > 0.0_dp .or. abs(beta) > 0.0_dp) then
             status = GJP_ERR_BOGAERT_AB
@@ -119,47 +118,36 @@ integer(c_int) function dispatch_method(npts, alpha, beta, x, wts, method) resul
             status = GJP_ERR_BOGAERT_N
             return
         end if
-        call gauss_jacobi_bogaert(npts, alpha, beta, xd, wd)
+        call gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
     case default
         status = GJP_ERR_METHOD
         return
     end select
-    if (.not. all(ieee_is_finite(xd)) .or. .not. all(ieee_is_finite(wd))) then
+    if (.not. all(ieee_is_finite(x)) .or. .not. all(ieee_is_finite(wts))) then
         status = GJP_ERR_BOUNDS
         return
     end if
-    x = real(xd, c_double)
-    wts = real(wd, c_double)
 end function dispatch_method
 
 subroutine gauss_jacobi_rec_c(npts, alpha, beta, x, wts) bind(C, name="gauss_jacobi_rec_c")
     integer(c_int), intent(in) :: npts
     real(c_double), intent(in) :: alpha, beta
     real(c_double), intent(out) :: x(npts), wts(npts)
-    real(dp) :: xd(npts), wd(npts)
-    call gauss_jacobi_rec(int(npts), real(alpha, dp), real(beta, dp), xd, wd)
-    x = real(xd, c_double)
-    wts = real(wd, c_double)
+    call gauss_jacobi_rec(int(npts), real(alpha, dp), real(beta, dp), x, wts)
 end subroutine gauss_jacobi_rec_c
 
 subroutine gauss_jacobi_gw_c(npts, alpha, beta, x, wts) bind(C, name="gauss_jacobi_gw_c")
     integer(c_int), intent(in) :: npts
     real(c_double), intent(in) :: alpha, beta
     real(c_double), intent(out) :: x(npts), wts(npts)
-    real(dp) :: xd(npts), wd(npts)
-    call gauss_jacobi_gw(int(npts), real(alpha, dp), real(beta, dp), xd, wd)
-    x = real(xd, c_double)
-    wts = real(wd, c_double)
+    call gauss_jacobi_gw(int(npts), real(alpha, dp), real(beta, dp), x, wts)
 end subroutine gauss_jacobi_gw_c
 
 subroutine gauss_jacobi_algo665_c(npts, alpha, beta, x, wts) bind(C, name="gauss_jacobi_algo665_c")
     integer(c_int), intent(in) :: npts
     real(c_double), intent(in) :: alpha, beta
     real(c_double), intent(out) :: x(npts), wts(npts)
-    real(dp) :: xd(npts), wd(npts)
-    call gauss_jacobi_algo665(int(npts), real(alpha, dp), real(beta, dp), xd, wd)
-    x = real(xd, c_double)
-    wts = real(wd, c_double)
+    call gauss_jacobi_algo665(int(npts), real(alpha, dp), real(beta, dp), x, wts)
 end subroutine gauss_jacobi_algo665_c
 
 end module GaussJacobiQuadCCompat
