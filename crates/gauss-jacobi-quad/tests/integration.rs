@@ -9,7 +9,7 @@
 // END_HEADER
 //! Integration tests require a built libgjp_cinterp (set GJP_CINTERP).
 use gauss_jacobi_quad::{
-    Error, Method, Status, gauss_jacobi, gauss_jacobi_method_str, gauss_lobatto,
+    gauss_jacobi, gauss_jacobi_method_str, gauss_lobatto, Error, Method, Status,
 };
 
 #[test]

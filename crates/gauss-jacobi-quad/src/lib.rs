@@ -283,9 +283,8 @@ pub fn gauss_lobatto(npts: usize, method: Method) -> Result<(Vec<f64>, Vec<f64>)
         Some(value) => value.as_ptr(),
         None => ptr::null(),
     };
-    let st = unsafe {
-        gauss_lobatto_rule_c(npts as c_int, x.as_mut_ptr(), w.as_mut_ptr(), method_ptr)
-    };
+    let st =
+        unsafe { gauss_lobatto_rule_c(npts as c_int, x.as_mut_ptr(), w.as_mut_ptr(), method_ptr) };
     let status = Status::from(st);
     if status != Status::Ok {
         return Err(Error::Lobatto {
