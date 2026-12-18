@@ -1,5 +1,10 @@
 name: Build documentation
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_run:
+    workflows: ["ASV dashboard"]
+    types: [completed]
 
 concurrency:
   group: docs-${{ github.workflow }}-${{ github.ref }}
@@ -14,6 +19,16 @@ jobs:
       fail-fast: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Checkout asv-results orphan (optional benchmark dashboard)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: asv-results
+          path: .asv-results-branch
+          fetch-depth: 1
+        continue-on-error: true
       - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
         with:
           environment-file: environment.yml
@@ -52,6 +67,18 @@ jobs:
           sudo dpkg -i /tmp/pandoc.deb
           hash -r
           /usr/bin/pandoc --version | head -1
+      - name: Publish asv-tachyon dashboard into html/bench (when asv-results exists)
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          if [ -d .asv-results-branch/.asv/results ] && find .asv-results-branch/.asv/results -name '*.json' | grep -q .; then
+            python -m pip install -q "asv==0.6.4" "asv-tachyon>=0.5.8"
+            python scripts/build_asv_site.py \
+              --results-dir .asv-results-branch/.asv/results \
+              --html-dir .asv/html-stage
+          else
+            echo "No asv-results JSON found yet; skipping /bench/ bundle"
+          fi
       - name: Generate Docs
         shell: bash -el {0}
         run: |
@@ -60,24 +87,32 @@ jobs:
           export PATH="/usr/bin:${PATH}"
           hash -r
           echo "==> pandoc=$(command -v pandoc) $($(command -v pandoc) --version | head -1)"
-          echo "==> $(date -u +%H:%M:%S) pandoc readme.org"
-          pandoc readme.org -t gfm+smart -o README.md
-          echo "==> $(date -u +%H:%M:%S) narrative org→html"
-          timeout 120 env GJP_DOCS_SKIP_DOXYGEN=1 GJP_DOCS_API_HREF=../index.html \
-            PATH="/usr/bin:${PATH}" ./docs/scripts/build_docs.sh
-          echo "==> $(date -u +%H:%M:%S) doxygen"
-          timeout 180 doxygen apidocs/Doxygen-GaussJacobiQuad.cfg
-          echo "==> $(date -u +%H:%M:%S) copy narrative"
-          mkdir -p html/narrative
-          cp -a docs/site/. html/narrative/
-          echo "==> $(date -u +%H:%M:%S) SEO/LLM indices"
-          python3 docs/scripts/build_llms.py --output-dir html
+          echo "==> doxygen=$(command -v doxygen) $(doxygen --version)"
+          echo "==> $(date -u +%H:%M:%S) orgmode -> doxygen + doxyYoda"
+          if [ -d .asv/html-stage ]; then
+            export GJP_DOCS_ASV_HTML=".asv/html-stage"
+          fi
+          timeout 240 env PATH="/usr/bin:${PATH}" ./docs/scripts/build_docs.sh
           test -f html/index.html
-          test -f html/narrative/index.html
+          test -f html/guide.html
+          test -f html/tutorials_quickstart.html
+          test -f html/explanation_methods.html
+          test -f html/explanation_benchmarks.html
+          test -f html/explanation_citation.html
+          test -f html/stats.html
+          test -f html/adoption_summary.svg
+          test -f html/badges/antics-badge.svg
           test -f html/llms.txt
           test -f html/llms-full.txt
           test -f html/robots.txt
           test -f html/sitemap.xml
+          test -f html/refs.bib
+          test -f html/stats.json
+          if [ -d .asv/html-stage ]; then
+            test -f html/bench/index.html
+            test -f html/bench/index.json
+            test -f html/bench/site.json
+          fi
           echo "==> $(date -u +%H:%M:%S) docs OK"
       - name: Archive artifact
         shell: sh
@@ -90,14 +125,18 @@ jobs:
           -cvf "$RUNNER_TEMP/artifact.tar" \
           --directory=html .
       - name: Upload artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-pages
           path: ${{ runner.temp }}/artifact.tar
           if-no-files-found: error
   deploy:
     needs: build_docs
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     permissions:
       pages: write
       id-token: write

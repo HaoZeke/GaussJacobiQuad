@@ -38,13 +38,18 @@ What ACM 655 optimizes vs =gw=:
 
 ** Certified primitives via =rgsafemath=
 
-=GaussJacobiQuad= links =rgsafemath= (=rgsafemath= + =rgsafemath_f90=, resolved
-via pkg-config or =subprojects/rgsafemath.wrap=) directly from its Fortran
-kernels for batched SIMD =sincospi_certified_slice=, =exp_certified_slice=,
-Blue's overflow-safe =blue_norm2=, Anderson's =safe_givens=, and compensated
-=sum2=/=dot2=. All log-gamma weight ratios use the centered Stirling odd-power
-series through \(M^{-9}\) (=gjp_log_gamma_jacobi_ratio= in =gjp_common=) to
-avoid catastrophic cancellation at large =n=.
+=GaussJacobiQuad= links =rgsafemath= (=v0.6.0=, =rgsafemath= + =rgsafemath_f90=,
+resolved via pkg-config or =subprojects/rgsafemath.wrap=) directly from its
+Fortran kernels for batched SIMD =sincospi_certified_slice=,
+=exp_certified_slice=, Blue's overflow-safe =blue_norm2=, Anderson's
+=safe_givens=, and compensated =sum2= / =dot2=. All log-gamma weight ratios use
+the centered Stirling odd-power series through \(M^{-9}\)
+(=gjp_log_gamma_jacobi_ratio= in =gjp_common=) to avoid catastrophic
+cancellation at large =n=.
+
+See [[file:benchmarks.org][Why GaussJacobiQuad? User stories and benchmarks]]
+for head-to-head timings and accuracy comparisons against SciPy, NumPy, SymPy,
+and LAPACK Golub-Welsch.
 
 ** Public entry (preferred)
 

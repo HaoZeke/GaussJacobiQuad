@@ -1,7 +1,0 @@
-* Method ranking (moved)
-
-This page lives in the Diátaxis tree:
-
-→ [[file:orgmode/explanation/methods.org][docs/orgmode/explanation/methods.org]]
-
-Hub: [[file:orgmode/index.org][docs/orgmode/index.org]]

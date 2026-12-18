@@ -17,7 +17,7 @@ Library path: ctypes gauss_jacobi_quad → libgjp_cinterp → Fortran kernels
 No hardcoded node/weight goldens — each cell compares live library output to
 a fresh SymPy reference for that (n, α, β).
 
-Regimes (see docs/METHODS.org auto policy + practical defaults):
+Regimes (see docs/orgmode/explanation/methods.org auto policy + practical defaults):
   mild    — mid-n moderate α,β
   high_ab — elevated α or β (GW/algo665/sturm regime)
   legendre — α=β=0, n≥21 (bogaert + general methods)

@@ -47,6 +47,11 @@ def build_sitemap(html_dir: Path, base_url: str) -> str:
             rel = html.relative_to(html_dir).as_posix()
             if rel == "index.html":
                 continue
+            if rel == "bench/index.html":
+                urls.append(f"{base_url}/bench/")
+                continue
+            if rel.startswith("bench/"):
+                continue
             urls.append(f"{base_url}/{rel}")
     seen: set[str] = set()
     entries: list[str] = []

@@ -34,7 +34,7 @@ PR commits are linted by the =commit-lint= workflow (=cog check= via
 | =feat!= / footer =BREAKING CHANGE:= | major | -- |
 
 Legacy types (=enh=, =bug=, =maint=, =doc=, =bld=, =tst=, plus Title-Case
-=ENH=/=BUG=/=MAINT=/=DOC=/=CI=/=REL=) remain accepted so existing branches can
+=ENH= / =BUG= / =MAINT= / =DOC= / =CI= / =REL=) remain accepted so existing branches can
 still pass CI; new work should use the standard lowercase forms above.
 
 Install a local commit-msg hook optionally:
@@ -156,8 +156,8 @@ fpm install --prefix /tmp/gjq-prefix --flag -fcoarray=single
 
 =meson.build= installs the Fortran library =GaussJacobiQuad=
 (=libGaussJacobiQuad=), the executables, the C interop library
-=gjp_cinterp=, and the public headers =GaussJacobiQuadCInterp.h=
-and =gjp_version.h= into =include/=. Only =gjp_version.mod= is
+=gjp_cinterp=, and the public headers =GaussJacobiQuadCInterp.h=,
+=GaussJacobiQuadDLPack.h=, and =gjp_version.h= into =include/=. Only =gjp_version.mod= is
 installed under
 =include/gaussjacobiquad/<compiler-id>-<compiler-version>/=.
 =gaussjacobiquad_dep= is a =declare_dependency= of that Fortran library

@@ -1,28 +1,59 @@
 * GaussJacobiQuad [[https://zenodo.org/badge/latestdoi/667604312][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
 
 ** About
-A permissively licensed modern *Fortran* implementation of Gauss–Jacobi quadrature:
-nodes and weights on =[-1, 1]= for weight =(1-x)^α (1+x)^β= (α,β > −1). Multiple
-algorithms, auto method selection, Coarray Fortran, and C/Python bindings.
+A permissively licensed modern *Fortran* implementation of Gauss-Jacobi quadrature:
+nodes and weights on =[-1, 1]= for weight =(1-x)^a (1+x)^b= (a, b > -1), backed
+by =rgsafemath= (=v0.6.0=) certified SIMD/EFT primitives, auto method selection,
+Coarray Fortran, and C / Python / Rust bindings.
+
+** Why GaussJacobiQuad?
+
+Standard quadrature helpers (=numpy.polynomial.legendre.leggauss=,
+=scipy.special.roots_legendre= / =roots_jacobi=, LAPACK =dsteqr=) rely on
+\(O(n^{2})\) to \(O(n^{3})\) eigensolvers, lose 2 to 4 digits on weights at
+moderate/high \(n\) or \((\alpha, \beta)\), and hold Python's GIL.
+=GaussJacobiQuad= delivers \(O(n)\) rules (iteration-free Bogaert for Legendre,
+GLR Taylor marching for general Jacobi, SIMD Halley recurrence, and
+overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust:
+
+| Benchmark (Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5, =rgsafemath v0.6.0=) | =GaussJacobiQuad= | Baseline | Speedup / accuracy gain |
+|---------------------------------------------------------------------------+-------------------+----------+-------------------------|
+| Legendre =n = 64= | =1.80 us= (=0.94 us= C) | SciPy =94.7 us= / NumPy =510 us= | *52.5x* vs SciPy / *283x* vs NumPy |
+| Legendre =n = 1024= | =13.3 us= (=12.1 us= C) | SciPy =16.0 ms= / NumPy =56.1 ms= / GW =503 ms= | *1,209x* vs SciPy / *4,229x* vs NumPy |
+| Legendre =n = 65536= | =0.53 ms= | SciPy =59.4 s= | *112,789x* vs SciPy |
+| Jacobi =n = 1024=, \(\alpha = \beta = 0.5\) | =167 us= | SciPy =16.9 ms= / GW =495 ms= | *101x* vs SciPy / *2,962x* vs GW |
+| Jacobi =n = 2048=, \(\alpha = \beta = 0.5\) | =327 us= | SciPy =62.6 ms= | *191x* vs SciPy |
+| 8-thread Python batch (64 rules, =n = 1024=) | =4.28 ms= (4.9x scaling) | SciPy =612.2 ms= | *143x* faster (GIL released) |
+| Accuracy vs 40-digit =mpmath= (=(64, 0, 0)= / =(256, 80, 1)=) | wt err =2.8e-16= / =6.1e-13= | SciPy =1.1e-12= / =1.9e-10= | *3,750x* / *316x* tighter weights |
+
+Who uses it:
+- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=).
+- *Python & GPU scientific pipelines*: drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre= with 64-byte aligned zero-copy *DLPack v1.0* exchange (=gauss_jacobi_dlpack=, =xp=torch|jax.numpy|cupy=, explicit =device="cuda"= placement, no silent GPU-to-CPU transfers), GIL release, and free-threaded =cp313t=/=cp314t= wheels.
+- *Rust libraries*: C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
+
+Full tables, accuracy comparisons, interval-scaling stress tests, and honest
+tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench/]], reproduce via =python scripts/bench_compare.py=).
 
 ** Documentation
 
 | Start here | Link |
 |------------|------|
-| *Docs hub* (Diátaxis) | [[https://gjq.rgoswami.me/narrative/][narrative HTML]] · [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docs/orgmode/index.org][org source]] |
+| *Why GaussJacobiQuad? (benchmarks)* | [[https://gjq.rgoswami.me/explanation_benchmarks.html][explanation/benchmarks]] |
+| *Interactive ASV dashboard (asv-tachyon)* | [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench/]] |
+| *Docs hub* (Diátaxis) | [[https://gjq.rgoswami.me/guide.html][Documentation Hub]] · [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docs/orgmode/index.org][org source]] |
 | Doxygen API | this page (C / Fortran / Python surfaces) |
-| Quickstart (build + first rule) | [[https://gjq.rgoswami.me/narrative/tutorials/quickstart.html][tutorials/quickstart]] |
-| C / Python | [[https://gjq.rgoswami.me/narrative/howto/bindings.html][howto/bindings]] |
-| CAF multi-image | [[https://gjq.rgoswami.me/narrative/howto/caf.html][howto/caf]] |
-| Methods & auto policy | [[https://gjq.rgoswami.me/narrative/explanation/methods.html][explanation/methods]] |
-| Method name strings | [[https://gjq.rgoswami.me/narrative/reference/method-names.html][reference/method-names]] |
+| Quickstart (build + first rule) | [[https://gjq.rgoswami.me/tutorials_quickstart.html][tutorials/quickstart]] |
+| C / Python | [[https://gjq.rgoswami.me/howto_bindings.html][howto/bindings]] |
+| CAF multi-image | [[https://gjq.rgoswami.me/howto_caf.html][howto/caf]] |
+| Methods & auto policy | [[https://gjq.rgoswami.me/explanation_methods.html][explanation/methods]] |
+| Method name strings | [[https://gjq.rgoswami.me/reference_method_names.html][reference/method-names]] |
 | Bibliography | [[https://gjq.rgoswami.me/refs.bib][docs/refs.bib]] (ookcite collection =GaussJacobiQuad=) |
 
-Build static narrative HTML (+ optional Doxygen):
+Build unified Doxygen (=doxyYoda=) site from Orgmode sources:
 
 #+begin_src bash
 ./docs/scripts/build_docs.sh
-# → docs/site/index.html
+# -> html/index.html
 #+end_src
 
 ** Quick install
@@ -45,10 +76,10 @@ call gauss_jacobi_rule(npts, alpha, beta, x, wts)           ! auto
 call gauss_jacobi_rule(npts, alpha, beta, x, wts, "glr")  ! forced
 #+end_src
 
-Methods: =auto= (picks =*_caf= when multi-image), =rec=/=rec_caf=, =gw=,
-=algo665=/=algo665_dc=/=algo665_dc_caf=, =sturm=/=sturm_caf=, =glr=/=glr_caf=,
-=bogaert=/=bogaert_caf= (Legendre only, =n≥21=). Details:
-[[https://gjq.rgoswami.me/narrative/explanation/methods.html][methods]] · [[https://gjq.rgoswami.me/narrative/reference/method-names.html][name list]].
+Methods: =auto= (picks =*_caf= when multi-image), =rec= / =rec_caf=, =gw=,
+=algo665= / =algo665_dc= / =algo665_dc_caf=, =sturm= / =sturm_caf=, =glr= / =glr_caf=,
+=bogaert= / =bogaert_caf= (Legendre only, =n≥21=). Details:
+[[https://gjq.rgoswami.me/explanation_methods.html][methods]] · [[https://gjq.rgoswami.me/reference_method_names.html][name list]].
 
 ** Meson (library + C CLI)
 
@@ -59,7 +90,7 @@ meson compile -C bbdir
 ./bbdir/c_cli_gjpq 40 0.5 0.5 glr
 #+end_src
 
-Meson links =rgsafemath= (from pkg-config or =subprojects/rgsafemath.wrap=)
+Meson links =rgsafemath= (=v0.6.0=, from pkg-config or =subprojects/rgsafemath.wrap=)
 for certified SIMD/EFT primitives.
 
 
@@ -83,7 +114,7 @@ let (x, w) = gauss_jacobi(32, 0.0, 0.0, Method::Auto)?;
 
 *** Python (PyPI)
 
-CPython *extension* (ISO_C_BINDING =gauss_jacobi_rule_c=, multi-phase init).
+CPython *extension* (=ISO_C_BINDING= =gauss_jacobi_rule_c=, multi-phase init).
 Wheels: Stable ABI =cp39-abi3= (3.9+ GIL) and free-threaded =cp313t=.
 No =GJP_CINTERP= needed after install.
 
@@ -103,7 +134,7 @@ Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.1.0). Zeno
 https://doi.org/10.5281/zenodo.8285112
 
 Method literature is tracked in ookcite collection =GaussJacobiQuad= and exported to
-[[https://gjq.rgoswami.me/refs.bib][docs/refs.bib]] (see [[https://gjq.rgoswami.me/narrative/explanation/citation.html][citation]]).
+[[https://gjq.rgoswami.me/refs.bib][docs/refs.bib]] (see [[https://gjq.rgoswami.me/explanation_citation.html][citation]]).
 
 #+begin_src bibtex
 @software{goswami_2023_8285112,
@@ -144,7 +175,7 @@ python scripts/add_headers.py --dirs interfaces/ scripts/ benchmarks/ docs/scrip
 Remember to do this before exporting the code into other projects (e.g. [[https://github.com/atomic-solvers/featom][featom]]).
 *** Releases
 Releases are cut with [[https://docs.cocogitto.io/][cocogitto]] (~cog~) and [[https://towncrier.readthedocs.io/][towncrier]] (~NEWS.md~ from
-~newsfragments/~). See [[https://gjq.rgoswami.me/narrative/howto/release.html][docs/orgmode/howto/release.org]] for the full checklist; in short, on ~main~:
+~newsfragments/~). See [[https://gjq.rgoswami.me/howto_release.html][docs/orgmode/howto/release.org]] for the full checklist; in short, on ~main~:
 
 #+begin_src sh
 cog bump --auto --dry-run

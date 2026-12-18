@@ -1,0 +1,1 @@
+Unify all Org-mode guides and API references into a single Doxygen (`doxyYoda`) site (`docs/scripts/export_doxygen_pages.py`), add user stories and head-to-head speed/accuracy benchmarks (`docs/orgmode/explanation/benchmarks.org`), and publish an interactive `asv-tachyon` benchmark dashboard at `/bench/` with `asv-perch` PR comments.

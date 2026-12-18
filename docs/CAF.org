@@ -1,7 +1,0 @@
-* Coarray Fortran API (moved)
-
-This page lives in the Diátaxis tree:
-
-→ [[file:orgmode/howto/caf.org][docs/orgmode/howto/caf.org]]
-
-Hub: [[file:orgmode/index.org][docs/orgmode/index.org]]

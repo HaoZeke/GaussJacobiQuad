@@ -1,9 +1,0 @@
-* C/C++ and Python interfaces (moved)
-
-Narrative docs:
-
-- [[file:../docs/orgmode/howto/bindings.org][Howto · Bindings]]
-- [[file:../docs/orgmode/reference/c-api.org][Reference · C API]]
-- [[file:../docs/orgmode/reference/python-api.org][Reference · Python API]]
-
-Hub: [[file:../docs/orgmode/index.org][docs/orgmode/index.org]]

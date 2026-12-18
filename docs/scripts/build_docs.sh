@@ -1,28 +1,41 @@
 #!/usr/bin/env bash
-# Build narrative docs (orgmode → HTML) and optionally Doxygen API HTML.
+# Build unified GaussJacobiQuad documentation (Orgmode -> Doxygen Markdown -> doxyYoda HTML).
 #
-# Site-root-relative navigation is rewritten per page depth so nested HTML
-# (howto/, tutorials/, …) resolves hub/API links correctly.
-#
-# GJP_DOCS_API_HREF — path from *site root* to Doxygen index.html
-#   Local default (site under docs/site/, Doxygen under repo html/):
-#     ../../html/index.html
-#   CI GitHub Pages (site under html/narrative/, Doxygen under html/):
-#     ../index.html
-# GJP_DOCS_SKIP_DOXYGEN=1 — skip the optional Doxygen pass
+# GJP_DOCS_SKIP_DOXYGEN=1 -- export Doxygen Markdown only (skip doxygen + post-assets).
+# GJP_DOCS_ASV_HTML=<dir> -- optional prebuilt asv-tachyon HTML dir copied into html/bench/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-export GJP_DOCS_API_HREF="${GJP_DOCS_API_HREF:-../../html/index.html}"
 
-python3 "$ROOT/docs/scripts/export_narrative.py"
+python3 "$ROOT/docs/scripts/export_doxygen_pages.py"
 
 if [[ "${GJP_DOCS_SKIP_DOXYGEN:-0}" == "1" ]]; then
   echo "==> skip doxygen (GJP_DOCS_SKIP_DOXYGEN=1)"
 elif command -v doxygen >/dev/null 2>&1; then
-  echo "==> Doxygen API"
+  if [[ ! -f "$ROOT/apidocs/doxyYoda/html/gjq-header.html" ]]; then
+    echo "error: doxyYoda theme not found under apidocs/doxyYoda/" >&2
+    echo "hint: unpack doxyYoda_0.2.2.tar.gz into apidocs/ first" >&2
+    exit 1
+  fi
+  echo "==> Doxygen + doxyYoda -> html/"
   (cd "$ROOT" && doxygen apidocs/Doxygen-GaussJacobiQuad.cfg)
-  echo "==> Doxygen → html/"
+  mkdir -p "$ROOT/html/badges"
+  cp -a "$ROOT/docs/badges/." "$ROOT/html/badges/"
+  if [[ -f "$ROOT/docs/build/meerkat/adoption_summary.svg" ]]; then
+    cp "$ROOT/docs/build/meerkat/adoption_summary.svg" "$ROOT/html/adoption_summary.svg"
+  fi
+  ASV_SRC="${GJP_DOCS_ASV_HTML:-}"
+  if [[ -z "$ASV_SRC" && -f "$ROOT/.asv/html/index.html" ]]; then
+    ASV_SRC="$ROOT/.asv/html"
+  fi
+  if [[ -n "$ASV_SRC" && -d "$ASV_SRC" ]]; then
+    rm -rf "$ROOT/html/bench"
+    mkdir -p "$ROOT/html/bench"
+    cp -a "$ASV_SRC/." "$ROOT/html/bench/"
+    echo "==> Bundled asv-tachyon dashboard -> html/bench/index.html"
+  fi
+  python3 "$ROOT/docs/scripts/build_llms.py" --output-dir "$ROOT/html"
+  echo "==> Unified docs -> html/index.html"
 else
-  echo "==> skip doxygen (not installed); narrative site only"
+  echo "==> skip doxygen (not installed); Markdown exported to docs/build/doxygen/"
 fi
 echo "BUILD_DOCS_OK"

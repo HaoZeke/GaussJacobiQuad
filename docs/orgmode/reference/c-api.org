@@ -1,9 +1,10 @@
 #+TITLE: C/C++ API
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Header
+* Headers
 
-=interfaces/CInterface/GaussJacobiQuadCInterp.h= (installed with meson when configured).
+- =interfaces/CInterface/GaussJacobiQuadCInterp.h= (core C ABI, installed with meson)
+- =interfaces/CInterface/GaussJacobiQuadDLPack.h= (self-contained DLPack v1.0 C ABI, guarded by =DLPACK_DLPACK_H_=, installed with meson)
 
 * Version
 
@@ -58,6 +59,33 @@ is =GJP_ERR_BOUNDS=. A weight factor that overflows on its own is not an
 error when the product with the weight is finite. Any non-zero status
 leaves both buffers unchanged.
 
+* Zero-copy DLPack v1.0 C ABI
+
+#+begin_src c
+#include "GaussJacobiQuadDLPack.h"
+
+int gauss_jacobi_rule_dlpack_c(int npts, double alpha, double beta, const char *method,
+                               DLManagedTensorVersioned **x_out,
+                               DLManagedTensorVersioned **wts_out);
+int gauss_jacobi_rule_into_dlpack_c(int npts, double alpha, double beta, const char *method,
+                                    DLManagedTensorVersioned *x_dst,
+                                    DLManagedTensorVersioned *wts_dst);
+int gauss_jacobi_scale_dlpack_c(const DLManagedTensorVersioned *x_in,
+                                const DLManagedTensorVersioned *wts_in, double alpha, double beta,
+                                double a, double b, DLManagedTensorVersioned **x_out,
+                                DLManagedTensorVersioned **wts_out);
+void gjp_dlpack_delete(DLManagedTensorVersioned *tensor);
+#+end_src
+
+- =gauss_jacobi_rule_dlpack_c= returns owned 64-byte aligned 1-D =float64= CPU
+  =DLManagedTensorVersioned= tensors (release with =gjp_dlpack_delete= or
+  =tensor->deleter(tensor)=).
+- =gauss_jacobi_rule_into_dlpack_c= writes with zero internal allocations into
+  caller-owned writable host-accessible tensors (=kDLCPU=, =kDLCUDAHost=,
+  =kDLROCMHost=, =kDLCUDAManaged=) for async GPU DMA pipelines.
+- Non-host GPU tensors (=kDLCUDA=, =kDLROCM=, =kDLMetal=) and read-only
+  destinations return =GJP_ERR_BOUNDS= without touching memory.
+
 * C++ helper
 
 #+begin_src cpp
@@ -83,8 +111,8 @@ parameters and exits with =EXIT_FAILURE= on error), =gauss_jacobi_rec_c=,
   single-image builds; OpenCoarrays/MPICH for multi-image CAF).
 - Linear algebra links against =liblapacke= backed by OpenBLAS or FlexiBLAS
   (=meson.build= discovers LAPACKE via pkg-config or library probe).
-- Certified/SIMD math dependency: =meson.build= links =rgsafemath= and
-  =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
+- Certified/SIMD math dependency: =meson.build= links =rgsafemath= (=v0.6.0=)
+  and =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
 - The Rust workspace ships a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
   and CI builds and tests run with =cargo --locked= so resolver drift cannot
   alter numerical or FFI build inputs.
