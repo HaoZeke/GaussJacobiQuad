@@ -4,7 +4,7 @@
 [tool.towncrier]
 package = "GaussJacobiQuad"
 name = "GaussJacobiQuad"
-version = "0.3.0"
+version = "0.4.0"
 filename = "NEWS.md"
 directory = "newsfragments"
 title_format = "{version} ({project_date})"

@@ -1,3 +1,15 @@
+0.4.0 (2026-12-17)
+
+# Features
+
+- Add zero-copy DLPack v1.0 / v0.8 support across C (`GaussJacobiQuadDLPack.h`), CPython (`DLPackBuffer`, `gauss_jacobi_dlpack`, `gauss_jacobi_into`, `gauss_jacobi_scale_dlpack`, Array API `xp=` and explicit `device=` placement, CUDA/ROCm pinned host direct writes, and explicit rejection of silent GPU-to-CPU copies), and Rust (`--features dlpack` via `dlpk`).
+- Upgrade `rgsafemath` to `v0.6.0` across Meson (`subprojects/rgsafemath.wrap`), Rust (`rgsafemath-core = "0.6.0"`), and Docker CAF CI, and remove redundant intermediate copy arrays in `GaussJacobiQuadCCompat.f90`.
+
+# Improved Documentation
+
+- Unify all Org-mode guides and API references into a single Doxygen (`doxyYoda`) site (`docs/scripts/export_doxygen_pages.py`), add user stories and head-to-head speed/accuracy benchmarks (`docs/orgmode/explanation/benchmarks.org`), and publish an interactive `asv-tachyon` benchmark dashboard at `/bench/` with `asv-perch` PR comments.
+
+
 0.3.0 (2026-12-17)
 
 # Features

@@ -1,1 +1,0 @@
-Upgrade `rgsafemath` to `v0.6.0` across Meson (`subprojects/rgsafemath.wrap`), Rust (`rgsafemath-core = "0.6.0"`), and Docker CAF CI, and remove redundant intermediate copy arrays in `GaussJacobiQuadCCompat.f90`.
