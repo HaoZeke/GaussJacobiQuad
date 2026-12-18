@@ -1,0 +1,187 @@
+# Continuous ASV history + asv-tachyon interactive benchmark dashboard.
+#
+# Data: orphan branch `asv-results` stores long-lived `.asv/results/**`.
+# Site: Build documentation (`build_docs.yml`) bundles `asv-results` into
+#       `html/bench/` so https://gjq.rgoswami.me/ (doxyYoda) and
+#       https://gjq.rgoswami.me/bench/ (asv-tachyon) deploy together cleanly.
+# Host: optional Netlify deploy if NETLIFY_AUTH_TOKEN + NETLIFY_SITE_ID are set.
+name: ASV dashboard
+
+concurrency:
+  group: asv-dashboard
+  cancel-in-progress: false
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/**"
+      - "asv.conf.json"
+      - "src/**"
+      - "interfaces/CInterface/**"
+      - "python/**"
+      - "subprojects/**"
+      - "meson.build"
+      - "meson_options.txt"
+      - "pyproject.toml"
+      - "scripts/build_asv_site.py"
+      - ".github/workflows/ci_asv_dashboard.yml"
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      quick:
+        description: "Run asv with --quick (faster, fewer samples)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  asv-publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: src
+
+      - name: Checkout asv-results orphan (history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: asv-results
+          path: asv-results
+          fetch-depth: 0
+        continue-on-error: true
+
+      - name: Bootstrap asv-results layout
+        working-directory: src
+        run: |
+          set -euo pipefail
+          mkdir -p .asv/results
+          if [ -d ../asv-results/.asv/results ]; then
+            cp -a ../asv-results/.asv/results/. .asv/results/
+            echo "Restored existing ASV results from asv-results branch"
+            find .asv/results -type f | wc -l
+          else
+            echo "No asv-results branch yet; starting fresh history"
+          fi
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
+        with:
+          environment-file: src/environment.yml
+          cache-environment: true
+
+      - name: Build and install package + asv + asv-tachyon
+        working-directory: src
+        shell: bash -l {0}
+        run: |
+          set -euo pipefail
+          python -m pip install -q "asv==0.6.4" "asv-tachyon>=0.5.8"
+          python -m pip install --no-build-isolation -v .
+          python -c "from gauss_jacobi_quad import gauss_jacobi, gauss_jacobi_dlpack; x, w = gauss_jacobi(16, 0.0, 0.0); xb, _ = gauss_jacobi_dlpack(16, 0.0, 0.0); print(x[:2], xb)"
+
+      - name: Configure ASV machine
+        working-directory: src
+        shell: bash -l {0}
+        run: |
+          asv machine --yes \
+            --machine github-actions \
+            --os "$(uname -s)" \
+            --arch "$(uname -m)" \
+            --cpu "gha-ubuntu-22.04" \
+            --ram "0"
+
+      - name: Run ASV on HEAD
+        working-directory: src
+        shell: bash -l {0}
+        env:
+          QUICK: ${{ inputs.quick && 'true' || 'false' }}
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          EXTRA=""
+          if [ "$QUICK" = "true" ]; then
+            EXTRA="--quick"
+          fi
+          SHA="$(git rev-parse HEAD)"
+          asv run -E "existing:$(which python)" \
+            --set-commit-hash "${SHA}" \
+            --record-samples ${EXTRA}
+
+      - name: Publish asv-tachyon dashboard
+        working-directory: src
+        shell: bash -l {0}
+        run: |
+          set -euo pipefail
+          python scripts/build_asv_site.py \
+            --results-dir .asv/results \
+            --html-dir .asv/html \
+            --docs-url "https://gjq.rgoswami.me/" \
+            --repo-url "https://github.com/HaoZeke/GaussJacobiQuad" \
+            --bench-url "https://gjq.rgoswami.me/bench/"
+          ls -la .asv/html | head -n 30
+
+      - name: Commit results to asv-results orphan branch
+        working-directory: src
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          STAGE="$GITHUB_WORKSPACE/asv-results-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/.asv/results"
+          cp -a .asv/results/. "$STAGE/.asv/results/"
+          cd "$STAGE"
+          git init -b asv-results
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f "$GITHUB_WORKSPACE/asv-results/README.md" ]; then
+            cp "$GITHUB_WORKSPACE/asv-results/README.md" README.md
+          else
+            printf '%s\n' \
+              '# asv-results (orphan)' \
+              '' \
+              'Long-lived ASV benchmark result JSON for GaussJacobiQuad.' \
+              'Updated automatically by the `ASV dashboard` workflow and rendered' \
+              'with `asv-tachyon` at https://gjq.rgoswami.me/bench/.' \
+              > README.md
+          fi
+          printf '*.pyc\n__pycache__/\n' > .gitignore
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No result changes"
+          else
+            git commit -m "asv: update results $(date -u +%Y-%m-%dT%H:%MZ)"
+          fi
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          git push -f origin asv-results
+
+      - name: Deploy optional Netlify preview (if configured)
+        working-directory: src
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NETLIFY_AUTH_TOKEN:-}" ] || [ -z "${NETLIFY_SITE_ID:-}" ]; then
+            echo "NETLIFY_AUTH_TOKEN / NETLIFY_SITE_ID not set; skipping Netlify deploy"
+            exit 0
+          fi
+          npx --yes netlify-cli deploy --prod --dir=.asv/html \
+            --message "asv-tachyon $(git rev-parse --short HEAD)"
+
+      - name: Upload asv-tachyon HTML artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asv-html
+          path: src/.asv/html/
+          retention-days: 30

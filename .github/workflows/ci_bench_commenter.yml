@@ -29,10 +29,12 @@ jobs:
         uses: HaoZeke/asv-perch@3910616093eb463672fec90a2011ff71bfdff071 # v1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          comparison-text-file: results/comparison.txt
+          results-path: results/
           metadata-file: results/metadata.txt
+          dashboard-url: https://gjq.rgoswami.me/bench/
           regression-threshold: '10'
           auto-draft-on-regression: 'true'
+          env-diff: 'true'
           label-before: main
           label-after: pr
           runner-info: ubuntu-22.04
