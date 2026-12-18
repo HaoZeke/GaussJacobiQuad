@@ -34,6 +34,9 @@ use std::os::raw::{c_char, c_double, c_int};
 #[cfg(feature = "native")]
 use std::ptr;
 
+#[cfg(feature = "dlpack")]
+pub use dlpk;
+
 #[cfg(feature = "spectral")]
 mod spectral;
 #[cfg(feature = "spectral")]
@@ -117,6 +120,9 @@ pub enum Error {
     /// Empty input, or a length that does not fit in `i32`.
     #[error("gauss_jacobi_scale: npts must be positive and fit in a C int")]
     ScaleNpts,
+    #[cfg(feature = "dlpack")]
+    #[error("dlpack error: {0}")]
+    DlPack(String),
     #[error("invalid method string (interior NUL)")]
     Nul(#[from] std::ffi::NulError),
 }
@@ -337,6 +343,260 @@ pub fn gauss_jacobi_scale(
     Ok((x, w))
 }
 
+/// Convert an owned `Vec<f64>` into a zero-copy 1-D CPU DLPack v1.0 tensor
+/// (`dlpk::DLPackTensor`).
+///
+/// Works with or without the `native` feature (for example alongside
+/// `spectral` panels) so quadrature arrays cross into Python, PyTorch, JAX,
+/// CuPy, or C/C++ consumers without copying.
+#[cfg(feature = "dlpack")]
+pub fn vec_to_dlpack(values: Vec<f64>) -> Result<dlpk::DLPackTensor, Error> {
+    dlpk::DLPackTensor::try_from(values).map_err(|e| Error::DlPack(e.to_string()))
+}
+
+#[cfg(all(feature = "native", feature = "dlpack"))]
+fn dlpack_host_f64_slice(tensor: &dlpk::DLPackTensor) -> Result<&[f64], Error> {
+    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
+
+    let dev = tensor.device();
+    let host_ok = matches!(
+        dev.device_type,
+        DLDeviceType::kDLCPU
+            | DLDeviceType::kDLCUDAHost
+            | DLDeviceType::kDLROCMHost
+            | DLDeviceType::kDLCUDAManaged
+    );
+    if !host_ok {
+        return Err(Error::DlPack(format!(
+            "requires host-accessible CPU/pinned DLPack tensor; got device {:?} (silent GPU-to-CPU transfer disabled)",
+            dev
+        )));
+    }
+    let shape = tensor.shape();
+    if shape.len() != 1 {
+        return Err(Error::DlPack(format!(
+            "expected 1-D DLPack tensor, got ndim={}",
+            shape.len()
+        )));
+    }
+    let dt = tensor.dtype();
+    if dt.code != DLDataTypeCode::kDLFloat || dt.bits != 64 || dt.lanes != 1 {
+        return Err(Error::DlPack(format!(
+            "expected float64 DLPack tensor, got code={:?} bits={} lanes={}",
+            dt.code, dt.bits, dt.lanes
+        )));
+    }
+    let n = usize::try_from(shape[0]).map_err(|_| {
+        Error::DlPack(format!(
+            "expected non-negative 1-D DLPack length, got {}",
+            shape[0]
+        ))
+    })?;
+    if let Some(strides) = tensor.strides() {
+        if n > 1 && strides[0] != 1 {
+            return Err(Error::DlPack(format!(
+                "expected contiguous 1-D DLPack tensor (stride 1), got stride {}",
+                strides[0]
+            )));
+        }
+    }
+    if n == 0 {
+        return Ok(&[]);
+    }
+    // dlpk::DLPackTensor::data_ptr already applies `byte_offset`.
+    let ptr = tensor
+        .data_ptr::<f64>()
+        .map_err(|e| Error::DlPack(e.to_string()))?;
+    if ptr.is_null() {
+        return Err(Error::DlPack(
+            "DLPack tensor has null data pointer".to_string(),
+        ));
+    }
+    if !ptr.is_aligned() {
+        return Err(Error::DlPack(
+            "DLPack data pointer must be 8-byte aligned".to_string(),
+        ));
+    }
+    let addr = ptr as usize;
+    let nbytes = n
+        .checked_mul(std::mem::size_of::<f64>())
+        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
+    if addr.checked_add(nbytes).is_none() {
+        return Err(Error::DlPack("DLPack byte range overflows".to_string()));
+    }
+    // SAFETY: Validated host-accessible, 1-D contiguous, 8-byte aligned float64 tensor of length n.
+    Ok(unsafe { std::slice::from_raw_parts(ptr, n) })
+}
+
+#[cfg(all(feature = "native", feature = "dlpack"))]
+fn dlpack_host_f64_ptr_mut(tensor: &mut dlpk::DLPackTensor) -> Result<(*mut f64, usize), Error> {
+    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
+
+    if tensor.is_read_only() {
+        return Err(Error::DlPack(
+            "destination DLPack tensor is marked READ_ONLY".to_string(),
+        ));
+    }
+    let dev = tensor.device();
+    let host_ok = matches!(
+        dev.device_type,
+        DLDeviceType::kDLCPU
+            | DLDeviceType::kDLCUDAHost
+            | DLDeviceType::kDLROCMHost
+            | DLDeviceType::kDLCUDAManaged
+    );
+    if !host_ok {
+        return Err(Error::DlPack(format!(
+            "requires host-accessible CPU/pinned DLPack tensor; got device {:?} (silent GPU-to-CPU transfer disabled)",
+            dev
+        )));
+    }
+    let shape = tensor.shape();
+    if shape.len() != 1 {
+        return Err(Error::DlPack(format!(
+            "expected 1-D DLPack tensor, got ndim={}",
+            shape.len()
+        )));
+    }
+    let dt = tensor.dtype();
+    if dt.code != DLDataTypeCode::kDLFloat || dt.bits != 64 || dt.lanes != 1 {
+        return Err(Error::DlPack(format!(
+            "expected float64 DLPack tensor, got code={:?} bits={} lanes={}",
+            dt.code, dt.bits, dt.lanes
+        )));
+    }
+    let n = usize::try_from(shape[0]).map_err(|_| {
+        Error::DlPack(format!(
+            "expected non-negative 1-D DLPack length, got {}",
+            shape[0]
+        ))
+    })?;
+    if let Some(strides) = tensor.strides() {
+        if n > 1 && strides[0] != 1 {
+            return Err(Error::DlPack(format!(
+                "expected contiguous 1-D DLPack tensor (stride 1), got stride {}",
+                strides[0]
+            )));
+        }
+    }
+    if n == 0 {
+        return Ok((ptr::null_mut(), 0));
+    }
+    // dlpk::DLPackTensor::data_ptr_mut already applies `byte_offset`.
+    let ptr = tensor
+        .data_ptr_mut::<f64>()
+        .map_err(|e| Error::DlPack(e.to_string()))?;
+    if ptr.is_null() {
+        return Err(Error::DlPack(
+            "DLPack tensor has null data pointer".to_string(),
+        ));
+    }
+    if !ptr.is_aligned() {
+        return Err(Error::DlPack(
+            "DLPack data pointer must be 8-byte aligned".to_string(),
+        ));
+    }
+    let addr = ptr as usize;
+    let nbytes = n
+        .checked_mul(std::mem::size_of::<f64>())
+        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
+    if addr.checked_add(nbytes).is_none() {
+        return Err(Error::DlPack("DLPack byte range overflows".to_string()));
+    }
+    Ok((ptr, n))
+}
+
+/// Compute Gauss-Jacobi nodes and weights and return zero-copy owned
+/// DLPack v1.0 CPU tensors (`dlpk::DLPackTensor`).
+#[cfg(all(feature = "native", feature = "dlpack"))]
+pub fn gauss_jacobi_dlpack(
+    npts: usize,
+    alpha: f64,
+    beta: f64,
+    method: Method,
+) -> Result<(dlpk::DLPackTensor, dlpk::DLPackTensor), Error> {
+    let (x, w) = gauss_jacobi(npts, alpha, beta, method)?;
+    Ok((vec_to_dlpack(x)?, vec_to_dlpack(w)?))
+}
+
+/// Compute Gauss-Jacobi nodes and weights directly into caller-owned writable
+/// host-accessible (`kDLCPU`, `kDLCUDAHost`, `kDLROCMHost`, `kDLCUDAManaged`)
+/// DLPack v1.0 tensors with zero internal allocations.
+#[cfg(all(feature = "native", feature = "dlpack"))]
+pub fn gauss_jacobi_into_dlpack(
+    npts: usize,
+    alpha: f64,
+    beta: f64,
+    method: Method,
+    x_dst: &mut dlpk::DLPackTensor,
+    w_dst: &mut dlpk::DLPackTensor,
+) -> Result<(), Error> {
+    if npts == 0 || npts > i32::MAX as usize {
+        return Err(Error::Library {
+            status: Status::ErrNpts,
+            msg: Status::ErrNpts.message(),
+            method: method.as_c_str().map(str::to_string),
+        });
+    }
+    let (x_ptr, x_len) = dlpack_host_f64_ptr_mut(x_dst)?;
+    let (w_ptr, w_len) = dlpack_host_f64_ptr_mut(w_dst)?;
+    if x_len != npts || w_len != npts {
+        return Err(Error::DlPack(format!(
+            "destination lengths ({}, {}) must match npts={}",
+            x_len, w_len, npts
+        )));
+    }
+    let nbytes = npts
+        .checked_mul(std::mem::size_of::<f64>())
+        .ok_or_else(|| Error::DlPack("DLPack byte length overflows".to_string()))?;
+    let x_start = x_ptr as usize;
+    let w_start = w_ptr as usize;
+    if x_start < w_start + nbytes && w_start < x_start + nbytes {
+        return Err(Error::DlPack(
+            "x_dst and w_dst DLPack buffers must not overlap".to_string(),
+        ));
+    }
+    let c_method: Option<CString> = match method.as_c_str() {
+        None => None,
+        Some(s) => Some(CString::new(s)?),
+    };
+    let method_ptr = match c_method.as_ref() {
+        Some(value) => value.as_ptr(),
+        None => ptr::null(),
+    };
+    let st = unsafe { gauss_jacobi_rule_c(npts as c_int, alpha, beta, x_ptr, w_ptr, method_ptr) };
+    let status = Status::from(st);
+    if status != Status::Ok {
+        return Err(Error::Library {
+            status,
+            msg: status.message(),
+            method: method.as_c_str().map(str::to_string),
+        });
+    }
+    Ok(())
+}
+
+/// Map host-accessible 1-D contiguous float64 DLPack v1.0 tensors from
+/// `[-1, 1]` onto `[a, b]` without mutating inputs, returning newly owned
+/// `dlpk::DLPackTensor` outputs.
+///
+/// Rejects non-host GPU tensors explicitly (never performs silent GPU-to-CPU
+/// host copies).
+#[cfg(all(feature = "native", feature = "dlpack"))]
+pub fn gauss_jacobi_scale_dlpack(
+    nodes: &dlpk::DLPackTensor,
+    weights: &dlpk::DLPackTensor,
+    alpha: f64,
+    beta: f64,
+    a: f64,
+    b: f64,
+) -> Result<(dlpk::DLPackTensor, dlpk::DLPackTensor), Error> {
+    let x_slice = dlpack_host_f64_slice(nodes)?;
+    let w_slice = dlpack_host_f64_slice(weights)?;
+    let (xs, ws) = gauss_jacobi_scale(x_slice, w_slice, alpha, beta, a, b)?;
+    Ok((vec_to_dlpack(xs)?, vec_to_dlpack(ws)?))
+}
+
 #[cfg(test)]
 mod status_messages {
     use super::Status;
@@ -355,6 +615,24 @@ mod status_messages {
             Status::ErrBounds.message(),
             "invalid interval or non-finite scaled node or weight"
         );
+    }
+}
+
+#[cfg(all(test, feature = "dlpack"))]
+mod dlpack_unit_tests {
+    use super::vec_to_dlpack;
+    use dlpk::sys::{DLDataTypeCode, DLDevice};
+
+    #[test]
+    fn vec_to_dlpack_is_zero_copy_float64_cpu() {
+        let vals = vec![-0.5_f64, 0.0, 0.5];
+        let orig_ptr = vals.as_ptr();
+        let tensor = vec_to_dlpack(vals).expect("vec_to_dlpack");
+        assert_eq!(tensor.shape(), &[3]);
+        assert_eq!(tensor.device(), DLDevice::cpu());
+        assert_eq!(tensor.dtype().code, DLDataTypeCode::kDLFloat);
+        assert_eq!(tensor.dtype().bits, 64);
+        assert_eq!(tensor.data_ptr::<f64>().unwrap(), orig_ptr);
     }
 }
 

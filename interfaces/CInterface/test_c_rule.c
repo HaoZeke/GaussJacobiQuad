@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "GaussJacobiQuadCInterp.h"
+#include "GaussJacobiQuadDLPack.h"
 
 static int check_case(int n, double alpha, double beta, const char *method, double tol) {
     double *x, *w, *xref, *wref;
@@ -387,6 +388,162 @@ int main(void) {
         if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
             fprintf(stderr, "FAIL rule npts=0 st=%d\n", st);
             rc = 1;
+        }
+    }
+    /* DLPack v1.0 C ABI: owned export, pinned-host zero-alloc into, GPU rejection, scale */
+    {
+        DLManagedTensorVersioned *xm = NULL, *wm = NULL;
+        DLManagedTensorVersioned *xs = NULL, *ws = NULL;
+        double xref[32], wref[32];
+        double dst_x[32], dst_w[32];
+        int64_t shape[1] = {32};
+        int64_t strides[1] = {1};
+        DLManagedTensorVersioned dx, dw;
+        int i, st;
+
+        st = gauss_jacobi_rule_c(32, 0.5, 1.5, xref, wref, "auto");
+        if (st != GJP_OK) {
+            fprintf(stderr, "FAIL dlpack ref st=%d\n", st);
+            rc = 1;
+        }
+        st = gauss_jacobi_rule_dlpack_c(32, 0.5, 1.5, "auto", &xm, &wm);
+        if (st != GJP_OK || !xm || !wm) {
+            fprintf(stderr, "FAIL dlpack owned rule st=%d\n", st);
+            rc = 1;
+        } else {
+            const double *xp = (const double *)xm->dl_tensor.data;
+            const double *wp = (const double *)wm->dl_tensor.data;
+            if (xm->version.major != 1 || xm->version.minor != 0 ||
+                xm->dl_tensor.device.device_type != kDLCPU || xm->dl_tensor.ndim != 1 ||
+                xm->dl_tensor.shape[0] != 32 || xm->dl_tensor.dtype.code != (uint8_t)kDLFloat ||
+                xm->dl_tensor.dtype.bits != 64 || xm->dl_tensor.dtype.lanes != 1 ||
+                (((uintptr_t)xp) & 63U) != 0U || (((uintptr_t)wp) & 63U) != 0U) {
+                fprintf(stderr, "FAIL dlpack metadata/alignment\n");
+                rc = 1;
+            }
+            for (i = 0; i < 32; ++i) {
+                if (xp[i] != xref[i] || wp[i] != wref[i]) {
+                    fprintf(stderr, "FAIL dlpack mismatch at %d\n", i);
+                    rc = 1;
+                    break;
+                }
+            }
+            /* Scale via DLPack v1.0 without mutating inputs */
+            st = gauss_jacobi_scale_dlpack_c(xm, wm, 0.5, 1.5, 0.0, 2.0, &xs, &ws);
+            if (st != GJP_OK || !xs || !ws) {
+                fprintf(stderr, "FAIL dlpack scale st=%d\n", st);
+                rc = 1;
+            } else {
+                const double *xsp = (const double *)xs->dl_tensor.data;
+                const double *wsp = (const double *)ws->dl_tensor.data;
+                for (i = 0; i < 32; ++i) {
+                    if (!(xsp[i] > 0.0 && xsp[i] < 2.0) || !(wsp[i] > 0.0)) {
+                        fprintf(stderr, "FAIL dlpack scaled value at %d\n", i);
+                        rc = 1;
+                        break;
+                    }
+                    if (xp[i] != xref[i] || wp[i] != wref[i]) {
+                        fprintf(stderr, "FAIL dlpack scale mutated inputs\n");
+                        rc = 1;
+                        break;
+                    }
+                }
+                gjp_dlpack_delete(xs);
+                gjp_dlpack_delete(ws);
+            }
+            gjp_dlpack_delete(xm);
+            gjp_dlpack_delete(wm);
+        }
+
+        /* Zero-allocation in-place write into CUDA pinned host buffer (kDLCUDAHost) */
+        memset(&dx, 0, sizeof dx);
+        memset(&dw, 0, sizeof dw);
+        dx.version.major = 1;
+        dw.version.major = 1;
+        dx.dl_tensor.data = dst_x;
+        dw.dl_tensor.data = dst_w;
+        dx.dl_tensor.device.device_type = kDLCUDAHost;
+        dw.dl_tensor.device.device_type = kDLCUDAHost;
+        dx.dl_tensor.ndim = 1;
+        dw.dl_tensor.ndim = 1;
+        dx.dl_tensor.dtype.code = (uint8_t)kDLFloat;
+        dx.dl_tensor.dtype.bits = 64;
+        dx.dl_tensor.dtype.lanes = 1;
+        dw.dl_tensor.dtype = dx.dl_tensor.dtype;
+        dx.dl_tensor.shape = shape;
+        dw.dl_tensor.shape = shape;
+        dx.dl_tensor.strides = strides;
+        dw.dl_tensor.strides = strides;
+
+        st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &dx, &dw);
+        if (st != GJP_OK) {
+            fprintf(stderr, "FAIL dlpack into kDLCUDAHost st=%d\n", st);
+            rc = 1;
+        } else {
+            for (i = 0; i < 32; ++i) {
+                if (dst_x[i] != xref[i] || dst_w[i] != wref[i]) {
+                    fprintf(stderr, "FAIL dlpack into mismatch at %d\n", i);
+                    rc = 1;
+                    break;
+                }
+            }
+        }
+
+        /* Reject non-host GPU device pointer (kDLCUDA) -- never silent host transfer */
+        dx.dl_tensor.device.device_type = kDLCUDA;
+        st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &dx, &dw);
+        if (st != GJP_ERR_BOUNDS) {
+            fprintf(stderr, "FAIL dlpack into kDLCUDA should reject, got st=%d\n", st);
+            rc = 1;
+        }
+        /* Reject read-only destination tensor */
+        dx.dl_tensor.device.device_type = kDLCPU;
+        dx.flags = DLPACK_FLAG_BITMASK_READ_ONLY;
+        st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &dx, &dw);
+        if (st != GJP_ERR_BOUNDS) {
+            fprintf(stderr, "FAIL dlpack into read-only should reject, got st=%d\n", st);
+            rc = 1;
+        }
+        /* Honor aligned non-zero byte_offset and reject misaligned byte_offset */
+        {
+            double padded_x[34], padded_w[34];
+            DLManagedTensorVersioned ox = dx, ow = dw;
+            padded_x[0] = -99.0;
+            padded_w[0] = -99.0;
+            ox.flags = 0ULL;
+            ow.flags = 0ULL;
+            ox.dl_tensor.device.device_type = kDLCPU;
+            ow.dl_tensor.device.device_type = kDLCPU;
+            ox.dl_tensor.data = padded_x;
+            ow.dl_tensor.data = padded_w;
+            ox.dl_tensor.byte_offset = (uint64_t)sizeof(double);
+            ow.dl_tensor.byte_offset = (uint64_t)sizeof(double);
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &ox, &ow);
+            if (st != GJP_OK || padded_x[0] != -99.0 || padded_w[0] != -99.0 ||
+                padded_x[1] != xref[0] || padded_w[1] != wref[0]) {
+                fprintf(stderr, "FAIL dlpack into aligned byte_offset st=%d\n", st);
+                rc = 1;
+            }
+            ox.dl_tensor.byte_offset = 1ULL;
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &ox, &ow);
+            if (st != GJP_ERR_BOUNDS) {
+                fprintf(stderr, "FAIL dlpack into misaligned byte_offset got st=%d\n", st);
+                rc = 1;
+            }
+            /* Reject identical or partially overlapping destination buffers */
+            ox.dl_tensor.byte_offset = 0ULL;
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &ox, &ox);
+            if (st != GJP_ERR_BOUNDS) {
+                fprintf(stderr, "FAIL dlpack into identical buffers got st=%d\n", st);
+                rc = 1;
+            }
+            ow.dl_tensor.data = padded_x;
+            ow.dl_tensor.byte_offset = (uint64_t)(16 * sizeof(double));
+            st = gauss_jacobi_rule_into_dlpack_c(32, 0.5, 1.5, "auto", &ox, &ow);
+            if (st != GJP_ERR_BOUNDS) {
+                fprintf(stderr, "FAIL dlpack into overlapping buffers got st=%d\n", st);
+                rc = 1;
+            }
         }
     }
     if (rc == 0)

@@ -1,0 +1,1 @@
+Add zero-copy DLPack v1.0 / v0.8 support across C (`GaussJacobiQuadDLPack.h`), CPython (`DLPackBuffer`, `gauss_jacobi_dlpack`, `gauss_jacobi_into`, `gauss_jacobi_scale_dlpack`, Array API `xp=` and explicit `device=` placement, CUDA/ROCm pinned host direct writes, and explicit rejection of silent GPU-to-CPU copies), and Rust (`--features dlpack` via `dlpk`).

@@ -23,10 +23,14 @@ from gauss_jacobi_quad import (
     GJP_ERR_BOGAERT_AB,
     GJP_ERR_BOUNDS,
     GJP_OK,
+    DLPackBuffer,
     GaussJacobiError,
     __version__,
     gauss_jacobi,
+    gauss_jacobi_dlpack,
+    gauss_jacobi_into,
     gauss_jacobi_scale,
+    gauss_jacobi_scale_dlpack,
     status_string,
 )
 
@@ -243,3 +247,226 @@ def test_scale_alpha1023_unit_weight_overflows():
     pred = math.nextafter(1.0, 0.0)
     _xs, ws = gauss_jacobi_scale([0.25], [pred], 1023.0, 0.0, -2.0, 2.0)
     assert float(ws[0]) == sys.float_info.max
+
+
+def test_zero_boxing_buffer_writable_and_large_n():
+    """Buffer fast path returns writable C-contiguous arrays and survives large n."""
+    x, w = gauss_jacobi(10000, 0.0, 0.0)
+    assert x.shape == (10000,) and w.shape == (10000,)
+    assert x.dtype == np.float64 and w.dtype == np.float64
+    assert x.flags.writeable and x.flags.c_contiguous
+    assert w.flags.writeable and w.flags.c_contiguous
+    assert abs(float(np.sum(w)) - 2.0) < 1e-13
+    assert np.all(np.diff(x) > 0.0)
+    x[0] = x[0]
+    w[0] = w[0]
+    xs, ws = gauss_jacobi_scale(x, w, 0.0, 0.0, -2.0, 4.0)
+    assert xs.flags.writeable and ws.flags.writeable
+    assert abs(float(np.sum(ws)) - 6.0) < 1e-12
+
+
+def test_dlpack_v1_zero_copy_alignment_and_lifetime():
+    """DLPackBuffer exports 64-byte aligned zero-copy DLPack v1.0 & v0.8 capsules."""
+    import gc
+
+    xb, wb = gauss_jacobi_dlpack(256, 0.5, 1.5, method="auto")
+    assert isinstance(xb, DLPackBuffer) and isinstance(wb, DLPackBuffer)
+    assert xb.shape == (256,) and xb.ndim == 1 and xb.size == 256
+    assert xb.nbytes == 256 * 8 and xb.dtype == "float64"
+    assert xb.__dlpack_device__() == (1, 0)
+    assert (xb.data_ptr % 64) == 0 and (wb.data_ptr % 64) == 0
+    assert "DLPackBuffer" in repr(xb)
+
+    # Zero-copy import into NumPy via DLPack v1.0 preserves pointer and writability
+    x_np = np.from_dlpack(xb)
+    w_np = np.from_dlpack(wb)
+    assert x_np.__array_interface__["data"][0] == xb.data_ptr
+    assert w_np.__array_interface__["data"][0] == wb.data_ptr
+    assert x_np.flags.writeable and w_np.flags.writeable
+
+    # Explicit copy=True produces a distinct pointer with identical data
+    x_copy = np.from_dlpack(xb, copy=True)
+    assert x_copy.__array_interface__["data"][0] != xb.data_ptr
+    assert np.array_equal(x_copy, x_np)
+
+    # Unconsumed v1.0 and v0.8 capsules must clean up cleanly without leaks
+    cap_v1 = xb.__dlpack__(max_version=(1, 0))
+    cap_v0 = xb.__dlpack__()
+    del cap_v1, cap_v0
+
+    # Direct Python instantiation must be disallowed
+    with pytest.raises(TypeError):
+        DLPackBuffer()
+
+    # Unsupported dl_device raises BufferError per Array API / DLPack spec
+    with pytest.raises(BufferError):
+        xb.__dlpack__(max_version=(1, 0), dl_device=(2, 0))
+
+    # Dropping DLPackBuffer handles while NumPy views remain alive must stay valid
+    x_snap = x_np.copy()
+    w_snap = w_np.copy()
+    del xb, wb
+    gc.collect()
+    assert np.array_equal(x_np, x_snap)
+    assert np.array_equal(w_np, w_snap)
+
+
+def test_dlpack_scale_and_xp_device_contract():
+    """Verify xp='dlpack'/Array API dispatch and GPU silent-copy rejection."""
+    xb, wb = gauss_jacobi(64, 1.0, 2.0, xp="dlpack")
+    assert isinstance(xb, DLPackBuffer) and isinstance(wb, DLPackBuffer)
+
+    # Scaling DLPackBuffer directly keeps DLPackBuffer type and does not mutate inputs
+    x_before = np.from_dlpack(xb).copy()
+    xs_b, ws_b = gauss_jacobi_scale(xb, wb, 1.0, 2.0, 0.0, 3.0)
+    assert isinstance(xs_b, DLPackBuffer) and isinstance(ws_b, DLPackBuffer)
+    assert np.array_equal(np.from_dlpack(xb), x_before)
+
+    xs_d, ws_d = gauss_jacobi_scale_dlpack(xb, wb, 1.0, 2.0, 0.0, 3.0)
+    assert np.array_equal(np.from_dlpack(xs_d), np.from_dlpack(xs_b))
+    assert np.array_equal(np.from_dlpack(ws_d), np.from_dlpack(ws_b))
+
+    # Non-contiguous slice coerces cleanly via fallback without crashing
+    x_full, w_full = gauss_jacobi(16, 0.0, 0.0)
+    xs_sub, ws_sub = gauss_jacobi_scale(x_full[::2], w_full[::2], 0.0, 0.0, 0.0, 2.0)
+    assert xs_sub.shape == (8,) and np.all((xs_sub > 0.0) & (xs_sub < 2.0))
+
+    # Synthetic GPU tensor must be rejected explicitly (no silent GPU-to-CPU transfer)
+    class _FakeCudaTensor:
+        ndim = 1
+
+        def __dlpack_device__(self):
+            return (2, 0)  # kDLCUDA
+
+        def __dlpack__(self, **kwargs):
+            raise AssertionError("__dlpack__ must not be invoked on GPU tensor")
+
+    with pytest.raises(ValueError, match="silent GPU-to-CPU"):
+        gauss_jacobi_scale(_FakeCudaTensor(), _FakeCudaTensor(), 0.0, 0.0, 0.0, 1.0)
+
+    # Synthetic Array API namespace with explicit device placement
+    class _FakeArray:
+        def __init__(self, arr, dev="cpu"):
+            self.arr = arr
+            self.device = dev
+
+        def to(self, *, device):
+            return _FakeArray(self.arr.copy(), dev=device)
+
+    class _FakeXP:
+        __name__ = "fake_gpu_xp"
+
+        @staticmethod
+        def from_dlpack(obj):
+            return _FakeArray(np.from_dlpack(obj), dev="cpu")
+
+    fx, fw = gauss_jacobi(32, 0.0, 0.0, xp=_FakeXP, device="cuda:0")
+    assert isinstance(fx, _FakeArray) and fx.device == "cuda:0"
+    assert isinstance(fw, _FakeArray) and fw.device == "cuda:0"
+    assert fx.arr.shape == (32,) and abs(float(np.sum(fw.arr)) - 2.0) < 1e-13
+
+    # Non-CPU device without xp is rejected rather than silently returning CPU NumPy
+    with pytest.raises(ValueError, match="xp="):
+        gauss_jacobi(8, 0.0, 0.0, device="cuda")
+
+    # Explicit CPU placement on NumPy succeeds cleanly
+    x_cpu, w_cpu = gauss_jacobi(16, 0.0, 0.0, xp=np, device="cpu")
+    assert isinstance(x_cpu, np.ndarray) and x_cpu.shape == (16,)
+    assert abs(float(np.sum(w_cpu)) - 2.0) < 1e-13
+
+    # Negative max_version is rejected
+    xb_neg, _ = gauss_jacobi_dlpack(8, 0.0, 0.0)
+    with pytest.raises(ValueError, match="non-negative"):
+        xb_neg.__dlpack__(max_version=(-1, 0))
+
+
+def test_dlpack_into_zero_alloc_and_guards():
+    """gauss_jacobi_into writes directly into preallocated DLPack buffers."""
+    x_ref, w_ref = gauss_jacobi(64, 0.5, 1.5, method="auto")
+
+    # Preallocated NumPy arrays (including sliced view with non-zero byte_offset)
+    x_pad = np.full(66, -99.0, dtype=np.float64)
+    w_pad = np.full(66, -99.0, dtype=np.float64)
+    gauss_jacobi_into(64, 0.5, 1.5, x_pad[1:65], w_pad[1:65], method="auto")
+    assert x_pad[0] == -99.0 and x_pad[-1] == -99.0
+    assert w_pad[0] == -99.0 and w_pad[-1] == -99.0
+    assert np.array_equal(x_pad[1:65], x_ref)
+    assert np.array_equal(w_pad[1:65], w_ref)
+
+    # Preallocated DLPackBuffer reuse
+    xb, wb = gauss_jacobi_dlpack(64, 0.0, 0.0)
+    gauss_jacobi_into(64, 0.5, 1.5, xb, wb, method="auto")
+    assert np.array_equal(np.from_dlpack(xb), x_ref)
+    assert np.array_equal(np.from_dlpack(wb), w_ref)
+
+    # Reject read-only NumPy destination
+    x_ro = np.zeros(64, dtype=np.float64)
+    w_ok = np.zeros(64, dtype=np.float64)
+    x_ro.flags.writeable = False
+    with pytest.raises(ValueError, match="writable"):
+        gauss_jacobi_into(64, 0.5, 1.5, x_ro, w_ok)
+
+    # Reject overlapping buffers
+    buf = np.zeros(96, dtype=np.float64)
+    with pytest.raises(ValueError, match="overlap"):
+        gauss_jacobi_into(64, 0.5, 1.5, buf[:64], buf[32:96])
+    with pytest.raises(ValueError, match="overlap"):
+        gauss_jacobi_into(64, 0.5, 1.5, buf[:64], buf[:64])
+
+    # Reject length mismatch
+    with pytest.raises(ValueError, match="match npts"):
+        gauss_jacobi_into(64, 0.5, 1.5, np.zeros(32), np.zeros(64))
+
+    # Reject GPU destination explicitly
+    class _FakeCudaDst:
+        def __dlpack_device__(self):
+            return (2, 0)
+
+        def __dlpack__(self, **kwargs):
+            raise AssertionError("__dlpack__ must not be invoked on GPU tensor")
+
+    with pytest.raises(ValueError, match="silent GPU-to-CPU"):
+        gauss_jacobi_into(64, 0.5, 1.5, _FakeCudaDst(), w_ok)
+
+
+def test_dlpack_torch_cpu_and_optional_cuda():
+    """Verify live zero-copy DLPack interop with PyTorch CPU (and CUDA if present)."""
+    torch = pytest.importorskip("torch")
+
+    xt, wt = gauss_jacobi(128, 0.5, 0.5, xp=torch)
+    assert isinstance(xt, torch.Tensor) and xt.device.type == "cpu"
+    assert xt.dtype == torch.float64 and xt.shape == (128,)
+    assert wt.dtype == torch.float64 and wt.shape == (128,)
+
+    # Direct zero-copy pointer identity from DLPackBuffer -> torch.from_dlpack
+    xb, wb = gauss_jacobi_dlpack(128, 0.5, 0.5)
+    xt_direct = torch.from_dlpack(xb)
+    assert xt_direct.data_ptr() == xb.data_ptr
+
+    # Zero-allocation direct write into preallocated PyTorch CPU tensors
+    x_pre = torch.empty(128, dtype=torch.float64)
+    w_pre = torch.empty(128, dtype=torch.float64)
+    gauss_jacobi_into(128, 0.5, 0.5, x_pre, w_pre)
+    assert torch.equal(x_pre, xt) and torch.equal(w_pre, wt)
+
+    # CPU PyTorch tensor round-trips through gauss_jacobi_scale preserving torch.Tensor
+    xts, wts = gauss_jacobi_scale(xt, wt, 0.5, 0.5, -2.0, 5.0)
+    assert isinstance(xts, torch.Tensor) and xts.device.type == "cpu"
+    assert isinstance(wts, torch.Tensor) and wts.device.type == "cpu"
+
+    if torch.cuda.is_available():
+        xg, wg = gauss_jacobi(256, 0.0, 0.0, xp=torch, device="cuda")
+        assert xg.is_cuda and wg.is_cuda and xg.dtype == torch.float64
+        assert abs(float(wg.sum().item()) - 2.0) < 1e-13
+        # Pinned CUDA host memory (kDLCUDAHost) direct write + async DMA upload
+        x_pin = torch.empty(256, dtype=torch.float64, pin_memory=True)
+        w_pin = torch.empty(256, dtype=torch.float64, pin_memory=True)
+        gauss_jacobi_into(256, 0.0, 0.0, x_pin, w_pin)
+        xg_dma = x_pin.to("cuda", non_blocking=True)
+        wg_dma = w_pin.to("cuda", non_blocking=True)
+        assert torch.equal(xg_dma, xg) and torch.equal(wg_dma, wg)
+        # GPU tensors passed to scale / into must reject silent host transfers
+        with pytest.raises(ValueError, match="silent GPU-to-CPU"):
+            gauss_jacobi_scale(xg, wg, 0.0, 0.0, 0.0, 1.0)
+        with pytest.raises(ValueError, match="silent GPU-to-CPU"):
+            gauss_jacobi_into(256, 0.0, 0.0, xg, wg)

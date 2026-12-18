@@ -293,13 +293,17 @@ if not _py_pkg
 
   # ---------------------- Interfaces (C/C++ ABI)
 
-  # Install public C header
-  install_headers('interfaces/CInterface/GaussJacobiQuadCInterp.h')
+  # Install public C headers
+  install_headers(
+    'interfaces/CInterface/GaussJacobiQuadCInterp.h',
+    'interfaces/CInterface/GaussJacobiQuadDLPack.h',
+  )
 
   gjp_cinterp = library('gjp_cinterp',
                         sources: [
                           'src/GaussJacobiQuadCCompat.f90',
                           'interfaces/CInterface/GaussJacobiQuadCInterp.c',
+                          'interfaces/CInterface/GaussJacobiQuadDLPack.c',
                         ],
                         include_directories: [
                           include_directories('interfaces/CInterface'),
@@ -462,6 +466,7 @@ if _py_pkg
   _ext_sources = files(
     'python/src/gauss_jacobi_quad/_core.c',
     'interfaces/CInterface/GaussJacobiQuadCInterp.c',
+    'interfaces/CInterface/GaussJacobiQuadDLPack.c',
     'src/GaussJacobiQuadCCompat.f90',
     'src/GaussJacobiQuad.f90',
     'src/gjp_version.f90',

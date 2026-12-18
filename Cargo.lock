@@ -13,15 +13,22 @@ dependencies = [
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+
+[[package]]
+name = "dlpk"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "503a32bf50768101d25609707da323aa3a1c78328adf500989bb7d75a4f6acb0"
 
 [[package]]
 name = "gauss-jacobi-quad"
 version = "0.3.0"
 dependencies = [
  "approx",
+ "dlpk",
  "rgsafemath-core",
  "rustfft",
  "thiserror",
@@ -83,9 +90,9 @@ dependencies = [
 
 [[package]]
 name = "rgsafemath-core"
-version = "0.5.3"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a669625d1619ad2aa3bc038b9b0c5d72b4f12d95337dacef9cea22ae436fcf57"
+checksum = "211033e69f9db0b923ecbaece998e45d74c61405461b1f45ec2f546c7b709814"
 
 [[package]]
 name = "rustfft"
