@@ -13,6 +13,7 @@ Primary path: extension module ``gauss_jacobi_quad._core`` (multi-phase init,
 Stable ABI 3.9 + free-threading aware) producing 64-byte aligned zero-copy
 DLPack v1.0 / v0.8 buffers (``DLPackBuffer``) that interoperate directly with
 NumPy, PyTorch, JAX, CuPy, and any Python Array API / GPU framework.
+``gauss_lobatto`` is the Gauss-Lobatto-Legendre rule for any order n >= 2.
 """
 
 from __future__ import annotations
@@ -560,12 +561,66 @@ def gauss_jacobi_scale(
     )
 
 
+def gauss_lobatto(
+    npts: int,
+    *,
+    method: Optional[str] = None,
+    xp: Any = None,
+    device: Any = None,
+) -> Tuple[Any, Any]:
+    """Compute Gauss-Lobatto-Legendre nodes and weights on [-1, 1].
+
+    Exact for polynomials of degree <= 2*npts - 3. Endpoints are -1 and 1.
+    Interior nodes are the Gauss-Jacobi rule with alpha = beta = 1, so
+    ``method`` None / "auto" is O(n) through the same policy as ``gauss_jacobi``.
+
+    Parameters
+    ----------
+    npts
+        Number of nodes. Must be >= 2.
+    method
+        None / "auto" for select_method_auto; or rec, gw, algo665, algo665_dc,
+        sturm, glr. Bogaert is rejected (the interior parameters are not Legendre).
+    xp
+        Optional Python Array API / tensor namespace (for example ``numpy``,
+        ``torch``, ``jax.numpy``, ``cupy``) or ``"dlpack"`` to return raw
+        ``DLPackBuffer`` objects. Defaults to NumPy. NumPy < 2.3 uses a
+        writable bytearray path because ``from_dlpack`` views are read-only.
+    device
+        Optional target device (for example ``"cuda"``, ``"cuda:0"``,
+        ``torch.device("cuda")``, or a JAX device) used with ``xp`` for explicit
+        GPU placement after zero-copy host import.
+
+    Returns
+    -------
+    nodes, weights : 1-D float64 array/tensor of shape (npts,)
+    """
+    n = int(npts)
+    if n < 2:
+        raise ValueError("npts must be at least 2")
+    if _requests_numpy_cpu(xp, device):
+        if _NUMPY_DLPACK_WRITABLE:
+            x_buf, w_buf = _core.lobatto_dlpack(n, method)
+            return np.from_dlpack(x_buf), np.from_dlpack(w_buf)
+        # NumPy < 2.3, including 1.20-1.21 which has no np.from_dlpack.
+        x_ba, w_ba = _core.lobatto_buf(n, method)
+        return np.frombuffer(x_ba, dtype=np.float64), np.frombuffer(
+            w_ba, dtype=np.float64
+        )
+
+    x_buf, w_buf = _core.lobatto_dlpack(n, method)
+    return _import_dlpack_buf(x_buf, xp, device=device), _import_dlpack_buf(
+        w_buf, xp, device=device
+    )
+
+
 # Back-compat alias
 rule = gauss_jacobi
 
 __all__ = [
     "DLPackBuffer",
     "gauss_jacobi",
+    "gauss_lobatto",
     "gauss_jacobi_dlpack",
     "gauss_jacobi_into",
     "gauss_jacobi_scale",

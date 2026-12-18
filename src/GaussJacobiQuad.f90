@@ -17,6 +17,7 @@ use gjp_bogaert, only: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf
 use gjp_glr, only: gauss_jacobi_glr, gauss_jacobi_glr_caf
 use gjp_caf, only: gauss_jacobi_batch_caf
 use gjp_auto, only: select_method_auto
+use gjp_lobatto, only: gauss_lobatto_rule, gauss_lobatto
 use gjp_types, only: dp, GJP_ERR_BOUNDS
 use iso_c_binding, only: c_double, c_int
 use, intrinsic :: iso_fortran_env, only: int64
@@ -27,6 +28,7 @@ implicit none
 private :: gjp_version_string
 public :: gauss_jacobi, gauss_jacobi_rule, gauss_jacobi_batch_caf
 public :: select_method_auto, gauss_jacobi_scale
+public :: gauss_lobatto_rule, gauss_lobatto
 public :: gjp_scale_f
 private :: scale_interval, affine_image, eft_two_sum, eft_two_prod, extract_dd_factor
 private :: aff_from_double, aff_uadd, aff_usub, aff_ucmp, aff_sadd, aff_smul
@@ -65,6 +67,11 @@ end subroutine gauss_jacobi
 
 !> Single public entry: optional method; blank / "auto" selects a policy.
 !>
+!> @param npts Number of quadrature nodes. Must be positive.
+!> @param alpha Jacobi parameter. Must be greater than -1.
+!> @param beta Jacobi parameter. Must be greater than -1.
+!> @param x Nodes on [-1, 1], length npts.
+!> @param wts Weights, length npts.
 !> @param method Optional. If absent, empty, or "auto", uses select_method_auto
 !>        (CAF names when num_images()>1). Forced names include *_caf variants.
 subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method)

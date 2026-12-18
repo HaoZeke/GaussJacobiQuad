@@ -154,6 +154,7 @@ _gjp_kernel_sources = files(
   'src/gjp_bogaert.f90',
   'src/gjp_glr.f90',
   'src/gjp_auto.f90',
+  'src/gjp_lobatto.f90',
   'src/gjp_caf.f90',
 )
 
@@ -180,11 +181,13 @@ if not _py_pkg
   _gjp_ver_data.set('GJP_VERSION_MINOR', _gjp_minor)
   _gjp_ver_data.set('GJP_VERSION_PATCH', _gjp_patch)
   _gjp_ver_data.set('GJP_VERSION_STRING', meson.project_version())
+  _is_sub = meson.is_subproject()
+
   gjp_version_h = configure_file(
     input: 'interfaces/CInterface/gjp_version.h.in',
     output: 'gjp_version.h',
     configuration: _gjp_ver_data,
-    install: true,
+    install: not _is_sub,
     install_dir: get_option('includedir'),
   )
   # Compiler-specific, same layout tblite uses for installed .mod files.
@@ -208,7 +211,7 @@ if not _py_pkg
     include_directories: gjp_kernels.private_dir_include(),
     fortran_args: _args + _eft_args,
     dependencies: _deps + _rg_deps,
-    install: true,
+    install: not _is_sub,
   )
 
   _gjp_mod_inc = [gjplib.private_dir_include(), gjp_kernels.private_dir_include()]
@@ -220,7 +223,9 @@ if not _py_pkg
     include_directories: _gjp_mod_inc,
     dependencies: _deps + _rg_deps,
   )
+  meson.override_dependency('gaussjacobiquad', gaussjacobiquad_dep)
 
+  if not _is_sub
   test_dep_mod = executable('test_dep_mod',
     sources: files('test/test_dep_mod.f90'),
     dependencies: gaussjacobiquad_dep,
@@ -431,6 +436,7 @@ if not _py_pkg
     timeout: 900,
     is_parallel: false,
   )
+  endif
 endif
 
 # ---------------------- CPython extension (meson-python / PyPI)

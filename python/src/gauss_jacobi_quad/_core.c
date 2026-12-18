@@ -10,8 +10,9 @@
 /*
  * CPython extension for GaussJacobiQuad.
  *
- * Calls ISO_C_BINDING C ABI: gauss_jacobi_rule_c / gauss_jacobi_scale_c /
- * gjp_status_string (same objects as libgjp_cinterp, linked into this module).
+ * Calls ISO_C_BINDING C ABI: gauss_jacobi_rule_c / gauss_lobatto_rule_c /
+ * gauss_jacobi_scale_c / gjp_status_string (same objects as libgjp_cinterp,
+ * linked into this module).
  *
  * Dual packaging (both are intentional):
  *
@@ -1444,6 +1445,160 @@ gjp_scale_buf(PyObject *module, PyObject *args, PyObject *kwargs)
     return pair;
 }
 
+/*
+ * lobatto_dlpack(npts, method=None) -> (DLPackBuffer, DLPackBuffer)
+ * Zero-copy, 64-byte aligned DLPack v1.0 / v0.8 producer.
+ * Py_BEGIN_ALLOW_THREADS releases the GIL for the Fortran call on both the
+ * Stable ABI (Py_LIMITED_API 0x03090000) and free-threaded (Py_GIL_DISABLED) builds.
+ */
+static PyObject *
+gjp_lobatto_dlpack(PyObject *module, PyObject *args, PyObject *kwargs)
+{
+    static char *kwlist[] = {"npts", "method", NULL};
+    Py_ssize_t npts_ss = 0;
+    const char *method = NULL;
+    PyObject *method_obj = Py_None;
+    PyObject *method_bytes = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "n|O:lobatto_dlpack", kwlist, &npts_ss,
+                                     &method_obj))
+        return NULL;
+
+    if (npts_ss < 2 || npts_ss > (Py_ssize_t)INT_MAX ||
+        (size_t)npts_ss > (size_t)PY_SSIZE_T_MAX / sizeof(double)) {
+        return gjp_set_error(module, GJP_ERR_NPTS, NULL);
+    }
+
+    if (gjp_parse_method(method_obj, &method, &method_bytes) < 0)
+        return NULL;
+
+    int npts = (int)npts_ss;
+    size_t nbytes = (size_t)npts_ss * sizeof(double);
+    double *x = (double *)gjp_aligned64_alloc(nbytes);
+    double *w = (double *)gjp_aligned64_alloc(nbytes);
+    if (!x || !w) {
+        gjp_aligned64_free(x);
+        gjp_aligned64_free(w);
+        Py_XDECREF(method_bytes);
+        return PyErr_NoMemory();
+    }
+
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_lobatto_rule_c(npts, x, w, method ? method : "");
+    Py_END_ALLOW_THREADS
+
+    if (status != GJP_OK) {
+        gjp_aligned64_free(x);
+        gjp_aligned64_free(w);
+        PyObject *err = gjp_set_error(module, status, method && method[0] ? method : "auto");
+        Py_XDECREF(method_bytes);
+        return err;
+    }
+    Py_XDECREF(method_bytes);
+
+    gjp_module_state *st = gjp_state(module);
+    PyObject *x_buf = gjp_dlpack_buf_new(st->buf_type, x, npts_ss);
+    if (!x_buf) {
+        gjp_aligned64_free(w);
+        return NULL;
+    }
+    PyObject *w_buf = gjp_dlpack_buf_new(st->buf_type, w, npts_ss);
+    if (!w_buf) {
+        Py_DECREF(x_buf);
+        return NULL;
+    }
+
+    PyObject *pair = PyTuple_Pack(2, x_buf, w_buf);
+    Py_DECREF(x_buf);
+    Py_DECREF(w_buf);
+    return pair;
+}
+
+/*
+ * lobatto_buf(npts, method=None) -> (nodes: bytearray, weights: bytearray)
+ * Zero-boxing IEEE-754 binary64 buffer output (Stable ABI + free-threaded safe).
+ */
+static PyObject *
+gjp_lobatto_buf(PyObject *module, PyObject *args, PyObject *kwargs)
+{
+    static char *kwlist[] = {"npts", "method", NULL};
+    Py_ssize_t npts_ss = 0;
+    const char *method = NULL;
+    PyObject *method_obj = Py_None;
+    PyObject *method_bytes = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "n|O:lobatto_buf", kwlist, &npts_ss,
+                                     &method_obj))
+        return NULL;
+
+    if (npts_ss < 2 || npts_ss > (Py_ssize_t)INT_MAX ||
+        (size_t)npts_ss > (size_t)PY_SSIZE_T_MAX / sizeof(double)) {
+        return gjp_set_error(module, GJP_ERR_NPTS, NULL);
+    }
+
+    if (gjp_parse_method(method_obj, &method, &method_bytes) < 0)
+        return NULL;
+
+    int npts = (int)npts_ss;
+    Py_ssize_t nbytes = npts_ss * (Py_ssize_t)sizeof(double);
+    PyObject *x_ba = PyByteArray_FromStringAndSize(NULL, nbytes);
+    PyObject *w_ba = PyByteArray_FromStringAndSize(NULL, nbytes);
+    if (!x_ba || !w_ba) {
+        Py_XDECREF(x_ba);
+        Py_XDECREF(w_ba);
+        Py_XDECREF(method_bytes);
+        return NULL;
+    }
+
+    char *x_raw = PyByteArray_AsString(x_ba);
+    char *w_raw = PyByteArray_AsString(w_ba);
+    int direct = (((uintptr_t)x_raw % sizeof(double)) == 0) &&
+                 (((uintptr_t)w_raw % sizeof(double)) == 0);
+    double *x = direct ? (double *)(void *)x_raw : (double *)PyMem_Malloc((size_t)nbytes);
+    double *w = direct ? (double *)(void *)w_raw : (double *)PyMem_Malloc((size_t)nbytes);
+    if (!x || !w) {
+        if (!direct) {
+            PyMem_Free(x);
+            PyMem_Free(w);
+        }
+        Py_DECREF(x_ba);
+        Py_DECREF(w_ba);
+        Py_XDECREF(method_bytes);
+        return PyErr_NoMemory();
+    }
+
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_lobatto_rule_c(npts, x, w, method ? method : "");
+    Py_END_ALLOW_THREADS
+
+    if (status != GJP_OK) {
+        if (!direct) {
+            PyMem_Free(x);
+            PyMem_Free(w);
+        }
+        Py_DECREF(x_ba);
+        Py_DECREF(w_ba);
+        PyObject *err = gjp_set_error(module, status, method && method[0] ? method : "auto");
+        Py_XDECREF(method_bytes);
+        return err;
+    }
+
+    if (!direct) {
+        memcpy(x_raw, x, (size_t)nbytes);
+        memcpy(w_raw, w, (size_t)nbytes);
+        PyMem_Free(x);
+        PyMem_Free(w);
+    }
+    Py_XDECREF(method_bytes);
+
+    PyObject *pair = PyTuple_Pack(2, x_ba, w_ba);
+    Py_DECREF(x_ba);
+    Py_DECREF(w_ba);
+    return pair;
+}
+
 static PyMethodDef gjp_methods[] = {
     {"rule_dlpack", (PyCFunction)gjp_rule_dlpack, METH_VARARGS | METH_KEYWORDS,
      "rule_dlpack(npts, alpha, beta, method=None) -> (DLPackBuffer, DLPackBuffer)\n"
@@ -1460,6 +1615,12 @@ static PyMethodDef gjp_methods[] = {
     {"rule_buf", (PyCFunction)gjp_rule_buf, METH_VARARGS | METH_KEYWORDS,
      "rule_buf(npts, alpha, beta, method=None) -> (nodes_ba, weights_ba)\n"
      "Zero-boxing binary64 bytearray output for gauss_jacobi_rule_c."},
+    {"lobatto_dlpack", (PyCFunction)gjp_lobatto_dlpack, METH_VARARGS | METH_KEYWORDS,
+     "lobatto_dlpack(npts, method=None) -> (DLPackBuffer, DLPackBuffer)\n"
+     "Zero-copy 64-byte aligned DLPack v1.0 / v0.8 output for gauss_lobatto_rule_c."},
+    {"lobatto_buf", (PyCFunction)gjp_lobatto_buf, METH_VARARGS | METH_KEYWORDS,
+     "lobatto_buf(npts, method=None) -> (nodes_ba, weights_ba)\n"
+     "Zero-boxing binary64 bytearray output for gauss_lobatto_rule_c."},
     {"scale", (PyCFunction)gjp_scale, METH_VARARGS | METH_KEYWORDS,
      "scale(nodes, weights, alpha, beta, a, b) -> (nodes, weights)\n"
      "Map [-1, 1] nodes/weights onto [a, b] via gauss_jacobi_scale_c."},

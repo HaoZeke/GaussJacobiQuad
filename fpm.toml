@@ -24,12 +24,12 @@ auto-executables = true
 auto-tests = true
 auto-examples = true
 module-naming = false
-# Links -lrgsafemath_f90 -lrgsafemath -llapacke -lopenblas.
+# Links -lrgsafemath_f90 -lrgsafemath -llapacke -lopenblas -lpthread -ldl -lm.
 # Pass -I<rgsafemath-mod-dir> via --flag and -L<rgsafemath-lib-dir> via
 # --link-flag when rgsafemath is not installed on default compiler paths.
 # A liblapacke symlink to libopenblas works only when that OpenBLAS exports
-# LAPACKE_* symbols.
-link = ["rgsafemath_f90", "rgsafemath", "lapacke", "openblas"]
+# LAPACKE_* symbols. pthread/dl/m satisfy librgsafemath.a on older glibc sysroots.
+link = ["rgsafemath_f90", "rgsafemath", "lapacke", "openblas", "pthread", "dl", "m"]
 external-modules = ["rgsafemath"]
 
 # Install static library + .mod files (not only executables) for fpm consumers.

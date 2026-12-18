@@ -8,9 +8,10 @@
 // -----------------------------------------------------------------------------
 // END_HEADER
 /**
- * GaussJacobiQuad — C/C++ interface
+ * GaussJacobiQuad - C/C++ interface
  *
- * Preferred entry: gauss_jacobi_rule_c (by-value scalars, optional method, status).
+ * Preferred entries: gauss_jacobi_rule_c and gauss_lobatto_rule_c
+ * (by-value scalars, optional method, status).
  * Legacy per-method wrappers remain for ABI stability.
  *
  * Methods: auto (NULL / "" / "auto"), rec, gw, algo665, algo665_dc, sturm, glr, bogaert
@@ -36,14 +37,35 @@ enum gjp_status {
 
 /**
  * Single dispatch (implemented in Fortran via ISO_C_BINDING).
- * @param method  NULL, "", or "auto" → select_method_auto policy
+ * @param npts Number of nodes. Non-positive values return GJP_ERR_NPTS.
+ * @param alpha Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_ALPHA.
+ * @param beta Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_BETA.
+ * @param x Node buffer of length npts. NULL with npts > 0 returns GJP_ERR_NPTS
+ *        and does not write.
+ * @param wts Weight buffer of length npts. NULL with npts > 0 returns
+ *        GJP_ERR_NPTS and does not write.
+ * @param method NULL, "", or "auto" -> select_method_auto policy.
  * @return GJP_OK or GJP_ERR_* (does not abort on policy errors).
- *         NULL x or wts with npts > 0 returns GJP_ERR_NPTS without writing.
- *         Non-finite alpha/beta return GJP_ERR_ALPHA/GJP_ERR_BETA.
  *         Non-finite computed nodes or weights return GJP_ERR_BOUNDS.
  */
 int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts,
                         const char *method);
+
+/**
+ * n-point Gauss-Lobatto-Legendre rule on [-1, 1] (n >= 2).
+ * Exact for polynomials of degree <= 2*n - 3. Endpoints are -1 and 1.
+ * Interior nodes are the Gauss-Jacobi rule with alpha = beta = 1.
+ * @param npts Number of nodes. Values below 2 return GJP_ERR_NPTS.
+ * @param x Node buffer of length npts. NULL with npts >= 2 returns
+ *        GJP_ERR_NPTS and does not write.
+ * @param wts Weight buffer of length npts. NULL with npts >= 2 returns
+ *        GJP_ERR_NPTS and does not write.
+ * @param method NULL, "", or "auto" selects the interior Jacobi policy.
+ *        Same names as gauss_jacobi_rule_c.
+ * @return GJP_OK, or GJP_ERR_NPTS / GJP_ERR_METHOD (and the Jacobi status
+ *         for a rejected interior method, including GJP_ERR_BOGAERT_AB).
+ */
+int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method);
 
 /**
  * Map nodes and weights from [-1, 1] to [a, b] in place.
@@ -53,6 +75,13 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
  * fl((b-a)/2). A half-width that flushes to zero is treated as 2**-1075.
  * x = -1 is exactly a and x = 1 is exactly b.
  * That power integrates (b-t)^alpha * (t-a)^beta * f(t) on [a, b].
+ * @param npts Number of nodes. Non-positive values return GJP_ERR_NPTS.
+ * @param alpha Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_ALPHA.
+ * @param beta Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_BETA.
+ * @param a Left endpoint of the target interval.
+ * @param b Right endpoint of the target interval. Requires finite a < b.
+ * @param x Node buffer of length npts, updated in place.
+ * @param wts Weight buffer of length npts, updated in place.
  * @return GJP_OK, or GJP_ERR_NPTS / GJP_ERR_ALPHA / GJP_ERR_BETA / GJP_ERR_BOUNDS.
  *         Non-finite alpha or beta is ALPHA/BETA. Non-finite a or b, a
  *         non-finite half-width, or a non-finite scaled node or weight,
@@ -64,17 +93,51 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
 int gauss_jacobi_scale_c(int npts, double alpha, double beta, double a, double b,
                          double *x, double *wts);
 
-/** Human-readable status (static string). */
+/**
+ * Human-readable status (static string).
+ * @param status A gjp_status value.
+ * @return Pointer to a static string. Never NULL.
+ */
 const char *gjp_status_string(int status);
 
 /**
  * Legacy dispatcher: pointer scalars; prints and exits on error (old CLI path).
+ * @param npts Pointer to the number of nodes.
+ * @param alpha Pointer to the Jacobi alpha parameter.
+ * @param beta Pointer to the Jacobi beta parameter.
+ * @param x Node buffer of length *npts.
+ * @param wts Weight buffer of length *npts.
+ * @param method Method name. NULL is treated as "auto".
  */
 void gauss_jacobi_c(int *npts, double *alpha, double *beta, double x[], double wts[],
                     const char *method);
 
+/**
+ * Legacy recurrence-method wrapper. Pointer scalars; no status return.
+ * @param npts Pointer to the number of nodes.
+ * @param alpha Pointer to the Jacobi alpha parameter.
+ * @param beta Pointer to the Jacobi beta parameter.
+ * @param x Node buffer of length *npts.
+ * @param wts Weight buffer of length *npts.
+ */
 void gauss_jacobi_rec_c(int *npts, double *alpha, double *beta, double x[], double wts[]);
+/**
+ * Legacy Golub-Welsch wrapper. Pointer scalars; no status return.
+ * @param npts Pointer to the number of nodes.
+ * @param alpha Pointer to the Jacobi alpha parameter.
+ * @param beta Pointer to the Jacobi beta parameter.
+ * @param x Node buffer of length *npts.
+ * @param wts Weight buffer of length *npts.
+ */
 void gauss_jacobi_gw_c(int *npts, double *alpha, double *beta, double x[], double wts[]);
+/**
+ * Legacy Algorithm 655 wrapper. Pointer scalars; no status return.
+ * @param npts Pointer to the number of nodes.
+ * @param alpha Pointer to the Jacobi alpha parameter.
+ * @param beta Pointer to the Jacobi beta parameter.
+ * @param x Node buffer of length *npts.
+ * @param wts Weight buffer of length *npts.
+ */
 void gauss_jacobi_algo665_c(int *npts, double *alpha, double *beta, double x[], double wts[]);
 
 #ifdef __cplusplus

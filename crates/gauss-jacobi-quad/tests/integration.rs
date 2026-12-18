@@ -8,7 +8,9 @@
 // -----------------------------------------------------------------------------
 // END_HEADER
 //! Integration tests require a built libgjp_cinterp (set GJP_CINTERP).
-use gauss_jacobi_quad::{gauss_jacobi, gauss_jacobi_method_str, Method};
+use gauss_jacobi_quad::{
+    Error, Method, Status, gauss_jacobi, gauss_jacobi_method_str, gauss_lobatto,
+};
 
 #[test]
 fn bogaert_and_auto_agree_legendre() {
@@ -522,4 +524,65 @@ fn dlpack_rejects_bad_tensors() {
     let err = gauss_jacobi_scale_dlpack(&neg, &neg, 0.0, 0.0, 0.0, 1.0).unwrap_err();
     assert!(err.to_string().contains("non-negative"), "{err}");
     drop(neg);
+}
+
+#[test]
+fn lobatto_endpoints_odd_moment_and_small_n() {
+    for &n in &[2usize, 3, 4, 8, 64] {
+        let (x, w) = gauss_lobatto(n, Method::Auto).unwrap();
+        assert_eq!(x.len(), n);
+        assert_eq!(w.len(), n);
+        assert_eq!(x[0], -1.0);
+        assert_eq!(x[n - 1], 1.0);
+        assert!(x.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(w.iter().all(|wi| wi.is_finite() && *wi > 0.0));
+        let sum: f64 = w.iter().sum();
+        assert!((sum - 2.0).abs() < 1e-10, "n={n} sum={sum}");
+        for i in 0..n / 2 {
+            assert!((x[i] + x[n - 1 - i]).abs() < 1e-12);
+            assert!((w[i] - w[n - 1 - i]).abs() < 1e-12);
+        }
+        let p = (2 * n - 3) as i32;
+        let quad: f64 = x.iter().zip(w.iter()).map(|(xi, wi)| wi * xi.powi(p)).sum();
+        assert!(quad.abs() < 1e-8, "n={n} p={p} quad={quad}");
+    }
+
+    let (x, w) = gauss_lobatto(3, Method::Rec).unwrap();
+    assert!(x[1].abs() < 1e-12);
+    assert!((w[0] - 1.0 / 3.0).abs() < 1e-12);
+    assert!((w[1] - 4.0 / 3.0).abs() < 1e-12);
+
+    let (x, w) = gauss_lobatto(4, Method::Glr).unwrap();
+    let s = 0.2_f64.sqrt();
+    assert!((x[1] + s).abs() < 1e-12);
+    assert!((x[2] - s).abs() < 1e-12);
+    assert!((w[0] - 1.0 / 6.0).abs() < 1e-12);
+    assert!((w[1] - 5.0 / 6.0).abs() < 1e-12);
+
+    let (xa, wa) = gauss_lobatto(8, Method::Auto).unwrap();
+    let (xr, wr) = gauss_lobatto(8, Method::Rec).unwrap();
+    for i in 0..8 {
+        assert!((xa[i] - xr[i]).abs() < 1e-11);
+        assert!((wa[i] - wr[i]).abs() < 1e-11);
+    }
+
+    for &n in &[0usize, 1] {
+        let err = gauss_lobatto(n, Method::Auto).unwrap_err();
+        let text = err.to_string();
+        match err {
+            Error::Lobatto { status, .. } => assert_eq!(status, Status::ErrNpts),
+            other => panic!("n={n} reported as {other}: {text}"),
+        }
+        assert!(text.contains("gauss_lobatto_rule_c"), "{text}");
+    }
+}
+
+#[cfg(feature = "dlpack")]
+#[test]
+fn lobatto_dlpack_shape() {
+    use gauss_jacobi_quad::gauss_lobatto_dlpack;
+
+    let (x, w) = gauss_lobatto_dlpack(8, Method::Auto).unwrap();
+    assert_eq!(x.shape(), &[8]);
+    assert_eq!(w.shape(), &[8]);
 }

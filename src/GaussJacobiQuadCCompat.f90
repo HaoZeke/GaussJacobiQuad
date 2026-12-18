@@ -23,11 +23,13 @@ use gjp_sturm, only: gauss_jacobi_sturm
 use gjp_glr, only: gauss_jacobi_glr
 use gjp_bogaert, only: gauss_jacobi_bogaert, bogaert_min_n
 use gjp_auto, only: select_method_auto
+use gjp_lobatto, only: gauss_lobatto_rule
 use gjp_types, only: dp, GJP_ERR_BOUNDS
 implicit none
 
 private
 public :: gauss_jacobi_rule_c
+public :: gjp_lobatto_f
 public :: gauss_jacobi_rec_c, gauss_jacobi_gw_c, gauss_jacobi_algo665_c
 public :: GJP_ERR_BOUNDS
 
@@ -42,6 +44,14 @@ integer(c_int), parameter, public :: GJP_ERR_BOGAERT_N = 6_c_int
 contains
 
 !> Single C entry. =method_c= is a NUL-terminated C string; empty or "auto" selects policy.
+!>
+!> @param npts Number of nodes. Non-positive values return GJP_ERR_NPTS.
+!> @param alpha Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_ALPHA.
+!> @param beta Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_BETA.
+!> @param x Nodes, length npts.
+!> @param wts Weights, length npts.
+!> @param method_c NUL-terminated method. Empty or "auto" selects the policy.
+!> @return GJP_OK or a GJP_ERR_* status. Does not stop the program.
 function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status) &
     bind(C, name="gjp_rule_f")
     integer(c_int), intent(in), value :: npts
@@ -88,6 +98,44 @@ function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status)
 
     status = dispatch_method(int(npts), real(alpha, dp), real(beta, dp), x, wts, m)
 end function gauss_jacobi_rule_c
+
+!> Gauss-Lobatto-Legendre C ABI. method_code is a NUL-terminated method name.
+!>
+!> @param npts Number of nodes. Values below 2 return GJP_ERR_NPTS.
+!> @param method_code NUL-terminated method. Empty or "auto" selects the policy.
+!> @param x Nodes, length npts.
+!> @param wts Weights, length npts.
+!> @return GJP_OK, GJP_ERR_NPTS, GJP_ERR_METHOD, or a Jacobi status code.
+function gjp_lobatto_f(npts, method_code, x, wts) result(status) &
+    bind(C, name="gjp_lobatto_f")
+    integer(c_int), intent(in), value :: npts
+    character(kind=c_char), intent(in) :: method_code(*)
+    real(c_double), intent(out) :: x(npts), wts(npts)
+    integer(c_int) :: status
+    character(len=:), allocatable :: m
+    integer :: i, nlen, st
+
+    if (npts < 2_c_int) then
+        status = GJP_ERR_NPTS
+        return
+    end if
+
+    nlen = 0
+    do i = 1, 64
+        if (method_code(i) == c_null_char) exit
+        nlen = nlen + 1
+    end do
+    if (nlen == 0) then
+        call gauss_lobatto_rule(int(npts), x, wts, ierr=st)
+    else
+        allocate (character(len=nlen) :: m)
+        do i = 1, nlen
+            m(i:i) = method_code(i)
+        end do
+        call gauss_lobatto_rule(int(npts), x, wts, method=m, ierr=st)
+    end if
+    status = int(st, c_int)
+end function gjp_lobatto_f
 
 integer(c_int) function dispatch_method(npts, alpha, beta, x, wts, method) result(status)
     integer, intent(in) :: npts

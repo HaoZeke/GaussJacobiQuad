@@ -31,6 +31,7 @@ from gauss_jacobi_quad import (
     gauss_jacobi_into,
     gauss_jacobi_scale,
     gauss_jacobi_scale_dlpack,
+    gauss_lobatto,
     status_string,
 )
 
@@ -853,3 +854,48 @@ def test_scale_handles_readonly_numpy_and_buffer_error(monkeypatch):
     assert xs4.flags.writeable and ws4.flags.writeable
     assert np.allclose(xs4, xref)
     assert np.allclose(ws4, wref)
+
+
+def test_gauss_lobatto_exactness_writable_and_dlpack(monkeypatch):
+    """Endpoints, even moments through degree 2n-4, and the NumPy/DLPack paths."""
+    import gauss_jacobi_quad as gj
+
+    for n in (2, 3, 4, 32, 100):
+        x, w = gauss_lobatto(n)
+        assert x.shape == (n,) and w.shape == (n,)
+        assert x[0] == pytest.approx(-1.0)
+        assert x[-1] == pytest.approx(1.0)
+        assert np.all(np.diff(x) > 0.0)
+        assert np.allclose(x, -x[::-1], rtol=0.0, atol=1e-15)
+        assert np.allclose(w, w[::-1], rtol=0.0, atol=1e-15)
+        assert float(np.sum(w)) == pytest.approx(2.0)
+        if n == 2:
+            assert np.allclose(w, [1.0, 1.0])
+        if n == 3:
+            assert np.allclose(x, [-1.0, 0.0, 1.0])
+            assert np.allclose(w, [1.0 / 3.0, 4.0 / 3.0, 1.0 / 3.0])
+        if n == 4:
+            s = 1.0 / math.sqrt(5.0)
+            assert np.allclose(x, [-1.0, -s, s, 1.0])
+            assert np.allclose(w, [1.0 / 6.0, 5.0 / 6.0, 5.0 / 6.0, 1.0 / 6.0])
+        max_even = 2 * n - 4
+        atol = 1e-10 if n <= 32 else 1e-5
+        for p in range(0, max_even + 1, 2):
+            exact = 2.0 / (p + 1)
+            quad = float(np.dot(w, np.power(x, p)))
+            assert abs(quad - exact) <= atol * max(1.0, abs(exact)), (n, p, quad, exact)
+
+    with pytest.raises(ValueError):
+        gauss_lobatto(1)
+
+    for kwargs in ({"xp": np}, {"xp": np, "device": "cpu"}):
+        x, w = gauss_lobatto(8, **kwargs)
+        _assert_writable_f64(x, w, 8)
+
+    monkeypatch.setattr(gj, "_NUMPY_DLPACK_WRITABLE", False)
+    x, w = gauss_lobatto(8, xp=np)
+    _assert_writable_f64(x, w, 8)
+
+    xb, wb = gauss_lobatto(8, xp="dlpack")
+    assert isinstance(xb, DLPackBuffer) and isinstance(wb, DLPackBuffer)
+    assert int(xb.size) == 8 and int(wb.size) == 8

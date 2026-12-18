@@ -8,7 +8,7 @@
 // -----------------------------------------------------------------------------
 // END_HEADER
 //! Safe Rust bindings to **GaussJacobiQuad** via the C ABI
-//! (`gauss_jacobi_rule_c` in `libgjp_cinterp`).
+//! (`gauss_jacobi_rule_c` and `gauss_lobatto_rule_c` in `libgjp_cinterp`).
 //!
 //! The quadrature math stays in Fortran; this crate only marshals arrays and
 //! status codes. Build `libgjp_cinterp` with meson first, then point
@@ -111,6 +111,13 @@ pub enum Error {
         msg: &'static str,
         method: Option<String>,
     },
+    /// `gauss_lobatto_rule_c` returned a non-zero status, or `npts` was rejected.
+    #[error("gauss_lobatto_rule_c: {status:?} ({msg}) method={method:?}")]
+    Lobatto {
+        status: Status,
+        msg: &'static str,
+        method: Option<String>,
+    },
     /// `gauss_jacobi_scale_c` returned a non-zero status.
     #[error("gauss_jacobi_scale_c: {status:?} ({msg})")]
     Scale { status: Status, msg: &'static str },
@@ -164,6 +171,13 @@ extern "C" {
         npts: c_int,
         alpha: c_double,
         beta: c_double,
+        x: *mut c_double,
+        wts: *mut c_double,
+        method: *const c_char,
+    ) -> c_int;
+
+    fn gauss_lobatto_rule_c(
+        npts: c_int,
         x: *mut c_double,
         wts: *mut c_double,
         method: *const c_char,
@@ -236,6 +250,45 @@ pub fn gauss_jacobi(
     let status = Status::from(st);
     if status != Status::Ok {
         return Err(Error::Library {
+            status,
+            msg: status.message(),
+            method: method.as_c_str().map(str::to_string),
+        });
+    }
+    Ok((x, w))
+}
+
+/// Compute Gauss-Lobatto-Legendre nodes and weights on `[-1, 1]`.
+///
+/// `npts` must be at least 2. The rule is exact for polynomials of degree
+/// `<= 2*npts - 3`. Endpoints are `-1` and `1`. Interior nodes are the
+/// Gauss-Jacobi rule with `alpha = beta = 1`, so [`Method::Auto`] is the
+/// same O(n) policy as [`gauss_jacobi`].
+#[cfg(feature = "native")]
+pub fn gauss_lobatto(npts: usize, method: Method) -> Result<(Vec<f64>, Vec<f64>), Error> {
+    if npts < 2 || npts > i32::MAX as usize {
+        return Err(Error::Lobatto {
+            status: Status::ErrNpts,
+            msg: "npts must be at least 2 and fit in a C int",
+            method: method.as_c_str().map(str::to_string),
+        });
+    }
+    let mut x = vec![0.0_f64; npts];
+    let mut w = vec![0.0_f64; npts];
+    let c_method: Option<CString> = match method.as_c_str() {
+        None => None,
+        Some(s) => Some(CString::new(s)?),
+    };
+    let method_ptr = match c_method.as_ref() {
+        Some(value) => value.as_ptr(),
+        None => ptr::null(),
+    };
+    let st = unsafe {
+        gauss_lobatto_rule_c(npts as c_int, x.as_mut_ptr(), w.as_mut_ptr(), method_ptr)
+    };
+    let status = Status::from(st);
+    if status != Status::Ok {
+        return Err(Error::Lobatto {
             status,
             msg: status.message(),
             method: method.as_c_str().map(str::to_string),
@@ -553,6 +606,17 @@ pub fn gauss_jacobi_dlpack(
     method: Method,
 ) -> Result<(dlpk::DLPackTensor, dlpk::DLPackTensor), Error> {
     let (x, w) = gauss_jacobi(npts, alpha, beta, method)?;
+    Ok((vec_to_dlpack(x)?, vec_to_dlpack(w)?))
+}
+
+/// Compute Gauss-Lobatto-Legendre nodes and weights and return zero-copy owned
+/// DLPack v1.0 CPU tensors (`dlpk::DLPackTensor`).
+#[cfg(all(feature = "native", feature = "dlpack"))]
+pub fn gauss_lobatto_dlpack(
+    npts: usize,
+    method: Method,
+) -> Result<(dlpk::DLPackTensor, dlpk::DLPackTensor), Error> {
+    let (x, w) = gauss_lobatto(npts, method)?;
     Ok((vec_to_dlpack(x)?, vec_to_dlpack(w)?))
 }
 

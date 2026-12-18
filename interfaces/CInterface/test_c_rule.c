@@ -65,6 +65,128 @@ static int check_case(int n, double alpha, double beta, const char *method, doub
     return 0;
 }
 
+static int check_lobatto_one(int n, const char *method) {
+    double *x = NULL;
+    double *w = NULL;
+    int i, p, k, rc = 0;
+    int st;
+    double wsum = 0.0, quad = 0.0, tol;
+
+    x = (double *)malloc((size_t)n * sizeof(double));
+    w = (double *)malloc((size_t)n * sizeof(double));
+    if (!x || !w) {
+        fprintf(stderr, "lobatto malloc failed\n");
+        free(x);
+        free(w);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(n, x, w, method);
+    if (st != GJP_OK) {
+        fprintf(stderr, "lobatto n=%d status=%d (%s)\n", n, st, gjp_status_string(st));
+        free(x);
+        free(w);
+        return 1;
+    }
+    if (x[0] != -1.0 || x[n - 1] != 1.0) {
+        fprintf(stderr, "lobatto endpoints n=%d x0=%g xn=%g\n", n, x[0], x[n - 1]);
+        rc = 1;
+    }
+    for (i = 0; i < n; ++i) {
+        if (!(w[i] > 0.0) || !isfinite(x[i]) || !isfinite(w[i])) {
+            fprintf(stderr, "lobatto bad value n=%d i=%d x=%g w=%g\n", n, i, x[i], w[i]);
+            rc = 1;
+            break;
+        }
+        wsum += w[i];
+    }
+    tol = (n >= 64) ? 1e-10 : 1e-12;
+    if (fabs(wsum - 2.0) > tol) {
+        fprintf(stderr, "lobatto sum(w) n=%d got %.16e\n", n, wsum);
+        rc = 1;
+    }
+    p = 2 * n - 3;
+    for (i = 0; i < n; ++i) {
+        double t = 1.0;
+        for (k = 0; k < p; ++k)
+            t *= x[i];
+        quad += w[i] * t;
+    }
+    if (fabs(quad) > 1e-8) {
+        fprintf(stderr, "lobatto moment x^%d n=%d quad=%.3e\n", p, n, quad);
+        rc = 1;
+    }
+    if (n == 2 && (w[0] != 1.0 || w[1] != 1.0)) {
+        fprintf(stderr, "lobatto n=2 weights %g %g\n", w[0], w[1]);
+        rc = 1;
+    }
+    if (n == 3) {
+        if (fabs(x[1]) > 1e-12 || fabs(w[0] - 1.0 / 3.0) > 1e-12 ||
+            fabs(w[1] - 4.0 / 3.0) > 1e-12 || fabs(w[2] - 1.0 / 3.0) > 1e-12) {
+            fprintf(stderr, "lobatto n=3 classical mismatch\n");
+            rc = 1;
+        }
+    }
+    if (n == 4) {
+        double s = sqrt(0.2);
+        if (fabs(x[1] + s) > 1e-12 || fabs(x[2] - s) > 1e-12 ||
+            fabs(w[0] - 1.0 / 6.0) > 1e-12 || fabs(w[1] - 5.0 / 6.0) > 1e-12) {
+            fprintf(stderr, "lobatto n=4 classical mismatch x1=%g w0=%g w1=%g\n", x[1], w[0],
+                    w[1]);
+            rc = 1;
+        }
+    }
+    printf("C lobatto n=%d sum(w)=%.6e moment=%.3e\n", n, wsum, quad);
+    free(x);
+    free(w);
+    return rc;
+}
+
+static int check_lobatto_errors(void) {
+    double x[4] = {1.0, 2.0, 3.0, 4.0};
+    double w[4] = {5.0, 6.0, 7.0, 8.0};
+    double xc[4], wc[4];
+    int st;
+
+    memcpy(xc, x, sizeof x);
+    memcpy(wc, w, sizeof w);
+    st = gauss_lobatto_rule_c(1, x, w, "auto");
+    if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto n=1 st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(0, x, w, "auto");
+    if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto n=0 st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(-3, x, w, NULL);
+    if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto n<0 st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(4, NULL, w, "auto");
+    if (st != GJP_ERR_NPTS || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto NULL x st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(4, x, NULL, "auto");
+    if (st != GJP_ERR_NPTS || memcmp(x, xc, sizeof x)) {
+        fprintf(stderr, "FAIL lobatto NULL w st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(4, x, w, "no-such-method");
+    if (st != GJP_ERR_METHOD || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto bad method st=%d\n", st);
+        return 1;
+    }
+    st = gauss_lobatto_rule_c(4, x, w, "bogaert");
+    if (st != GJP_ERR_BOGAERT_AB || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+        fprintf(stderr, "FAIL lobatto bogaert st=%d\n", st);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     int rc = 0;
     /* auto Legendre -> bogaert */
@@ -572,6 +694,14 @@ int main(void) {
                 rc = 1;
             }
         }
+    }
+    {
+        static const int ns[] = {2, 3, 4, 8, 64, 128};
+        int i;
+        for (i = 0; i < 6; ++i)
+            rc |= check_lobatto_one(ns[i], "auto");
+        rc |= check_lobatto_one(4, NULL);
+        rc |= check_lobatto_errors();
     }
     if (rc == 0)
         printf("test_c_rule PASSED\n");
