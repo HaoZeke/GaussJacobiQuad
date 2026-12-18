@@ -41,10 +41,20 @@ status_string = _core.status_string
 # kDLCPU (1), kDLCUDAHost (3), kDLROCMHost (11), kDLCUDAManaged (13).
 _HOST_DLPACK_DEVICE_TYPES = frozenset((1, 3, 11, 13))
 
-# NumPy >= 2.0 imports DLPack v1.0 ("dltensor_versioned") as writable zero-copy.
-_NUMPY_DLPACK_V1 = (
-    hasattr(np, "from_dlpack") and int(np.__version__.split(".", 1)[0]) >= 2
-)
+
+def _numpy_version_tuple() -> Tuple[int, int]:
+    parts = np.__version__.split(".")
+    try:
+        return (int(parts[0]), int(parts[1]))
+    except (IndexError, ValueError):
+        return (0, 0)
+
+
+# NumPy >= 2.3 imports DLPack v1.0 ("dltensor_versioned", flags=0) as a
+# writable zero-copy ndarray. Older NumPy (1.22..2.2) marks from_dlpack views
+# read-only, so the default NumPy fast path uses _core.rule_buf / writable
+# conversion there to preserve x.flags.writeable.
+_NUMPY_DLPACK_WRITABLE = hasattr(np, "from_dlpack") and _numpy_version_tuple() >= (2, 3)
 
 
 def _is_cpu_device(device: Any) -> bool:
@@ -291,7 +301,7 @@ def gauss_jacobi(
     nodes, weights : 1-D float64 array/tensor of shape (npts,)
     """
     if xp is None and device is None:
-        if _NUMPY_DLPACK_V1:
+        if _NUMPY_DLPACK_WRITABLE:
             x_buf, w_buf = _core.rule_dlpack(
                 int(npts), float(alpha), float(beta), method
             )
@@ -379,7 +389,7 @@ def gauss_jacobi_scale(
             raise TypeError("nodes and weights must be 1-d sequences")
         if x_arr.shape != w_arr.shape:
             raise ValueError("nodes and weights must have the same length")
-        if _NUMPY_DLPACK_V1 or hasattr(x_arr, "__dlpack__"):
+        if _NUMPY_DLPACK_WRITABLE or hasattr(x_arr, "__dlpack__"):
             x_buf, w_buf = _core.scale_dlpack(
                 x_arr,
                 w_arr,
@@ -401,8 +411,8 @@ def gauss_jacobi_scale(
                 w_ba, dtype=np.float64
             )
 
-    if out_xp is None and device is None and not _NUMPY_DLPACK_V1:
-        # Preserve writable NumPy ndarray contract on NumPy < 2.0
+    if out_xp is None and device is None and not _NUMPY_DLPACK_WRITABLE:
+        # Preserve writable NumPy ndarray contract on NumPy < 2.3
         return (
             np.array(np.from_dlpack(x_buf), dtype=np.float64, copy=True),
             np.array(np.from_dlpack(w_buf), dtype=np.float64, copy=True),

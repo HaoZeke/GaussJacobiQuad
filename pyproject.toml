@@ -39,7 +39,7 @@ test = ["pytest>=7"]
 [project.urls]
 Homepage = "https://github.com/HaoZeke/GaussJacobiQuad"
 Repository = "https://github.com/HaoZeke/GaussJacobiQuad"
-Documentation = "https://github.com/HaoZeke/GaussJacobiQuad/tree/main/docs/orgmode"
+Documentation = "https://gjq.rgoswami.me/"
 "Bug Tracker" = "https://github.com/HaoZeke/GaussJacobiQuad/issues"
 
 [project.scripts]

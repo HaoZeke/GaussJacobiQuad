@@ -277,22 +277,27 @@ def test_dlpack_v1_zero_copy_alignment_and_lifetime():
     assert (xb.data_ptr % 64) == 0 and (wb.data_ptr % 64) == 0
     assert "DLPackBuffer" in repr(xb)
 
-    # Zero-copy import into NumPy via DLPack v1.0 preserves pointer and writability
+    # Zero-copy import into NumPy via DLPack preserves pointer identity
+    np_ver = tuple(int(p) for p in np.__version__.split(".")[:2])
     x_np = np.from_dlpack(xb)
     w_np = np.from_dlpack(wb)
     assert x_np.__array_interface__["data"][0] == xb.data_ptr
     assert w_np.__array_interface__["data"][0] == wb.data_ptr
-    assert x_np.flags.writeable and w_np.flags.writeable
+    # NumPy >= 2.3 preserves DLPack v1.0 writability (flags == 0)
+    if np_ver >= (2, 3):
+        assert x_np.flags.writeable and w_np.flags.writeable
 
     # Explicit copy=True produces a distinct pointer with identical data
-    x_copy = np.from_dlpack(xb, copy=True)
-    assert x_copy.__array_interface__["data"][0] != xb.data_ptr
-    assert np.array_equal(x_copy, x_np)
+    if np_ver >= (2, 1):
+        x_copy = np.from_dlpack(xb, copy=True)
+        assert x_copy.__array_interface__["data"][0] != xb.data_ptr
+        assert np.array_equal(x_copy, x_np)
 
-    # Unconsumed v1.0 and v0.8 capsules must clean up cleanly without leaks
+    # Unconsumed v1.0 (zero-copy and copy=True) and v0.8 capsules clean up cleanly
     cap_v1 = xb.__dlpack__(max_version=(1, 0))
+    cap_v1_copy = xb.__dlpack__(max_version=(1, 0), copy=True)
     cap_v0 = xb.__dlpack__()
-    del cap_v1, cap_v0
+    del cap_v1, cap_v1_copy, cap_v0
 
     # Direct Python instantiation must be disallowed
     with pytest.raises(TypeError):
