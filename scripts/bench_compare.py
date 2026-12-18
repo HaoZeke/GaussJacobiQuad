@@ -274,7 +274,7 @@ def _bind_cinterp(path: Path) -> ctypes.CDLL | None:
 
 
 def _core_shared_candidates() -> List[Path]:
-    """Installed _core shared library paths. Used only when the C ABI symbol is exported."""
+    """Installed _core shared library paths (only if the C ABI symbol is exported)."""
     try:
         import gauss_jacobi_quad._core as core
     except Exception:
@@ -668,8 +668,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     print("\n=== Gauss-Legendre (alpha=0, beta=0) [median us] ===", flush=True)
     print(
-        f"{'n':>7} {'C_ABI':>11} {'GJQ(auto)':>11} {'SciPy(leg)':>11} {'vs_SP_leg':>10} "
-        f"{'NumPy(leg)':>11} {'vs_NP':>10} {'SciPy(jac)':>11} "
+        f"{'n':>7} {'C_ABI':>11} {'GJQ(auto)':>11} {'SciPy(leg)':>11} "
+        f"{'vs_SP_leg':>10} {'NumPy(leg)':>11} {'vs_NP':>10} {'SciPy(jac)':>11} "
         f"{'vs_SP_jac':>10} {'GW(dsteqr)':>11} {'vs_GW':>10}"
     )
     for r in leg_rows:

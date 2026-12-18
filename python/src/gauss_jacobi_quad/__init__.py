@@ -224,10 +224,8 @@ def _check_host_dlpack_device(
 
 def _numpy_from_dlpack_producer(obj: Any) -> np.ndarray:
     """Turn a ``__dlpack__`` object NumPy cannot array-cast into an ndarray."""
-    if hasattr(np, "from_dlpack"):
-        return np.from_dlpack(obj)
-    if isinstance(obj, DLPackBuffer):
-        return _copy_dlpack_buffer(obj)
+    if isinstance(obj, DLPackBuffer) or hasattr(np, "from_dlpack"):
+        return _writable_numpy_from_dlpack(obj)
     raise TypeError(
         "cannot convert DLPack producer to an array without numpy.from_dlpack"
     )
@@ -507,9 +505,9 @@ def gauss_jacobi_scale(
                 float(a),
                 float(b),
             )
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, BufferError) as exc:
             msg = str(exc)
-            # Re-raise contract errors; only coerce dtype/striding mismatches
+            # Re-raise contract errors; coerce dtype, stride, or readonly export cases
             if (
                 "silent GPU-to-CPU" in msg
                 or "same length" in msg
@@ -525,7 +523,12 @@ def gauss_jacobi_scale(
             raise TypeError("nodes and weights must be 1-d sequences")
         if x_arr.shape != w_arr.shape:
             raise ValueError("nodes and weights must have the same length")
-        if hasattr(x_arr, "__dlpack__") and hasattr(w_arr, "__dlpack__"):
+        if (
+            hasattr(x_arr, "__dlpack__")
+            and hasattr(w_arr, "__dlpack__")
+            and x_arr.flags.writeable
+            and w_arr.flags.writeable
+        ):
             x_buf, w_buf = _core.scale_dlpack(
                 x_arr,
                 w_arr,
@@ -535,7 +538,8 @@ def gauss_jacobi_scale(
                 float(b),
             )
         else:
-            # NumPy 1.20-1.21 arrays have no __dlpack__. Still honor xp/device.
+            # NumPy 1.20-1.21 has no __dlpack__, and NumPy < 2.1 raises
+            # BufferError exporting read-only arrays. Still honor xp/device.
             x_ba, w_ba = _core.scale_buf(
                 x_arr.tobytes(),
                 w_arr.tobytes(),

@@ -549,7 +549,7 @@ def _pycapsule(address, name):
 
 
 def _owned_tensor(arr, keep, c_int64, tensor_t):
-    """Build a DLTensor value. Nested ctypes structs are copies, so assign the result."""
+    """Build a DLTensor value (nested ctypes structs copy, so assign the result)."""
     import ctypes
 
     tensor = tensor_t()
@@ -809,3 +809,47 @@ def test_bad_dlpack_tuple_elements_are_rejected():
     disguised = _BadDevice((1 + (1 << 32), 0))
     with pytest.raises((ValueError, OverflowError)):
         core.rule_into_dlpack(4, 0.0, 0.0, disguised, w)
+
+
+def test_scale_handles_readonly_numpy_and_buffer_error(monkeypatch):
+    """Read-only NumPy inputs work on both NumPy >= 2.1 and NumPy < 2.1."""
+    import gauss_jacobi_quad as gjq
+
+    x, w = gauss_jacobi(8, 0.5, 0.25)
+    xref, wref = gauss_jacobi_scale(x, w, 0.5, 0.25, 0.0, 2.0)
+
+    x_ro = x.copy()
+    w_ro = w.copy()
+    x_ro.flags.writeable = False
+    w_ro.flags.writeable = False
+    xs, ws = gauss_jacobi_scale(x_ro, w_ro, 0.5, 0.25, 0.0, 2.0)
+    assert np.allclose(xs, xref)
+    assert np.allclose(ws, wref)
+
+    # Simulate NumPy < 2.1 raising BufferError on read-only __dlpack__ export
+    real_scale_dlpack = gjq._core.scale_dlpack
+
+    def _ro_rejecting_scale_dlpack(x_in, w_in, *args):
+        for arr in (x_in, w_in):
+            if isinstance(arr, np.ndarray) and not arr.flags.writeable:
+                raise BufferError("Cannot export readonly array via DLPack")
+        return real_scale_dlpack(x_in, w_in, *args)
+
+    monkeypatch.setattr(gjq._core, "scale_dlpack", _ro_rejecting_scale_dlpack)
+    monkeypatch.setattr(gjq, "_NUMPY_DLPACK_WRITABLE", False)
+
+    xs2, ws2 = gauss_jacobi_scale(x_ro, w_ro, 0.5, 0.25, 0.0, 2.0)
+    assert xs2.flags.writeable and ws2.flags.writeable
+    assert np.allclose(xs2, xref)
+    assert np.allclose(ws2, wref)
+
+    xb, _ = gauss_jacobi_dlpack(8, 0.5, 0.25)
+    xs3, ws3 = gauss_jacobi_scale(xb, w.tolist(), 0.5, 0.25, 0.0, 2.0)
+    assert isinstance(xs3, DLPackBuffer) and isinstance(ws3, DLPackBuffer)
+    assert np.allclose(np.from_dlpack(xs3), xref)
+    assert np.allclose(np.from_dlpack(ws3), wref)
+
+    xs4, ws4 = gauss_jacobi_scale(xb, w.tolist(), 0.5, 0.25, 0.0, 2.0, xp=np)
+    assert xs4.flags.writeable and ws4.flags.writeable
+    assert np.allclose(xs4, xref)
+    assert np.allclose(ws4, wref)
