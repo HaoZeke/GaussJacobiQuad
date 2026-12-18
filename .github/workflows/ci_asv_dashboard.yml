@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   asv-publish:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout source
@@ -96,7 +96,7 @@ jobs:
             --machine github-actions \
             --os "$(uname -s)" \
             --arch "$(uname -m)" \
-            --cpu "gha-ubuntu-22.04" \
+            --cpu "gha-ubuntu-x86_64" \
             --ram "0"
 
       - name: Run ASV on HEAD
@@ -114,6 +114,8 @@ jobs:
           fi
           SHA="$(git rev-parse HEAD)"
           asv run -E "existing:$(which python)" \
+            --machine github-actions \
+            --no-pull \
             --set-commit-hash "${SHA}" \
             --record-samples ${EXTRA}
 
