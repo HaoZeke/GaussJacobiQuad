@@ -38,6 +38,8 @@ TRACKER = (
 
 HEAD_EXTRA = (
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
+    '<link rel="icon" type="image/png" sizes="48x48" href="$relpath^favicon-48x48.png">\n'
+    '<link rel="apple-touch-icon" sizes="180x180" href="$relpath^apple-touch-icon.png">\n'
     '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi and '
     "Gauss-Lobatto-Legendre quadrature in modern Fortran, C, Python (DLPack), and Rust "
     'with certified rgsafemath accuracy.">\n'
@@ -47,7 +49,13 @@ HEAD_EXTRA = (
     '<meta property="og:type" content="website">\n'
     '<meta property="og:url" content="https://gjq.rgoswami.me/">\n'
     '<meta property="og:site_name" content="GaussJacobiQuad">\n'
-    '<meta name="twitter:card" content="summary">\n'
+    '<meta property="og:image" content="https://gjq.rgoswami.me/og-card.png">\n'
+    '<meta property="og:image:type" content="image/png">\n'
+    '<meta property="og:image:width" content="1200">\n'
+    '<meta property="og:image:height" content="630">\n'
+    '<meta property="og:image:alt" content="GaussJacobiQuad: O(n) Gauss-Jacobi quadrature">\n'
+    '<meta name="twitter:card" content="summary_large_image">\n'
+    '<meta name="twitter:image" content="https://gjq.rgoswami.me/og-card.png">\n'
     '<script type="application/ld+json">\n'
     '{"@context":"https://schema.org","@type":"SoftwareSourceCode",'
     '"name":"GaussJacobiQuad","url":"https://gjq.rgoswami.me/",'

@@ -23,6 +23,15 @@ elif command -v doxygen >/dev/null 2>&1; then
   if [[ -f "$ROOT/docs/assets/favicon.svg" ]]; then
     cp "$ROOT/docs/assets/favicon.svg" "$ROOT/html/favicon.svg"
   fi
+  if [[ -f "$ROOT/docs/assets/og-card.png" ]]; then
+    cp "$ROOT/docs/assets/og-card.png" "$ROOT/html/og-card.png"
+  fi
+  if [[ -f "$ROOT/docs/assets/apple-touch-icon.png" ]]; then
+    cp "$ROOT/docs/assets/apple-touch-icon.png" "$ROOT/html/apple-touch-icon.png"
+  fi
+  if [[ -f "$ROOT/docs/assets/favicon-48x48.png" ]]; then
+    cp "$ROOT/docs/assets/favicon-48x48.png" "$ROOT/html/favicon-48x48.png"
+  fi
   if [[ -f "$ROOT/docs/build/meerkat/adoption_summary.svg" ]]; then
     cp "$ROOT/docs/build/meerkat/adoption_summary.svg" "$ROOT/html/adoption_summary.svg"
   fi
