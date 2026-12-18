@@ -17,9 +17,11 @@ patched by =scripts/set_version.sh=.
 |------+------+--------------|
 | *cog* | Conventional-commit lint, semver choice, tag =vX.Y.Z=, release commit | =NEWS.md= body (disabled via =disable_changelog = true=) |
 | *towncrier* | =NEWS.md= sections from =newsfragments/*= | Git tags / semver |
-| *set_version.sh* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=v= prefix), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
+| *set_version.sh* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=v= prefix and =date-released=), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
 | *add_headers.py* | MIT license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
 | *GitHub Actions* (=release.yml=) | GitHub Release on =v*= tag push (Zenodo DOI minting) | Choosing the version |
+| *GitHub Actions* (=publish-pypi.yml=) | PyPI OIDC Trusted Publishing (environments =pypi= and =testpypi=) | Choosing the version |
+| *GitHub Actions* (=publish.yml=) | crates.io OIDC Trusted Publishing for =gauss-jacobi-quad= (no environment; =workflow_dispatch= can backfill an existing tag) | Choosing the version |
 
 * Conventional commits
 
@@ -104,7 +106,8 @@ What happens (from =cog.toml= =pre_bump_hooks=, then cog itself):
    in =python/src/gauss_jacobi_quad/__init__.py=,
    =interfaces/PyInterface/gauss_jacobi_quad.py=, and
    =python/tests/test_package.py=. =CITATION.cff= receives =v= plus that
-   PEP 440 version. =crates/gauss-jacobi-quad/Cargo.toml= and the
+   PEP 440 version, and its =date-released= field becomes the UTC calendar
+   date of the bump (=YYYY-MM-DD=). =crates/gauss-jacobi-quad/Cargo.toml= and the
    =gauss-jacobi-quad= entry in =Cargo.lock= receive the SemVer spelling:
    =1.2.0a2=, =1.2.0b3=, =1.2.0rc1=, and =1.2.0.dev4= become
    =1.2.0-alpha.2=, =1.2.0-beta.3=, =1.2.0-rc.1=, and =1.2.0-dev.4=.
@@ -129,7 +132,52 @@ git push origin main --follow-tags
 
 Pushing the tag triggers =.github/workflows/release.yml=, which creates (or
 skips if already present) a GitHub Release with =--generate-notes=. That
-release is what Zenodo watches for DOI minting.
+release is what Zenodo watches for DOI minting. The same tag push publishes
+installable packages; see [[*Package index publish][Package index publish]].
+
+* Package index publish
+
+Two workflows publish release artifacts with OpenID Connect Trusted
+Publishing.
+
+** PyPI (=publish-pypi.yml=)
+
+=.github/workflows/publish-pypi.yml= builds an sdist and wheels and publishes
+them with =pypa/gh-action-pypi-publish=. The =publish= job sets
+=id-token: write= and selects a GitHub environment:
+
+- =pypi= on a =v*= tag push, a published GitHub Release, or a manual run
+  with TestPyPI turned off.
+- =testpypi= on =workflow_dispatch= when the =test_pypi= input is true
+  (the default). That run uploads to TestPyPI.
+
+The pending publisher on PyPI is project =gauss-jacobi-quad=, owner
+=HaoZeke=, repository =GaussJacobiQuad=, workflow =publish-pypi.yml=, and
+environment =pypi= (plus a second publisher for environment =testpypi=).
+
+** crates.io (=publish.yml=)
+
+=.github/workflows/publish.yml= publishes the Rust crate
+=gauss-jacobi-quad=. Trusted Publishing on crates.io is owner =HaoZeke=,
+repository =GaussJacobiQuad=, workflow =publish.yml=, and no GitHub
+environment. The =publish= job sets =id-token: write= and does not set
+=environment:=. If the =CARGO_REGISTRY_TOKEN= secret is present it is used;
+otherwise the job uses the token from =rust-lang/crates-io-auth-action=.
+
+A =v*= tag must equal =v= plus =package.version= in
+=crates/gauss-jacobi-quad/Cargo.toml=. The job builds =libgjp_cinterp=
+with Meson (=meson setup bbdir -Dfcoarray=single -Dwarning_level=1=),
+exports =GJP_CINTERP=, =LD_LIBRARY_PATH=, and =LIBRARY_PATH=, then runs
+=cargo publish --locked -p gauss-jacobi-quad= from the repository root.
+Verification stays on (there is no =--no-verify=). When
+=https://crates.io/api/v1/crates/gauss-jacobi-quad/<version>= already
+returns HTTP 200, that version is left as it is.
+
+=workflow_dispatch= takes an optional =tag= input. Set =tag= to an existing
+=v*= tag to publish that tag (backfill when the tag push did not publish).
+An empty =tag= verifies packaging only (=cargo package --locked -p
+gauss-jacobi-quad= and =cargo publish --locked --dry-run -p
+gauss-jacobi-quad=) and publishes nothing.
 
 * Install / export sanity after a release
 

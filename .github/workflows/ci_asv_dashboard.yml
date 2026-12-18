@@ -61,6 +61,8 @@ jobs:
 
       - name: Bootstrap asv-results layout
         working-directory: src
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p .asv/results
@@ -69,6 +71,12 @@ jobs:
             echo "Restored existing ASV results from asv-results branch"
             find .asv/results -type f | wc -l
           else
+            auth_hdr="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+            heads="$(git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_hdr}" ls-remote --heads "https://github.com/${{ github.repository }}.git" asv-results)"
+            if [ -n "${heads}" ]; then
+              echo "::error::asv-results exists on origin but checkout did not provide .asv/results; refusing to start fresh history and force-push over benchmark JSON"
+              exit 1
+            fi
             echo "No asv-results branch yet; starting fresh history"
           fi
 

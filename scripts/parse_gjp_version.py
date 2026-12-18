@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 # Longest tags first so "preview" is not parsed as "pre".
@@ -181,7 +182,8 @@ def apply_version(version: str, root: Path | None = None) -> tuple[int, int, int
     in tbump.toml is major.minor.patch, so current stores that triple.
     pyproject.toml, Meson, towncrier, and the Python package strings get
     the full PEP 440 version. The gauss-jacobi-quad crate gets the SemVer
-    spelling.
+    spelling. CITATION.cff date-released becomes today's UTC date
+    (YYYY-MM-DD). Version checks do not write that field.
     """
     major, minor, patch = parse_version(version)
     triple = f"{major}.{minor}.{patch}"
@@ -201,6 +203,19 @@ def apply_version(version: str, root: Path | None = None) -> tuple[int, int, int
     init_py = root / "python" / "src" / "gauss_jacobi_quad" / "__init__.py"
     py_iface = root / "interfaces" / "PyInterface" / "gauss_jacobi_quad.py"
     pkg_test = root / "python" / "tests" / "test_package.py"
+    released = datetime.now(timezone.utc).date().isoformat()
+    citation_text = _replace_one(
+        citation.read_text(),
+        r"^version: .*",
+        f"version: v{pep440}",
+        citation,
+    )
+    citation_text = _replace_one(
+        citation_text,
+        r"^date-released: .*",
+        f"date-released: {released}",
+        citation,
+    )
     updated = {
         fpm: _replace_one(
             fpm.read_text(),
@@ -271,12 +286,7 @@ def apply_version(version: str, root: Path | None = None) -> tuple[int, int, int
             f'PROJECT_NUMBER          = "{pep440}"',
             doxy,
         ),
-        citation: _replace_one(
-            citation.read_text(),
-            r"^version: .*",
-            f"version: v{pep440}",
-            citation,
-        ),
+        citation: citation_text,
         source: source.read_text(),
     }
     fortran = updated[source]

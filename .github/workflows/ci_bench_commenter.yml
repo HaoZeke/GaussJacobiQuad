@@ -37,4 +37,4 @@ jobs:
           env-diff: 'true'
           label-before: main
           label-after: pr
-          runner-info: ubuntu-22.04
+          runner-info: ubuntu-latest
