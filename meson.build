@@ -1,5 +1,5 @@
 project('gaussjacobiquad', ['c', 'fortran'],
-       version: '0.4.0',
+       version: '0.4.1',
   default_options : [
     'warning_level=everything',
     'buildtype=release',
