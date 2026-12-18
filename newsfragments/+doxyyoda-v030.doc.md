@@ -1,1 +1,0 @@
-Upgraded API and user documentation to doxyYoda v0.3.0 with WCAG AA Fog-over-Fen tokens, an On-This-Page scroll-spy TOC, Doxygen 1.18 mobile navigation drawer, custom geometric SVG logo and favicon, SEO/JSON-LD metadata, zero Doxygen 1.18 warnings, fixed Zenodo badge DOI link, and a back-to-docs link on the `/bench/` ASV dashboard.

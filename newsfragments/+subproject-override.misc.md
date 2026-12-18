@@ -1,1 +1,0 @@
-Added `meson.override_dependency('gaussjacobiquad', gaussjacobiquad_dep)`, gated standalone apps/tests behind `not meson.is_subproject()` for clean downstream Meson wrap embedding, and appended `pthread`/`dl`/`m` to `fpm.toml` link flags for static `librgsafemath.a` portability on older glibc sysroots.

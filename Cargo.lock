@@ -25,7 +25,7 @@ checksum = "503a32bf50768101d25609707da323aa3a1c78328adf500989bb7d75a4f6acb0"
 
 [[package]]
 name = "gauss-jacobi-quad"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "approx",
  "dlpk",

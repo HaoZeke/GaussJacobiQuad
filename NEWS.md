@@ -1,3 +1,18 @@
+0.5.0 (2026-12-18)
+
+# Features
+
+- Gauss-Lobatto-Legendre nodes and weights (`gauss_lobatto`) are available for any order n >= 2 across Fortran, the C ABI, Python (including DLPack), and Rust.
+
+# Improved Documentation
+
+- Upgraded API and user documentation to doxyYoda v0.3.0 with WCAG AA Fog-over-Fen tokens, an On-This-Page scroll-spy TOC, Doxygen 1.18 mobile navigation drawer, custom geometric SVG logo and favicon, SEO/JSON-LD metadata, zero Doxygen 1.18 warnings, fixed Zenodo badge DOI link, and a back-to-docs link on the `/bench/` ASV dashboard.
+
+# Misc
+
+- Added `meson.override_dependency('gaussjacobiquad', gaussjacobiquad_dep)`, gated standalone apps/tests behind `not meson.is_subproject()` for clean downstream Meson wrap embedding, and appended `pthread`/`dl`/`m` to `fpm.toml` link flags for static `librgsafemath.a` portability on older glibc sysroots.
+
+
 0.4.2 (2026-12-17)
 
 # Bugfixes
