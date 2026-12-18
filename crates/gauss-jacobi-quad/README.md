@@ -1,14 +1,14 @@
 # gauss-jacobi-quad
 
 Rust bindings for [GaussJacobiQuad](https://github.com/HaoZeke/GaussJacobiQuad):
-Gauss–Jacobi quadrature nodes and weights via the **C ABI** of `libgjp_cinterp`
+Gauss-Jacobi quadrature nodes and weights via the **C ABI** of `libgjp_cinterp`
 (Fortran kernels). This crate does **not** reimplement the math.
 
 ## Install
 
 ```toml
 [dependencies]
-gauss-jacobi-quad = "0.3"
+gauss-jacobi-quad = "0.4"
 ```
 
 Build the native library first (from the GaussJacobiQuad repo):
@@ -47,13 +47,21 @@ Fortran library required).
 
 ## Why `gauss-jacobi-quad`?
 
-- Native O(n) Gauss-Legendre (0.94 us at `n = 64`, 12.1 us at `n = 1024`,
-  0.54 ms at `n = 65536` via C ABI) and general Gauss-Jacobi (10.1 ms at
-  `n = 65536`), up to 112,789x faster than O(n^2) eigensolver-based libraries.
+- Recorded `scripts/bench_compare.py` medians are for the Python extension over
+  this C ABI (AMD Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5). The script does
+  not print a separate C-ABI timer. Gauss-Legendre `GJQ(auto)`: 1.80 us at
+  `n = 64`, 13.26 us at `n = 1024`, and 526.60 us at `n = 65536`, against SciPy
+  `roots_legendre` 94.65 us, 16026.94 us, and 59394066.72 us. NumPy `leggauss`
+  and Golub-Welsch `dsteqr` are timed through `n = 1024` (509.61 us and
+  56054.16 us; 206.53 us and 503344.78 us). General Jacobi
+  (`alpha = beta = 0.5`): 1.29 us vs SciPy 44.16 us at `n = 32`, and 327.42 us
+  vs 62568.35 us at `n = 2048`. The script prints `baseline/GJQ` on each row.
+  It does not time general Jacobi at `n = 65536`.
 - Overflow/underflow-safe interval scaling (`gauss_jacobi_scale`) and certified
   primitives via `rgsafemath` v0.6.0.
 - Benchmarks, user stories, and live ASV dashboard:
-  [gjq.rgoswami.me/explanation_benchmarks.html](https://gjq.rgoswami.me/explanation_benchmarks.html) ·
+  [gjq.rgoswami.me/explanation_benchmarks.html](https://gjq.rgoswami.me/explanation_benchmarks.html)
+  and
   [gjq.rgoswami.me/bench/](https://gjq.rgoswami.me/bench/).
 
 ## License

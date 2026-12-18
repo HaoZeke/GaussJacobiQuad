@@ -52,13 +52,16 @@ for distributed multi-image execution.
 ** 2. Python scientific computing and GPU/ML physics pipelines
 
 Install one wheel (=pip install gauss-jacobi-quad=, Stable ABI =cp39-abi3= plus
-free-threaded =cp313t=/=cp314t=) as a drop-in speed and accuracy upgrade over
+free-threaded ~cp313t~ / ~cp314t~) as a drop-in speed and accuracy upgrade over
 =scipy.special.roots_legendre= and =roots_jacobi=. The CPython extension writes
-directly into 64-byte cache-line aligned *DLPack v1.0* buffers
-(=DLPackBuffer=, =gauss_jacobi_dlpack=, zero-copy into writable =float64= NumPy,
-PyTorch, JAX, or CuPy via =xp== and explicit =device="cuda"= placement, with no
-silent GPU-to-CPU host copies) and releases the GIL across the entire Fortran
-solve (*4.90x* 8-thread batch scaling, *143x faster* than 8-thread SciPy).
+directly into 64-byte cache-line aligned *DLPack v1.0* buffers. On the CPU that
+is a zero-copy view of writable =float64= NumPy, PyTorch, or JAX memory. Pinned
+CUDA and ROCm host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are
+filled in place. ~device="cuda"~ and CuPy are an explicit single-hop
+host-to-device placement. Fortran solves on the CPU, and the binding does not
+silently copy device memory back to the host. The GIL stays released across
+the Fortran solve (*4.90x* 8-thread batch scaling, *143x faster* than 8-thread
+SciPy).
 
 ** 3. Rust numerical and verified-enclosure libraries
 
@@ -87,7 +90,16 @@ hardware with:
 
 #+begin_src bash
 python scripts/bench_compare.py
+# C ABI column: preallocated ctypes arrays calling gauss_jacobi_rule_c
+GJP_CINTERP=bbdir/libgjp_cinterp.so python scripts/bench_compare.py
 #+end_src
+
+The C ABI column is produced by that second command. It calls
+=gauss_jacobi_rule_c= through ctypes into preallocated =double= arrays for
+every Legendre =n= in the grid and for general Jacobi =(65536, 0.5, 0.5)=.
+Blank C ABI cells in the recorded table were not part of that sample. A
+wheel-only install with no separate =libgjp_cinterp.so= (and no exported
+=gauss_jacobi_rule_c= on =_core=) prints =--= in the C ABI column.
 
 ** Gauss-Legendre (\(\alpha = 0, \beta = 0\))
 
@@ -109,6 +121,12 @@ Median wall-clock time in microseconds (=us=); speedups are relative to Python
 
 At \(n = 65536\), the zero-boxing Python extension runs at native C/Fortran
 speed (*0.53 ms* vs *59.4 s* in SciPy).
+
+Python GJQ in this table is the comparative =gauss_jacobi= median (=526.60 us=
+at \(n = 65536\)). The =bench_py_boxing= bullets further down are a separate
+pass, so their \(n = 65536\) DLPack-to-NumPy time (=1122.83 us=) and =into=
+time (=923.41 us=) do not replace this cell. The C ABI column is reproduced by
+the =GJP_CINTERP= command in the block above.
 
 ** General Gauss-Jacobi (\(\alpha \neq 0\) or \(\beta \neq 0\))
 
@@ -132,8 +150,9 @@ Median wall-clock time in microseconds (=us=):
 | 256 | 50.0 | 50.0 | 50.91 | 1132.42 | *22.2x* | 8863.70 | *174.1x* |
 | 1024 | 50.0 | 50.0 | 186.69 | 16154.31 | *86.5x* | 499575.43 | *2676x* |
 
-Direct C ABI for general Jacobi (\(\alpha = \beta = 0.5\)) scales linearly
-all the way to \(n = 65536\) (*10.1 ms*).
+Direct C ABI for general Jacobi (\(\alpha = \beta = 0.5\)) at \(n = 65536\)
+is the same =GJP_CINTERP= run, printed beside Python GJQ (*10.1 ms*, linear
+in \(n\)).
 
 ** Small-n vs SymPy, multi-threaded batches, and zero-boxing CPython
 
@@ -146,9 +165,12 @@ all the way to \(n = 65536\) (*10.1 ms*).
   - =gauss_jacobi_quad=: =20.98 ms= (1T) -> =4.28 ms= (8T), *4.90x* scaling
   - =scipy.special.roots_jacobi=: =1474.8 ms= (1T) -> =612.2 ms= (8T), *2.41x* scaling
   - 8-thread wall-clock speedup: *143.0x faster than SciPy*
-- *CPython zero-copy DLPack v1.0 & zero-alloc =into= paths* (=gauss_jacobi_into= /
-  =gauss_jacobi_dlpack= / =np.from_dlpack= vs =bytearray= and legacy =PyFloat=
-  list boxing =_core.rule=, Legendre):
+- *Separate CPython transfer pass* (=bench_py_boxing=, not the Legendre table).
+  =dlpack_np= is =gjq.gauss_jacobi=, =dlpack= is =gjq.gauss_jacobi_dlpack=, and
+  =into= is =gjq.gauss_jacobi_into=. At \(n = 65536\) this pass records
+  =923.41 us= for =into= and =1122.83 us= for DLPack into NumPy; the table's
+  Python GJQ cell stays =526.60 us=. Compared with =bytearray= and legacy
+  =PyFloat= list boxing (=_core.rule=), Legendre:
   - \(n = 64\): =1.49 us= (raw DLPack), =2.37 us= (DLPack -> NumPy), =2.94 us= (=into=) vs =5.11 us= list-box (*2.16x* NumPy, *3.43x* raw DLPack)
   - \(n = 1024\): =13.44 us= (raw DLPack), =14.43 us= (DLPack -> NumPy), =14.81 us= (=into=) vs =66.60 us= list-box (*4.62x*)
   - \(n = 16384\): =198.78 us= (DLPack -> NumPy), =211.91 us= (=into=) vs =1126.59 us= list-box (*5.67x*)
@@ -160,7 +182,7 @@ Live interactive benchmark history (uPlot charts with sample bands, commit
 comparison tables, heatmaps, and regression tracking) is published via
 =asv-tachyon= alongside the unified Doxygen documentation at:
 
-- Live dashboard: [[https://gjq.rgoswami.me/bench/][https://gjq.rgoswami.me/bench/]]
+- Live dashboard: [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]]
 - Pull-request regression comments: =HaoZeke/asv-perch= + =asv-spyglass=
   (=.github/workflows/ci_benchmark.yml= and =ci_bench_commenter.yml=)
 - Historical result storage: orphan branch =asv-results= updated by
@@ -173,7 +195,7 @@ pip install "asv==0.6.4" "asv-tachyon>=0.5.8"
 asv machine --yes
 asv run -E "existing:$(which python)" --set-commit-hash "$(git rev-parse HEAD)" --record-samples --quick
 python3 scripts/build_asv_site.py --html-dir .asv/html
-# -> open .asv/html/index.html (or bundle into html/bench/ via build_docs.sh)
+# -> open .asv/html/index.html (or bundle into html/bench via build_docs.sh)
 #+end_src
 
 The ASV suite covers kernel scaling (=benchmarks/bench_rule.py=: methods,

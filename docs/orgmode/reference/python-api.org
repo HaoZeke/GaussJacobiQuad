@@ -9,13 +9,13 @@ Extension module =gauss_jacobi_quad._core= links Fortran + C ABI into one =.so=.
 Features:
 
 - Calls =gauss_jacobi_rule_c= (=ISO_C_BINDING= / same as =libgjp_cinterp=)
-- 64-byte cache-line aligned zero-copy *DLPack v1.0 / v0.8* buffers
-  (=DLPackBuffer=, =gauss_jacobi_dlpack=, =gauss_jacobi_into=,
-  =gauss_jacobi_scale_dlpack=) with native Python Array API / GPU placement
-  (=xp=torch|jax.numpy|cupy=, =device="cuda"=), zero-allocation writes into
+- 64-byte cache-line aligned zero-copy CPU *DLPack v1.0 / v0.8* buffers
+  (~DLPackBuffer~, ~gauss_jacobi_dlpack~, ~gauss_jacobi_into~,
+  ~gauss_jacobi_scale_dlpack~) with native Python Array API / GPU placement
+  (~xp=torch|jax.numpy|cupy~, ~device="cuda"~), zero-allocation writes into
   CUDA/ROCm pinned host buffers for async GPU DMA, and explicit rejection of
   silent GPU-to-CPU transfers
-- Zero-boxing raw buffer fallback (=rule_buf= / =scale_buf=) for NumPy < 2.0
+- Zero-boxing raw buffer fallback (~rule_buf~ / ~scale_buf~) for writable NumPy < 2.3 arrays
 - Releases the Python GIL across the entire Fortran/C solve
 - Multi-phase init (PEP 489): =PyModuleDef_Init= + =Py_mod_exec=
 - Heap exception type =GaussJacobiError= and heap =DLPackBuffer= type (module state)

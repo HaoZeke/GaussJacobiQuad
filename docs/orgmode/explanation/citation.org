@@ -5,7 +5,7 @@
 
 If you use GaussJacobiQuad (including C/Python interfaces), please cite:
 
-Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.1.0).
+Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.4.0).
 Zenodo. https://doi.org/10.5281/zenodo.8285112
 
 See also =CITATION.cff= in the repository root.

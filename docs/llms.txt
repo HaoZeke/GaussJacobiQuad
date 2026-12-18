@@ -12,7 +12,7 @@
 
 ## Install
 
-- Python (wheels, Stable ABI + free-threaded): `pip install gauss-jacobi-quad`
+- Python (wheels, Stable ABI `cp39-abi3` plus free-threaded `cp313t` / `cp314t`): `pip install gauss-jacobi-quad`
 - Fortran (fpm): add `GaussJacobiQuad` git dependency in `fpm.toml`
 - C / Meson: `meson setup bbdir -Dfcoarray=single && meson compile -C bbdir`
 - Rust crate: `crates/gauss-jacobi-quad` (`native` C ABI feature and pure-Rust `spectral` feature)
@@ -41,7 +41,8 @@
 ## Why GaussJacobiQuad?
 
 - O(n) Gauss-Legendre (Bogaert 2014) and general Gauss-Jacobi (GLR ODE Taylor marching + SIMD Halley recurrence), backed by `rgsafemath` v0.6.0 certified SIMD/EFT primitives.
-- Measured speedups (AMD Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5): 52.5x faster than `scipy.special.roots_legendre` at n=64, 1,209x at n=1024 (4,229x vs NumPy `leggauss`, 37,974x vs LAPACK `dsteqr`), and 112,789x at n=65536 (0.53 ms vs 59.4 s); 34x to 191x faster than `scipy.special.roots_jacobi` on general Jacobi; 143x faster on 8-thread Python batches via GIL release and zero-boxing buffer transfer.
+- Measured speedups (AMD Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5): 52.5x faster than `scipy.special.roots_legendre` at n=64, 1,209x at n=1024 (4,229x vs NumPy `leggauss`, 37,974x vs LAPACK `dsteqr`), and 112,789x at n=65536 (0.53 ms vs 59.4 s); 5.5x to 191x faster than `scipy.special.roots_jacobi` across general Jacobi (34x to 191x for alpha=beta=0.5); 143x faster on 8-thread Python batches via GIL release and zero-boxing buffer transfer.
+- DLPack v1.0: zero-copy on CPU into writable float64 NumPy, PyTorch, and JAX; in-place fills of pinned `kDLCUDAHost` / `kDLROCMHost` / `kDLCUDAManaged` buffers; explicit single-hop host-to-device placement with `device="cuda"` or CuPy. Fortran solves on the CPU and does not silently copy device memory back to the host. Free-threaded wheels: `cp313t` / `cp314t`.
 - Higher weight accuracy vs 40-digit mpmath (up to 3,750x tighter on Legendre, 316x tighter at `(256, 80, 1)`) plus overflow/underflow-safe `gauss_jacobi_scale`.
 
 ## Documentation pages

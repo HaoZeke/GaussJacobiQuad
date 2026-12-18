@@ -74,7 +74,7 @@ It multi-phase-inits (=PEP 489=), uses a heap =GaussJacobiError=, and links the
 Wheels (v0.2.3+):
 
 - *Stable ABI* (=cp39-abi3=): one manylinux wheel for CPython 3.9+ *GIL* builds
-- *Free-threaded* (=cp313t=): full C API + =Py_MOD_GIL_NOT_USED= (separate ABI; not abi3)
+- *Free-threaded* (~cp313t~ / ~cp314t~): full C API + =Py_MOD_GIL_NOT_USED= (separate ABI; not abi3)
 
 C/Python surfaces are *single-image* only; multi-image CAF is Fortran + =cafrun=.
 

@@ -28,18 +28,18 @@ overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust:
 
 Who uses it:
 - *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=).
-- *Python & GPU scientific pipelines*: drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre= with 64-byte aligned zero-copy *DLPack v1.0* exchange (=gauss_jacobi_dlpack=, =xp=torch|jax.numpy|cupy=, explicit =device="cuda"= placement, no silent GPU-to-CPU transfers), GIL release, and free-threaded =cp313t=/=cp314t= wheels.
-- *Rust libraries*: C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
+- *Python & GPU scientific pipelines*: drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no silent device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
+- *Rust libraries*: C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
 
 Full tables, accuracy comparisons, interval-scaling stress tests, and honest
-tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench/]], reproduce via =python scripts/bench_compare.py=).
+tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]], reproduce via =python scripts/bench_compare.py=).
 
 ** Documentation
 
 | Start here | Link |
 |------------|------|
 | *Why GaussJacobiQuad? (benchmarks)* | [[https://gjq.rgoswami.me/explanation_benchmarks.html][explanation/benchmarks]] |
-| *Interactive ASV dashboard (asv-tachyon)* | [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench/]] |
+| *Interactive ASV dashboard (asv-tachyon)* | [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]] |
 | *Docs hub* (Diátaxis) | [[https://gjq.rgoswami.me/guide.html][Documentation Hub]] · [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docs/orgmode/index.org][org source]] |
 | Doxygen API | this page (C / Fortran / Python surfaces) |
 | Quickstart (build + first rule) | [[https://gjq.rgoswami.me/tutorials_quickstart.html][tutorials/quickstart]] |
@@ -101,7 +101,7 @@ for certified SIMD/EFT primitives.
 #+begin_src toml
 # Cargo.toml
 [dependencies]
-gauss-jacobi-quad = "0.3"
+gauss-jacobi-quad = "0.4"
 #+end_src
 
 Build =libgjp_cinterp= (meson) and set =GJP_CINTERP= to the =.so= path. See
@@ -115,7 +115,7 @@ let (x, w) = gauss_jacobi(32, 0.0, 0.0, Method::Auto)?;
 *** Python (PyPI)
 
 CPython *extension* (=ISO_C_BINDING= =gauss_jacobi_rule_c=, multi-phase init).
-Wheels: Stable ABI =cp39-abi3= (3.9+ GIL) and free-threaded =cp313t=.
+Wheels: Stable ABI =cp39-abi3= (3.9+ GIL) and free-threaded ~cp313t~ / ~cp314t~.
 No =GJP_CINTERP= needed after install.
 
 #+begin_src bash
@@ -124,13 +124,13 @@ python -c "from gauss_jacobi_quad import gauss_jacobi; print(gauss_jacobi(32,0,0
 #+end_src
 
 Build from repo root (requires gfortran + OpenBLAS): =pip install .= or =python -m build=.
-Trusted publishing: =.github/workflows/publish-pypi.yml= (OIDC + cibuildwheel, incl. =cp313t=).
+Trusted publishing: =.github/workflows/publish-pypi.yml= (OIDC + cibuildwheel, incl. ~cp313t~ / ~cp314t~).
 
 ** Cite
 
 If you use this library (including the interfaces), please cite:
 
-Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.1.0). Zenodo.
+Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.4.0). Zenodo.
 https://doi.org/10.5281/zenodo.8285112
 
 Method literature is tracked in ookcite collection =GaussJacobiQuad= and exported to
@@ -143,7 +143,7 @@ Method literature is tracked in ookcite collection =GaussJacobiQuad= and exporte
   month        = aug,
   year         = 2023,
   publisher    = {Zenodo},
-  version      = {v0.1.0},
+  version      = {v0.4.0},
   doi          = {10.5281/zenodo.8285112},
   url          = {https://doi.org/10.5281/zenodo.8285112}
 }

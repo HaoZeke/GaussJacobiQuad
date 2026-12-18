@@ -19,18 +19,30 @@ kernels + rgsafemath certified SIMD/EFT primitives) against:
 
 Measures:
   1. Gauss-Legendre wall-clock time across n = 16 .. 65536
-  2. General Gauss-Jacobi wall-clock time across mild and high (alpha, beta)
-  3. Accuracy against 40-digit mpmath on stress regimes where SciPy loses digits
-  4. Multi-threaded Python batch throughput (GIL release across worker threads)
-  5. Exact interval scaling ``gauss_jacobi_scale`` vs naive float64 scaling
+  2. Optional C ABI ``gauss_jacobi_rule_c`` timings (``libgjp_cinterp``)
+  3. General Gauss-Jacobi wall-clock time across mild and high (alpha, beta)
+  4. Accuracy against 40-digit mpmath on stress regimes where SciPy loses digits
+  5. Multi-threaded Python batch throughput (GIL release across worker threads)
+  6. Exact interval scaling ``gauss_jacobi_scale`` vs naive float64 scaling
+
+C ABI column: set ``GJP_CINTERP`` to ``libgjp_cinterp.so`` (or ``.dylib``), or
+build ``bbdir/libgjp_cinterp.so``. A wheel-only install with no separate
+library and no exported ``gauss_jacobi_rule_c`` prints ``--``.
+
+Python transfer labels in ``bench_py_boxing``:
+  - ``dlpack_np`` is ``gjq.gauss_jacobi`` (DLPack v1.0 into NumPy)
+  - ``dlpack`` is ``gjq.gauss_jacobi_dlpack``
+  - ``into`` is ``gjq.gauss_jacobi_into``
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import ctypes
 import json
 import math
+import os
 import platform
 import time
 from pathlib import Path
@@ -239,6 +251,122 @@ def bench_legendre(ns: Sequence[int]) -> List[Dict[str, Any]]:
     return rows
 
 
+_CINTERP_NAMES = ("libgjp_cinterp.so", "libgjp_cinterp.dylib")
+
+
+def _bind_cinterp(path: Path) -> ctypes.CDLL | None:
+    """Load path and bind gauss_jacobi_rule_c, or return None if it is not exported."""
+    try:
+        lib = ctypes.CDLL(str(path))
+        fn = lib.gauss_jacobi_rule_c
+        fn.argtypes = [
+            ctypes.c_int,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.c_char_p,
+        ]
+        fn.restype = ctypes.c_int
+    except (OSError, AttributeError):
+        return None
+    return lib
+
+
+def _core_shared_candidates() -> List[Path]:
+    """Installed _core shared library paths. Used only when the C ABI symbol is exported."""
+    try:
+        import gauss_jacobi_quad._core as core
+    except Exception:
+        return []
+    found: List[Path] = []
+    for attr in ("libgjp_cinterp", "cinterp_path", "__cinterp__"):
+        raw = getattr(core, attr, None)
+        if isinstance(raw, (str, os.PathLike)) and str(raw):
+            found.append(Path(os.fspath(raw)))
+    raw_file = getattr(core, "__file__", None)
+    if isinstance(raw_file, str) and raw_file:
+        found.append(Path(raw_file))
+    return found
+
+
+def load_libgjp_cinterp() -> tuple[ctypes.CDLL, str] | None:
+    """Find libgjp_cinterp and bind gauss_jacobi_rule_c.
+
+    Order: ``GJP_CINTERP``, ``bbdir/libgjp_cinterp.{so,dylib}`` (meson may nest
+    the file), then ``_core``'s installed shared library if that object exports
+    ``gauss_jacobi_rule_c``. Returns None when only a Python wheel is installed
+    and the extension does not export the C symbol.
+    """
+    candidates: List[Path] = []
+    env = os.environ.get("GJP_CINTERP")
+    if env:
+        candidates.append(Path(env))
+    root = Path(__file__).resolve().parents[1]
+    for base in (root / "bbdir", Path.cwd() / "bbdir"):
+        for name in _CINTERP_NAMES:
+            candidates.append(base / name)
+        if base.is_dir():
+            for name in _CINTERP_NAMES:
+                candidates.extend(p for p in base.rglob(name) if p.is_file())
+    candidates.extend(_core_shared_candidates())
+
+    seen: set[str] = set()
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        lib = _bind_cinterp(path)
+        if lib is not None:
+            return lib, key
+    return None
+
+
+def _time_c_rule(lib: ctypes.CDLL, n: int, alpha: float, beta: float) -> float:
+    """Time one gauss_jacobi_rule_c call into preallocated ctypes double arrays."""
+    buf_x = (ctypes.c_double * n)()
+    buf_w = (ctypes.c_double * n)()
+    status = lib.gauss_jacobi_rule_c(
+        int(n), float(alpha), float(beta), buf_x, buf_w, b""
+    )
+    if status != 0:
+        raise RuntimeError(
+            f"gauss_jacobi_rule_c status {status} (n={n}, alpha={alpha}, beta={beta})"
+        )
+
+    def run() -> None:
+        lib.gauss_jacobi_rule_c(int(n), float(alpha), float(beta), buf_x, buf_w, b"")
+
+    return time_median_us(run)
+
+
+def bench_c_abi(
+    lib: ctypes.CDLL,
+    leg_ns: Sequence[int],
+    jac_case: Tuple[int, float, float] = (65536, 0.5, 0.5),
+) -> Dict[str, Any]:
+    """Direct C ABI medians for the Legendre n grid and one large Jacobi rule."""
+    legendre = [
+        {"n": int(n), "c_abi_us": _time_c_rule(lib, int(n), 0.0, 0.0)} for n in leg_ns
+    ]
+    jn, ja, jb = jac_case
+    return {
+        "legendre": legendre,
+        "jacobi": {
+            "n": int(jn),
+            "alpha": float(ja),
+            "beta": float(jb),
+            "c_abi_us": _time_c_rule(lib, int(jn), float(ja), float(jb)),
+        },
+    }
+
+
 def bench_jacobi(
     cases: Sequence[Tuple[int, float, float]],
 ) -> List[Dict[str, Any]]:
@@ -384,6 +512,12 @@ def bench_threads(
 def bench_py_boxing(
     ns: Sequence[int] = (64, 1024, 16384, 65536)
 ) -> List[Dict[str, Any]]:
+    """Time Python transfer paths. This pass is separate from the Legendre table.
+
+    ``dlpack_np`` is ``gjq.gauss_jacobi`` (DLPack v1.0 into NumPy).
+    ``dlpack`` is ``gjq.gauss_jacobi_dlpack`` (raw DLPackBuffer pair).
+    ``into`` is ``gjq.gauss_jacobi_into`` (zero-alloc write into preallocated arrays).
+    """
     import gauss_jacobi_quad as gjq
     from gauss_jacobi_quad import _core
 
@@ -391,10 +525,13 @@ def bench_py_boxing(
     for n in ns:
         x_pre = np.empty(n, dtype=np.float64)
         w_pre = np.empty(n, dtype=np.float64)
+        # into = gjq.gauss_jacobi_into
         t_dlpack_into = time_median_us(
             lambda n=n, xp=x_pre, wp=w_pre: gjq.gauss_jacobi_into(n, 0.0, 0.0, xp, wp)
         )
+        # dlpack = gjq.gauss_jacobi_dlpack
         t_dlpack = time_median_us(lambda n=n: gjq.gauss_jacobi_dlpack(n, 0.0, 0.0))
+        # dlpack_np = gjq.gauss_jacobi
         t_dlpack_np = time_median_us(lambda n=n: gjq.gauss_jacobi(n, 0.0, 0.0))
         t_buf = time_median_us(
             lambda n=n: tuple(
@@ -508,9 +645,30 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     leg_ns = (16, 32, 64, 128, 256, 512, 1024, 4096, 16384, 65536)
     leg_rows = bench_legendre(leg_ns)
+    loaded = load_libgjp_cinterp()
+    c_abi: Dict[str, Any] | None = None
+    if loaded is None:
+        print(
+            "C ABI: libgjp_cinterp not found; column is -- "
+            "(set GJP_CINTERP or build bbdir/libgjp_cinterp.so)",
+            flush=True,
+        )
+    else:
+        lib, lib_path = loaded
+        print(f"C ABI: {lib_path}", flush=True)
+        c_abi = bench_c_abi(lib, leg_ns)
+        c_abi["lib"] = lib_path
+    c_leg: Dict[int, float] = {}
+    c_jac: Dict[Tuple[int, float, float], float] = {}
+    if c_abi is not None:
+        c_leg = {int(row["n"]): float(row["c_abi_us"]) for row in c_abi["legendre"]}
+        jac = c_abi["jacobi"]
+        c_jac[(int(jac["n"]), float(jac["alpha"]), float(jac["beta"]))] = float(
+            jac["c_abi_us"]
+        )
     print("\n=== Gauss-Legendre (alpha=0, beta=0) [median us] ===", flush=True)
     print(
-        f"{'n':>7} {'GJQ(auto)':>11} {'SciPy(leg)':>11} {'vs_SP_leg':>10} "
+        f"{'n':>7} {'C_ABI':>11} {'GJQ(auto)':>11} {'SciPy(leg)':>11} {'vs_SP_leg':>10} "
         f"{'NumPy(leg)':>11} {'vs_NP':>10} {'SciPy(jac)':>11} "
         f"{'vs_SP_jac':>10} {'GW(dsteqr)':>11} {'vs_GW':>10}"
     )
@@ -520,8 +678,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         np_t = r.get("numpy_leg_us")
         sj = r.get("scipy_jac_us")
         gw = r.get("gjq_gw_us")
+        c_us = c_leg.get(int(r["n"]))
+        c_txt = f"{c_us:11.2f} " if c_us is not None else f"{'--':>11} "
         print(
-            f"{r['n']:7d} {g:11.2f} {sl:11.2f} {sl / g:9.2f}x "
+            f"{r['n']:7d} {c_txt}{g:11.2f} {sl:11.2f} {sl / g:9.2f}x "
             + (f"{np_t:11.2f} {np_t / g:9.2f}x " if np_t else f"{'--':>11} {'--':>10} ")
             + (f"{sj:11.2f} {sj / g:9.2f}x " if sj else f"{'--':>11} {'--':>10} ")
             + (f"{gw:11.2f} {gw / g:9.2f}x" if gw else f"{'--':>11} {'--':>10}")
@@ -535,6 +695,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         (2048, 0.5, 0.5),
         (4096, 0.5, 0.5),
         (16384, 0.5, 0.5),
+        (65536, 0.5, 0.5),
         (128, 2.0, 5.0),
         (1024, 2.0, 5.0),
         (64, 20.0, 1.0),
@@ -547,15 +708,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     jac_rows = bench_jacobi(jac_cases)
     print("\n=== General Gauss-Jacobi [median us] ===", flush=True)
     print(
-        f"{'n':>6} {'alpha':>6} {'beta':>6} {'GJQ(auto)':>11} "
+        f"{'n':>6} {'alpha':>6} {'beta':>6} {'C_ABI':>11} {'GJQ(auto)':>11} "
         f"{'SciPy(jac)':>11} {'vs_SciPy':>10} {'GW(dsteqr)':>11} {'vs_GW':>10}"
     )
     for r in jac_rows:
         g = r["gjq_auto_us"]
         sj = r.get("scipy_jac_us")
         gw = r.get("gjq_gw_us")
+        c_us = c_jac.get((int(r["n"]), float(r["alpha"]), float(r["beta"])))
+        c_txt = f"{c_us:11.2f} " if c_us is not None else f"{'--':>11} "
         print(
-            f"{r['n']:6d} {r['alpha']:6.1f} {r['beta']:6.1f} {g:11.2f} "
+            f"{r['n']:6d} {r['alpha']:6.1f} {r['beta']:6.1f} {c_txt}{g:11.2f} "
             + (f"{sj:11.2f} {sj / g:9.2f}x " if sj else f"{'--':>11} {'--':>10} ")
             + (f"{gw:11.2f} {gw / g:9.2f}x" if gw else f"{'--':>11} {'--':>10}"),
             flush=True,
@@ -617,7 +780,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     boxing_rows = bench_py_boxing()
     print(
-        "\n=== Python DLPack v1.0 vs bytearray vs legacy list-boxing [median us] ===",
+        "\n=== Python transfer paths [median us] ===\n"
+        "into = gjq.gauss_jacobi_into; "
+        "dlpack = gjq.gauss_jacobi_dlpack; "
+        "dlpack_np = gjq.gauss_jacobi",
         flush=True,
     )
     for r in boxing_rows:
@@ -626,7 +792,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"dlpack={r['dlpack_us']:8.2f}us  "
             f"dlpack_np={r['dlpack_np_us']:8.2f}us  "
             f"bytearray={r['buf_us']:8.2f}us  "
-            f"list_box={r['list_us']:9.2f}us  speedup={r['speedup']:.2f}x",
+            f"list_box={r['list_us']:9.2f}us  "
+            f"speedup_np={r['speedup']:.2f}x  "
+            f"speedup_into={r['speedup_into']:.2f}x",
             flush=True,
         )
 
@@ -643,6 +811,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "sympy": sym_rows,
             "accuracy": acc_rows,
             "threads": mt,
+            "c_abi": c_abi,
             "boxing": boxing_rows,
             "scaling": scaling_rows,
         }

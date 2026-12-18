@@ -64,8 +64,9 @@ RANGE method=auto ok=75 fail=0 policy=0 max_rel_node=5.601945e-15 at n=32 alpha=
 #+end_example
 
 Note =ref_scipy=28 ref_mpmath=47=: on 47 of the 75 grid cells, SciPy
-=roots_jacobi= fails the =1e-13= agreement check against 40-digit =mpmath=,
-while =GaussJacobiQuad= =auto=, =rec=, =glr=, =sturm=, and =bogaert= all stay
-within =1e-14= on nodes and =2e-12= on weights across all 75 cells. See
+=roots_jacobi= fails the =1e-13= agreement check against 40-digit =mpmath=.
+=auto=, =rec=, =glr=, and =sturm= stay within =1e-14= on nodes and =2e-12= on
+weights across all 75 cells. =bogaert= covers its Legendre domain
+(~ok=2, policy=73~) within =5.6e-15= on nodes and =1.4e-15= on weights. See
 [[file:../explanation/benchmarks.org][Explanation: Why & Benchmarks]] for
 head-to-head speed and accuracy comparisons.
