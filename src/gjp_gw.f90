@@ -19,7 +19,8 @@
 module gjp_gw
 use gjp_types, only: dp, gjp_sparse_matrix
 use gjp_lapack, only: DSTEQR
-use gjp_common, only: jacobi_matrix, jacobi_zeroeth_moment
+use gjp_common, only: jacobi_matrix
+use gjp_rec, only: gjp_mu0_times_qsq
 implicit none
 contains
 
@@ -51,20 +52,30 @@ subroutine gauss_jacobi_gw(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp) :: zeroeth_moment
     type(gjp_sparse_matrix) :: jacobi_mat
+    ! n = 1 has no subdiagonal and no DSTEQR workspace. Keep both arrays
+    ! length >= 1: DSTEQR references WORK(1), and a zero-sized E is not a
+    ! valid LAPACKE pointer.
     real(dp) :: diagonal_elements(npts), &
-                off_diagonal_elements(npts - 1), &
+                off_diagonal_elements(max(1, npts - 1)), &
                 eigenvectors(npts, npts), &
-                workspace(2 * npts - 2)
+                workspace(max(1, 2 * npts - 2))
     integer :: computation_info, i
 
+    if (npts == 1) then
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
+        return
+    end if
+
     jacobi_mat = jacobi_matrix(npts, alpha, beta)
-    zeroeth_moment = jacobi_zeroeth_moment(alpha, beta)
 
     ! Extract diagonal and off-diagonal elements
     diagonal_elements = jacobi_mat%diagonal(1:npts)
-    off_diagonal_elements = jacobi_mat%off_diagonal(1:npts - 1)
+    off_diagonal_elements = 0.0_dp
+    if (npts > 1) then
+        off_diagonal_elements(1:npts - 1) = jacobi_mat%off_diagonal(1:npts - 1)
+    end if
 
     ! Initialize eigenvectors as identity matrix
     eigenvectors = 0.0_dp
@@ -83,9 +94,10 @@ subroutine gauss_jacobi_gw(npts, alpha, beta, x, wts)
 
     ! The eigenvalues are the nodes
     x = diagonal_elements
-    ! The weights are related to the squares of the first components of the
-    ! eigenvectors
-    wts = eigenvectors(1, :)**2 * zeroeth_moment
+    ! Golub-Welsch: mu0 * q1^2, with q1 the first component of a unit eigenvector.
+    do i = 1, npts
+        wts(i) = gjp_mu0_times_qsq(alpha, beta, abs(eigenvectors(1, i)))
+    end do
 
 end subroutine gauss_jacobi_gw
 

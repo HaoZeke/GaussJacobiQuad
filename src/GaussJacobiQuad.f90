@@ -30,7 +30,7 @@ public :: gauss_jacobi, gauss_jacobi_rule, gauss_jacobi_batch_caf
 public :: select_method_auto, gauss_jacobi_scale
 public :: gauss_lobatto_rule, gauss_lobatto
 public :: gjp_scale_f
-private :: scale_interval, affine_image, eft_two_sum, eft_two_prod, extract_dd_factor
+private :: scale_interval, affine_image, c_fma, eft_two_sum, eft_two_prod, extract_dd_factor
 private :: aff_from_double, aff_uadd, aff_usub, aff_ucmp, aff_sadd, aff_smul
 private :: aff_bit, aff_sticky, aff_round, pow2_exp
 private :: split_dp, z_set_int, z_trim, z_mul_int, z_mul_big, z_pow, z_bitlen, z_bit
@@ -54,6 +54,13 @@ integer, parameter, private :: fb = 1280
 integer, parameter, private :: fl = 96
 integer(int64), parameter, private :: zmask = 65535_int64
 character(len=*), parameter, private :: gjp_version_keep = gjp_version_string
+
+interface
+    pure real(c_double) function c_fma(a, b, c) bind(C, name="fma")
+        import :: c_double
+        real(c_double), value, intent(in) :: a, b, c
+    end function c_fma
+end interface
 contains
 
 !> Legacy/string dispatch. Prefer =gauss_jacobi_rule= for optional method/auto.
@@ -68,13 +75,14 @@ end subroutine gauss_jacobi
 !> Single public entry: optional method; blank / "auto" selects a policy.
 !>
 !> @param npts Number of quadrature nodes. Must be positive.
-!> @param alpha Jacobi parameter. Must be greater than -1.
-!> @param beta Jacobi parameter. Must be greater than -1.
+!> @param alpha Jacobi parameter. Must be finite and greater than -1.
+!> @param beta Jacobi parameter. Must be finite and greater than -1.
 !> @param x Nodes on [-1, 1], length npts.
 !> @param wts Weights, length npts.
 !> @param method Optional. If absent, empty, or "auto", uses select_method_auto
 !>        (CAF names when num_images()>1). Forced names include *_caf variants.
 subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
@@ -82,8 +90,8 @@ subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method)
     character(len=:), allocatable :: m
 
     if (npts <= 0) error stop "Number of points must be positive"
-    if (alpha <= -1.0_dp) error stop "alpha must be greater than -1"
-    if (beta <= -1.0_dp) error stop "beta must be greater than -1"
+    if (.not. ieee_is_finite(alpha) .or. alpha <= -1.0_dp) error stop "alpha must be greater than -1"
+    if (.not. ieee_is_finite(beta) .or. beta <= -1.0_dp) error stop "beta must be greater than -1"
 
     if (present(method)) then
         if (len_trim(method) == 0 .or. trim(method) == "auto") then
@@ -357,20 +365,12 @@ pure subroutine eft_two_sum(u, v, s, e)
     e = (u - (s - t)) + (v - t)
 end subroutine eft_two_sum
 
-!> Dekker TwoProd (exact under -ffp-contract=off in normal binary64 range).
+!> Exact IEEE-754 TwoProd via C99 fma (safe with or without -ffp-contract=off).
 pure subroutine eft_two_prod(u, v, p, e)
     real(dp), intent(in) :: u, v
     real(dp), intent(out) :: p, e
-    real(dp), parameter :: split = 134217729.0_dp
-    real(dp) :: cu, uh, ul, cv, vh, vl
     p = u * v
-    cu = split * u
-    uh = cu - (cu - u)
-    ul = u - uh
-    cv = split * v
-    vh = cv - (cv - v)
-    vl = v - vh
-    e = ((uh * vh - p) + uh * vl + ul * vh) + ul * vl
+    e = c_fma(u, v, -p)
 end subroutine eft_two_prod
 
 pure subroutine dd_add(ah, al, bh, bl, ch, cl)
@@ -385,9 +385,11 @@ end subroutine dd_add
 pure subroutine dd_mul(ah, al, bh, bl, ch, cl)
     real(dp), intent(in) :: ah, al, bh, bl
     real(dp), intent(out) :: ch, cl
-    real(dp) :: p, e
+    real(dp) :: p, e, t1, t2
     call eft_two_prod(ah, bh, p, e)
-    e = e + (ah * bl + al * bh)
+    t1 = c_fma(ah, bl, 0.0_dp)
+    t2 = c_fma(al, bh, 0.0_dp)
+    e = e + (t1 + t2)
     call eft_two_sum(p, e, ch, cl)
 end subroutine dd_mul
 

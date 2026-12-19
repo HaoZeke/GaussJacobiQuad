@@ -18,8 +18,8 @@
 !> References: Parlett, The Symmetric Eigenvalue Problem; Golub-Welsch 1969.
 module gjp_sturm
 use gjp_types, only: dp, gjp_sparse_matrix
-use gjp_common, only: jacobi_matrix, jacobi_zeroeth_moment
-use gjp_rec, only: caf_root_owner, caf_owns_index
+use gjp_common, only: jacobi_matrix
+use gjp_rec, only: caf_root_owner, caf_owns_index, gjp_mu0_times_qsq
 use rgsafemath, only: blue_norm2
 implicit none
 
@@ -34,18 +34,18 @@ subroutine gauss_jacobi_sturm(npts, alpha, beta, x, wts)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
     real(dp) :: a(npts), b(max(1, npts - 1)), b2(max(1, npts - 1))
-    real(dp) :: mu0, lo, hi, lo_cur, q1
+    real(dp) :: lo, hi, lo_cur, q1
     type(gjp_sparse_matrix) :: jm
     integer :: k
 
-    jm = jacobi_matrix(npts, alpha, beta)
-    mu0 = jacobi_zeroeth_moment(alpha, beta)
-    a = jm%diagonal(1:npts)
     if (npts == 1) then
-        x(1) = a(1)
-        wts(1) = mu0
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = sturm_weight(alpha, beta, 1.0_dp)
         return
     end if
+
+    jm = jacobi_matrix(npts, alpha, beta)
+    a = jm%diagonal(1:npts)
 
     b(1:npts - 1) = jm%off_diagonal(1:npts - 1)
     b2(1:npts - 1) = b(1:npts - 1) * b(1:npts - 1)
@@ -54,7 +54,7 @@ subroutine gauss_jacobi_sturm(npts, alpha, beta, x, wts)
     lo_cur = lo
     do k = 1, npts
         call sturm_rqi_kth(npts, a, b, b2, k, lo_cur, hi, x(k), q1)
-        wts(k) = mu0 * (q1 * q1)
+        wts(k) = sturm_weight(alpha, beta, q1)
         ! Strict eigenvalue monotonicity tightens the lower bracket for k + 1.
         lo_cur = x(k)
     end do
@@ -66,21 +66,21 @@ subroutine gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
     real(dp) :: a(npts), b(max(1, npts - 1)), b2(max(1, npts - 1))
-    real(dp) :: mu0, lo, hi, q1
+    real(dp) :: lo, hi, q1
     real(dp), allocatable :: x_c(:) [:], w_c(:) [:]
     type(gjp_sparse_matrix) :: jm
     integer :: k, me, nimg, img
 
+    if (npts == 1) then
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = sturm_weight(alpha, beta, 1.0_dp)
+        return
+    end if
+
     me = this_image()
     nimg = num_images()
     jm = jacobi_matrix(npts, alpha, beta)
-    mu0 = jacobi_zeroeth_moment(alpha, beta)
     a = jm%diagonal(1:npts)
-    if (npts == 1) then
-        x(1) = a(1)
-        wts(1) = mu0
-        return
-    end if
 
     b(1:npts - 1) = jm%off_diagonal(1:npts - 1)
     b2(1:npts - 1) = b(1:npts - 1) * b(1:npts - 1)
@@ -93,7 +93,7 @@ subroutine gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
     do k = 1, npts
         if (.not. caf_owns_index(k, me, nimg)) cycle
         call sturm_rqi_kth(npts, a, b, b2, k, lo, hi, x_c(k), q1)
-        w_c(k) = mu0 * (q1 * q1)
+        w_c(k) = sturm_weight(alpha, beta, q1)
     end do
     sync all
 
@@ -123,21 +123,32 @@ subroutine gershgorin_bounds(n, a, b, lo, hi)
     real(dp), intent(in) :: a(n), b(*)
     real(dp), intent(out) :: lo, hi
     integer :: i
-    real(dp) :: rad, left, right
+    real(dp) :: rad, left, right, scale, pad
 
     lo = a(1)
     hi = a(1)
+    scale = abs(a(1))
     do i = 1, n
         rad = 0.0_dp
-        if (i > 1) rad = rad + abs(b(i - 1))
-        if (i < n) rad = rad + abs(b(i))
+        scale = max(scale, abs(a(i)))
+        if (i > 1) then
+            rad = rad + abs(b(i - 1))
+            scale = max(scale, abs(b(i - 1)))
+        end if
+        if (i < n) then
+            rad = rad + abs(b(i))
+            scale = max(scale, abs(b(i)))
+        end if
         left = a(i) - rad
         right = a(i) + rad
         if (left < lo) lo = left
         if (right > hi) hi = right
     end do
-    lo = lo - (1.0_dp + abs(lo)) * 1.0e-3_dp
-    hi = hi + (1.0_dp + abs(hi)) * 1.0e-3_dp
+    ! Pad by a few ulps of the entries. An absolute 1e-3 pad widens a
+    ! 1/sqrt(alpha) spectrum (about 1e-40 at alpha = 1e80) up to 1e-3.
+    pad = 32.0_dp * epsilon(1.0_dp) * max(scale, tiny(1.0_dp))
+    lo = lo - pad
+    hi = hi + pad
 end subroutine gershgorin_bounds
 
 !> Number of eigenvalues of tridiag(a, b) strictly < lambda using precomputed b^2.
@@ -145,9 +156,16 @@ pure integer function sturm_count(n, a, b2, lambda) result(cnt)
     integer, intent(in) :: n
     real(dp), intent(in) :: a(n), b2(*), lambda
     integer :: i
-    real(dp) :: d, eps
+    real(dp) :: d, eps, bmax
 
-    eps = epsilon(1.0_dp) * 1.0e-3_dp
+    bmax = 0.0_dp
+    do i = 1, n - 1
+        bmax = max(bmax, b2(i))
+    end do
+    ! Pivot floor tracks |lambda| and the off-diagonal scale. An absolute
+    ! 1e-19 floor replaces a 1e-40 pivot and wipes the sign count.
+    eps = epsilon(1.0_dp) * 1.0e-3_dp * max(abs(lambda), max(maxval(abs(a)), sqrt(bmax)))
+    if (eps == 0.0_dp) eps = tiny(1.0_dp)
     cnt = 0
     d = a(1) - lambda
     if (d < 0.0_dp) cnt = 1
@@ -175,8 +193,10 @@ subroutine sturm_rqi_kth(n, a, b, b2, k, lo0, hi0, lam, q1)
 
     lo = lo0
     hi = hi0
-    tol = epsilon(1.0_dp) * (1.0_dp + max(abs(lo0), abs(hi0))) * 16.0_dp
-    coarse_tol = 1.0e-3_dp * (1.0_dp + max(abs(lo0), abs(hi0)))
+    tol = 16.0_dp * epsilon(1.0_dp) * max(abs(lo0), abs(hi0))
+    if (tol == 0.0_dp) tol = tiny(1.0_dp)
+    coarse_tol = 1.0e-3_dp * max(abs(lo0), abs(hi0))
+    if (coarse_tol == 0.0_dp) coarse_tol = tol
 
     ! Phase 1: Sturm bisection until bracket isolates eigenvalue k within coarse_tol.
     do it = 1, 60
@@ -210,7 +230,7 @@ subroutine sturm_rqi_kth(n, a, b, b2, k, lo0, hi0, lam, q1)
         delta = dot_product(xv, yv) / nrm
         xv = yv
 
-        if (abs(delta) <= 4.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(lam)) .and. rqi_it >= 2) then
+        if (abs(delta) <= 4.0_dp * epsilon(1.0_dp) * max(abs(lam), tol) .and. rqi_it >= 2) then
             lam_try = lam + delta
             if (lam_try >= lo .and. lam_try <= hi) lam = lam_try
             exit
@@ -259,10 +279,18 @@ subroutine tridiag_solve_piv(n, a, b, lambda, x, y)
     real(dp), intent(in) :: a(n), b(*), lambda, x(n)
     real(dp), intent(out) :: y(n)
     real(dp) :: d(n), u1(n), u2(n), rhs(n)
-    real(dp) :: eps, mult, t1, t2, t3, piv
+    real(dp) :: eps, mult, t1, t2, t3, piv, bscale
     integer :: i
 
-    eps = epsilon(1.0_dp) * max(1.0_dp, maxval(abs(a)) + abs(lambda))
+    bscale = 0.0_dp
+    do i = 1, n - 1
+        bscale = max(bscale, abs(b(i)))
+    end do
+    ! Floor at the entry scale. A unit floor exceeds a 1e-40 matrix, and a
+    ! floor of tiny overflows b/pivot at a zero eigenvalue of an O(1) matrix
+    ! (Legendre n = 3).
+    eps = epsilon(1.0_dp) * max(maxval(abs(a)) + abs(lambda), bscale)
+    if (eps == 0.0_dp) eps = tiny(1.0_dp)
     do i = 1, n
         d(i) = a(i) - lambda
         rhs(i) = x(i)
@@ -317,5 +345,15 @@ subroutine tridiag_solve_piv(n, a, b, lambda, x, y)
         y(i) = (rhs(i) - u1(i) * y(i + 1) - u2(i) * y(i + 2)) / d(i)
     end do
 end subroutine tridiag_solve_piv
+
+!> Golub-Welsch weight mu0*q1^2. mu0 = 2^(alpha+beta+1)
+!> * Gamma(alpha+1)*Gamma(beta+1)/Gamma(alpha+beta+2) is evaluated in log
+!> space with q1^2 folded in, so alpha+beta >= 1023 or extreme mu0/q1
+!> scaling does not overflow an intermediate power of two.
+pure real(dp) function sturm_weight(alpha, beta, q1) result(w)
+    real(dp), intent(in) :: alpha, beta, q1
+
+    w = gjp_mu0_times_qsq(alpha, beta, q1)
+end function sturm_weight
 
 end module gjp_sturm

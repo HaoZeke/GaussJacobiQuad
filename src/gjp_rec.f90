@@ -8,12 +8,12 @@
 ! -----------------------------------------------------------------------------
 ! END_HEADER
 !> @brief Recurrence-based Gauss-Jacobi quadrature (Hale-Townsend 2013).
-!
+!!
 !! @details Computes Gauss-Jacobi nodes and weights using precomputed
 !! three-term Jacobi recurrence coefficients, DLMF 18.9.15 derivative
 !! identity, safeguarded Jacobi ODE Halley cubic iteration, cache-blocked
 !! SIMD tiling, symmetry short-circuiting for alpha == beta, and
-!! cancellation-free centered Stirling log-gamma weight normalization.
+!! double-double derivative weights (gjp_jacobi_weights).
 !!
 !! DOI: 10.1137/120889873; docs/refs.bib key haleFastAccurateComputation2013
 !!
@@ -22,16 +22,15 @@
 module gjp_rec
 use gjp_types, only: dp
 use gjp_constants, only: pi
-use gjp_common, only: gjp_log_gamma_jacobi_ratio
-use rgsafemath, only: sincospi_certified_slice, exp_certified_slice
+use gjp_common, only: gjp_jacobi_weights
+use rgsafemath, only: sincospi_certified_slice
 implicit none
 
 private
 public :: gauss_jacobi_rec, gauss_jacobi_rec_caf
-public :: caf_root_owner, caf_owns_index
+public :: caf_root_owner, caf_owns_index, gjp_mu0_times_qsq
 
 integer, parameter :: rec_tile = 64
-real(dp), parameter :: ln2_dp = 0.693147180559945309417232121458176568_dp
 
 contains
 
@@ -45,10 +44,8 @@ subroutine gauss_jacobi_rec(npts, alpha, beta, x, wts)
     logical :: conv1, conv2
 
     if (npts == 1) then
-        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
-        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
-                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
-                     - log_gamma(alpha + beta + 2.0_dp))
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
         return
     end if
 
@@ -86,7 +83,7 @@ subroutine gauss_jacobi_rec(npts, alpha, beta, x, wts)
 
     call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2)
 
-    call rec_compute_weights(npts, alpha, beta, x, ders, wts)
+    call gjp_jacobi_weights(npts, alpha, beta, x, wts)
     deallocate (x1, ders1, ders)
 end subroutine gauss_jacobi_rec
 
@@ -101,10 +98,8 @@ subroutine gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
     logical :: conv1, conv2
 
     if (npts == 1) then
-        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
-        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
-                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
-                     - log_gamma(alpha + beta + 2.0_dp))
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
         return
     end if
 
@@ -141,34 +136,9 @@ subroutine gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
 
     call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2)
 
-    call rec_compute_weights(npts, alpha, beta, x, ders, wts)
+    call gjp_jacobi_weights(npts, alpha, beta, x, wts)
     deallocate (x1, ders1, ders)
 end subroutine gauss_jacobi_rec_caf
-
-subroutine rec_compute_weights(npts, alpha, beta, x, ders, wts)
-    integer, intent(in) :: npts
-    real(dp), intent(in) :: alpha, beta, x(npts), ders(npts)
-    real(dp), intent(out) :: wts(npts)
-    real(dp) :: log_C, C, max_d
-    real(dp), allocatable :: w_arg(:)
-    integer :: idx
-
-    log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
-    max_d = maxval(abs(ders))
-    if (abs(log_C) < 600.0_dp .and. max_d < 1.0e140_dp) then
-        C = exp(log_C)
-        do idx = 1, npts
-            wts(idx) = C / (((1.0_dp - x(idx)) * (1.0_dp + x(idx))) * (ders(idx) * ders(idx)))
-        end do
-    else
-        allocate (w_arg(npts))
-        do idx = 1, npts
-            w_arg(idx) = log_C - log((1.0_dp - x(idx)) * (1.0_dp + x(idx))) - 2.0_dp * log(abs(ders(idx)))
-        end do
-        call exp_certified_slice(w_arg, wts)
-        deallocate (w_arg)
-    end if
-end subroutine rec_compute_weights
 
 !> Image that owns 1-based index `i` under round-robin striding (1..nimg).
 pure integer function caf_root_owner(i, nimg) result(owner)
@@ -193,14 +163,16 @@ pure subroutine precompute_jacobi_coeffs(npts, alpha, beta, c_b, c_c, c_d)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: c_b(max(1, npts - 1)), c_c(max(1, npts - 1)), c_d(max(1, npts - 1))
     integer :: k
-    real(dp) :: ab, a2mb2, rk, twok_ab, inv_a
+    real(dp) :: ab, abp2, a2mb2, rk, twok_ab, kapb1, inv_a
 
     ab = alpha + beta
-    a2mb2 = alpha * alpha - beta * beta
+    abp2 = (1.0_dp + alpha) + (1.0_dp + beta)
+    a2mb2 = (alpha - beta) * ab
     do k = 1, npts - 1
         rk = real(k, dp)
-        twok_ab = 2.0_dp * rk + ab
-        inv_a = 1.0_dp / (2.0_dp * (rk + 1.0_dp) * (rk + ab + 1.0_dp) * twok_ab)
+        twok_ab = abp2 + 2.0_dp * (rk - 1.0_dp)
+        kapb1 = abp2 + (rk - 1.0_dp)
+        inv_a = 1.0_dp / (2.0_dp * (rk + 1.0_dp) * kapb1 * twok_ab)
         c_b(k) = (twok_ab + 1.0_dp) * a2mb2 * inv_a
         c_c(k) = twok_ab * (twok_ab + 1.0_dp) * (twok_ab + 2.0_dp) * inv_a
         c_d(k) = 2.0_dp * (rk + alpha) * (rk + beta) * (twok_ab + 2.0_dp) * inv_a
@@ -227,7 +199,7 @@ pure subroutine eval_jacobi_tile(nt, x, npts, alpha, beta, c_b, c_c, c_d, P, Pp)
     ab = alpha + beta
     amb = alpha - beta
     c0 = 0.5_dp * amb
-    c1 = 0.5_dp * (ab + 2.0_dp)
+    c1 = 0.5_dp * ((1.0_dp + alpha) + (1.0_dp + beta))
 
     do j = 1, nt
         Pm1(j) = 1.0_dp
@@ -278,9 +250,9 @@ pure subroutine eval_jacobi_scalar_precomp(x, npts, alpha, beta, c_b, c_c, c_d, 
     ab = alpha + beta
     amb = alpha - beta
     Pm1 = 1.0_dp
-    P = 0.5_dp * (amb + (ab + 2.0_dp) * x)
+    P = 0.5_dp * (amb + ((1.0_dp + alpha) + (1.0_dp + beta)) * x)
     if (npts == 1) then
-        Pp = 0.5_dp * (ab + 2.0_dp)
+        Pp = 0.5_dp * ((1.0_dp + alpha) + (1.0_dp + beta))
         return
     end if
     do k = 1, npts - 1
@@ -613,7 +585,7 @@ pure integer function rec_sturm_above(x, npts, alpha, beta, c_b, c_c, c_d, inclu
     if (npts <= 0) return
     if (.not. include_pn .and. npts == 1) return
 
-    p = 0.5_dp * ((alpha - beta) + (alpha + beta + 2.0_dp) * x)
+    p = 0.5_dp * ((alpha - beta) + ((1.0_dp + alpha) + (1.0_dp + beta)) * x)
     if (p /= 0.0_dp) then
         if ((p > 0.0_dp) .neqv. (last_nz > 0.0_dp)) changes = changes + 1
         last_nz = p
@@ -703,5 +675,90 @@ pure subroutine rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, k, xk, 
     end do
     call eval_jacobi_scalar_precomp(xk, npts, alpha, beta, c_b, c_c, c_d, p, dk)
 end subroutine rec_find_kth_bracketed
+
+!> mu0*q1^2, mu0 = 2^(alpha+beta+1)*Gamma(alpha+1)*Gamma(beta+1)/Gamma(alpha+beta+2).
+!> For alpha+beta+2 >= 80 the log-gamma difference is replaced by a Stirling
+!> series after any argument below 32 is lifted with the beta recurrence, so
+!> 2^(alpha+beta+1) cannot overflow a finite moment. q1 <= 0 yields 0.
+pure real(dp) function gjp_mu0_times_qsq(alpha, beta, q1) result(w)
+    real(dp), intent(in) :: alpha, beta, q1
+
+    if (q1 > 0.0_dp) then
+        w = exp(gjp_log_mu0(alpha, beta) + 2.0_dp * log(q1))
+    else
+        w = 0.0_dp
+    end if
+end function gjp_mu0_times_qsq
+
+pure real(dp) function gjp_loggamma_stirling_tail(z) result(s)
+    real(dp), intent(in) :: z
+    real(dp) :: inv, inv2, p
+
+    inv = 1.0_dp / z
+    inv2 = inv * inv
+    p = inv
+    s = (1.0_dp / 12.0_dp) * p
+    p = p * inv2
+    s = s - (1.0_dp / 360.0_dp) * p
+    p = p * inv2
+    s = s + (1.0_dp / 1260.0_dp) * p
+    p = p * inv2
+    s = s - (1.0_dp / 1680.0_dp) * p
+    p = p * inv2
+    s = s + (1.0_dp / 1188.0_dp) * p
+    p = p * inv2
+    s = s - (691.0_dp / 360360.0_dp) * p
+    p = p * inv2
+    s = s + (1.0_dp / 156.0_dp) * p
+end function gjp_loggamma_stirling_tail
+
+!> log(1 + x) for x > -1, including |x| << 1.
+pure real(dp) function gjp_log1p(x) result(y)
+    real(dp), intent(in) :: x
+    real(dp) :: u
+
+    if (abs(x) <= epsilon(1.0_dp)) then
+        y = x
+    else
+        u = 1.0_dp + x
+        y = log(u) * (x / (u - 1.0_dp))
+    end if
+end function gjp_log1p
+
+pure real(dp) function gjp_log_mu0(alpha, beta) result(lm)
+    real(dp), intent(in) :: alpha, beta
+    real(dp) :: ap1, bp1, abi, extra, aval, bval, s
+    integer :: guard
+
+    ap1 = 1.0_dp + alpha
+    bp1 = 1.0_dp + beta
+    abi = ap1 + bp1
+    if (abi < 80.0_dp) then
+        lm = (abi - 1.0_dp) * log(2.0_dp) + log_gamma(ap1) &
+             + log_gamma(bp1) - log_gamma(abi)
+        return
+    end if
+    aval = ap1
+    bval = bp1
+    extra = 0.0_dp
+    guard = 0
+    do while ((aval < 32.0_dp .or. bval < 32.0_dp) .and. guard < 10000)
+        if (aval < 32.0_dp .and. (aval <= bval .or. bval >= 32.0_dp)) then
+            extra = extra + log(aval + bval) - log(aval) - log(2.0_dp)
+            aval = aval + 1.0_dp
+        else
+            extra = extra + log(aval + bval) - log(bval) - log(2.0_dp)
+            bval = bval + 1.0_dp
+        end if
+        guard = guard + 1
+    end do
+    ! log(2*a/(a+b)) = log1p((a-b)/(a+b)), stable when a is near b.
+    s = aval + bval
+    lm = (aval - 0.5_dp) * gjp_log1p((aval - bval) / s) &
+         + (bval - 0.5_dp) * gjp_log1p((bval - aval) / s) &
+         - 0.5_dp * log(s) + 0.5_dp * log(2.0_dp * pi) &
+         + gjp_loggamma_stirling_tail(aval) + gjp_loggamma_stirling_tail(bval) &
+         - gjp_loggamma_stirling_tail(aval + bval) + extra
+end function gjp_log_mu0
 
 end module gjp_rec

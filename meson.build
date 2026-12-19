@@ -139,11 +139,19 @@ summary({
   'rgsafemath': _rg_dep.version(),
 }, section: 'Dependencies')
 
-# Fortran compute kernels (compiled with safe vectorization flags)
-_gjp_kernel_sources = files(
+# Base constants, types, and double-double EFT helpers (compiled with
+# -ffp-contract=off). TwoSum has no multiplies. TwoProd and the dd_mul
+# cross term call C fma, so fpm (no -ffp-contract=off) matches this
+# translation unit. The flag still blocks contraction of the binary64
+# Newton update ode*P' - lam*P/(1-x^2) in the weight routine.
+_gjp_eft_sources = files(
   'src/gjp_constants.f90',
   'src/gjp_types.f90',
   'src/gjp_common.f90',
+)
+
+# Fortran compute kernels (compiled with safe vectorization flags)
+_gjp_kernel_sources = files(
   'src/gjp_rec.f90',
   'src/gjp_lapack.f90',
   'src/gjp_imtqlx.f90',
@@ -193,9 +201,20 @@ if not _py_pkg
   # Compiler-specific, same layout tblite uses for installed .mod files.
   _mod_sub = meson.project_name() + '/' + _fc.get_id() + '-' + _fc.version()
 
+  gjp_eft = static_library(
+    'gjp_eft',
+    sources: _gjp_eft_sources,
+    fortran_args: _args + _hpc_args + _eft_args,
+    dependencies: _deps + _rg_deps,
+    pic: true,
+    install: false,
+  )
+
   gjp_kernels = static_library(
     'gjp_kernels',
     sources: _gjp_kernel_sources,
+    link_with: [gjp_eft],
+    include_directories: gjp_eft.private_dir_include(),
     fortran_args: _args + _hpc_args,
     dependencies: _deps + _rg_deps,
     pic: true,
@@ -207,14 +226,18 @@ if not _py_pkg
   gjplib = library(
     'GaussJacobiQuad',
     sources: files('src/GaussJacobiQuad.f90', 'src/gjp_version.f90'),
-    link_whole: [gjp_kernels],
-    include_directories: gjp_kernels.private_dir_include(),
+    link_whole: [gjp_eft, gjp_kernels],
+    include_directories: [gjp_eft.private_dir_include(), gjp_kernels.private_dir_include()],
     fortran_args: _args + _eft_args,
     dependencies: _deps + _rg_deps,
     install: not _is_sub,
   )
 
-  _gjp_mod_inc = [gjplib.private_dir_include(), gjp_kernels.private_dir_include()]
+  _gjp_mod_inc = [
+    gjplib.private_dir_include(),
+    gjp_kernels.private_dir_include(),
+    gjp_eft.private_dir_include(),
+  ]
 
   gaussjacobiquad_dep = declare_dependency(
     link_with: gjplib,
@@ -371,6 +394,17 @@ if not _py_pkg
   )
   test('scale_interval', test_scale)
 
+  test_dd_weights = executable('test_dd_weights',
+    sources: ['test/test_dd_weights.f90'],
+    include_directories: _gjp_mod_inc,
+    fortran_args: _args,
+    link_with: [gjplib],
+    dependencies: _deps,
+    link_language: 'fortran',
+    install: false,
+  )
+  test('dd_weights', test_dd_weights, timeout: 180)
+
   test_glr_caf_large = executable('test_glr_caf_large',
     sources: ['test/test_glr_caf_large.f90'],
     include_directories: _gjp_mod_inc,
@@ -459,9 +493,20 @@ if _py_pkg
     py_deps += _m
   endif
 
+  gjp_eft_py = static_library(
+    'gjp_eft_py',
+    sources: _gjp_eft_sources,
+    fortran_args: _args + _hpc_args + _eft_args,
+    dependencies: _deps + _rg_deps,
+    pic: true,
+    install: false,
+  )
+
   gjp_kernels_py = static_library(
     'gjp_kernels_py',
     sources: _gjp_kernel_sources,
+    link_with: [gjp_eft_py],
+    include_directories: gjp_eft_py.private_dir_include(),
     fortran_args: _args + _hpc_args,
     dependencies: _deps + _rg_deps,
     pic: true,
@@ -490,9 +535,10 @@ if _py_pkg
     py.extension_module(
       '_core',
       sources: _ext_sources,
-      link_whole: [gjp_kernels_py],
+      link_whole: [gjp_eft_py, gjp_kernels_py],
       include_directories: [
         include_directories('interfaces/CInterface'),
+        gjp_eft_py.private_dir_include(),
         gjp_kernels_py.private_dir_include(),
       ],
       dependencies: py_deps,
@@ -506,9 +552,10 @@ if _py_pkg
     py.extension_module(
       '_core',
       sources: _ext_sources,
-      link_whole: [gjp_kernels_py],
+      link_whole: [gjp_eft_py, gjp_kernels_py],
       include_directories: [
         include_directories('interfaces/CInterface'),
+        gjp_eft_py.private_dir_include(),
         gjp_kernels_py.private_dir_include(),
       ],
       dependencies: py_deps,

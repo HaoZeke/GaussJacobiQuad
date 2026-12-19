@@ -203,3 +203,22 @@ def test_unknown_method_and_bad_alpha_are_fail():
     assert bad_method[0].status == "fail"
     bad_alpha = run_sweep(npts=(8,), alphas=(-1.0,), betas=(0.0,), methods=("rec",))
     assert bad_alpha[0].status == "fail"
+
+
+# Uranium Dirac Jacobi parameter (alpha = 0) used by the featom comparison.
+URANIUM_BETA = -0.5179307705283113
+
+
+def test_uranium_dirac_beta_matches_reference():
+    rows = run_sweep(
+        npts=(8,),
+        alphas=(0.0,),
+        betas=(URANIUM_BETA,),
+        methods=("gw", "rec", "glr", "auto"),
+    )
+    assert len(rows) == 4
+    for row in rows:
+        assert row.status == "ok"
+        assert row.beta == pytest.approx(URANIUM_BETA)
+        assert row.max_rel_node < 1e-12
+        assert row.max_rel_weight < 1e-12

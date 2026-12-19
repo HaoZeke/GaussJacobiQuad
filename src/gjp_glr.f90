@@ -19,6 +19,8 @@
 !>     Halley polish + orthogonal-polynomial Sturm index verification near
 !>     endpoints or for extreme (alpha, beta).
 !>   - Short-circuit by symmetry when alpha == beta.
+!>   - Weights come from gjp_jacobi_weights (double-double P'), not from the
+!>     marched log|P'|. The binary64 recurrence cancels near the endpoints.
 !>
 !> Multi-image =glr_caf=: independent k-th root starters with orthogonal
 !> polynomial Sturm-verified Halley polish across images, falling back to
@@ -29,8 +31,9 @@
 module gjp_glr
 use gjp_types, only: dp
 use gjp_constants, only: pi
-use gjp_common, only: gjp_log_gamma_jacobi_ratio
-use gjp_rec, only: caf_root_owner, caf_owns_index
+use gjp_common, only: gjp_log_gamma_jacobi_ratio, gjp_jacobi_weights, &
+                      gjp_jacobi_weights_subset, gjp_jacobi_dd_log_der_one
+use gjp_rec, only: caf_root_owner, caf_owns_index, gjp_mu0_times_qsq
 use rgsafemath, only: exp_certified_slice
 implicit none
 
@@ -39,6 +42,11 @@ public :: gauss_jacobi_glr, gauss_jacobi_glr_caf
 
 integer, parameter :: taylor_ord = 30
 integer, parameter :: halley_max_it = 14
+integer, parameter :: glr_dd_full_max_n = 256
+! Nodes at each end refreshed in double-double once n exceeds glr_dd_full_max_n.
+! Sixteen per side (32 total) covers the negative-beta cancellation layer at
+! n = 257 and n = 600; the subset stays O(1).
+integer, parameter :: glr_dd_edge_count = 16
 real(dp), parameter :: x_eps = 1.0e-14_dp
 real(dp), parameter :: ln2_dp = 0.693147180559945309417232121458176568_dp
 
@@ -72,60 +80,72 @@ subroutine gauss_jacobi_glr(npts, alpha, beta, x, wts)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
     real(dp), allocatable :: c_b(:), c_c(:), c_d(:), log_der(:), w_arg(:)
-    real(dp) :: log_C, xk, ldk
-    integer :: k
+    integer :: edge_idx(2 * glr_dd_edge_count)
+    real(dp) :: log_C, xk
+    integer :: k, m_edge
 
     if (npts <= 0) error stop "glr: npts must be positive"
     if (alpha <= -1.0_dp .or. beta <= -1.0_dp) error stop "glr: alpha,beta > -1"
 
     if (npts == 1) then
-        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
-        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
-                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
-                     - log_gamma(alpha + beta + 2.0_dp))
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
         return
     end if
 
-    allocate (c_b(npts - 1), c_c(npts - 1), c_d(npts - 1), log_der(npts), w_arg(npts))
+    allocate (c_b(npts - 1), c_c(npts - 1), c_d(npts - 1))
     call precomp_glr_coeffs(npts, alpha, beta, c_b, c_c, c_d)
 
-    log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
-
     if (npts > 24) then
+        allocate (log_der(npts))
         call glr_taylor_march_nodes(npts, alpha, beta, c_b, c_c, c_d, x, log_der)
-        do k = 1, npts
-            w_arg(k) = log_C - log((1.0_dp - x(k)) * (1.0_dp + x(k))) - 2.0_dp * log_der(k)
-        end do
-        call exp_certified_slice(w_arg, wts)
+        if (npts <= glr_dd_full_max_n) then
+            call gjp_jacobi_weights(npts, alpha, beta, x, wts)
+        else
+            ! Strictly O(n) large-n path: marched interior weights from a
+            ! double-double center seed + double-double polish on the O(1)
+            ! outermost endpoint nodes where binary64 recurrence cancels.
+            log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
+            allocate (w_arg(npts))
+            do k = 1, npts
+                w_arg(k) = log_C - log((1.0_dp - x(k)) * (1.0_dp + x(k))) - 2.0_dp * log_der(k)
+            end do
+            call exp_certified_slice(w_arg, wts)
+            deallocate (w_arg)
+            m_edge = 0
+            do k = 1, min(glr_dd_edge_count, npts)
+                m_edge = m_edge + 1
+                edge_idx(m_edge) = k
+            end do
+            do k = max(glr_dd_edge_count + 1, npts - glr_dd_edge_count + 1), npts
+                m_edge = m_edge + 1
+                edge_idx(m_edge) = k
+            end do
+            call gjp_jacobi_weights_subset(npts, alpha, beta, x, edge_idx, m_edge, wts)
+        end if
+        deallocate (log_der)
     else
-        ! Small n: precomputed Halley + Sturm-verified index.
+        ! Small n: precomputed Halley + Sturm-verified index + double-double weights.
         if (alpha == beta) then
             do k = (npts + 1) / 2, npts
                 if (mod(npts, 2) == 1 .and. k == (npts + 1) / 2) then
                     xk = 0.0_dp
-                    call eval_jacobi_log_der(xk, npts, alpha, beta, c_b, c_c, c_d, ldk)
                 else
-                    call find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk, ldk)
+                    call find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk)
                 end if
                 x(k) = xk
-                w_arg(k) = log_C - log((1.0_dp - xk) * (1.0_dp + xk)) - 2.0_dp * ldk
-                if (k /= npts + 1 - k) then
-                    x(npts + 1 - k) = -xk
-                    w_arg(npts + 1 - k) = w_arg(k)
-                end if
+                if (k /= npts + 1 - k) x(npts + 1 - k) = -xk
             end do
-            call exp_certified_slice(w_arg, wts)
         else
             do k = 1, npts
-                call find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk, ldk)
+                call find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk)
                 x(k) = xk
-                w_arg(k) = log_C - log((1.0_dp - xk) * (1.0_dp + xk)) - 2.0_dp * ldk
             end do
-            call exp_certified_slice(w_arg, wts)
         end if
+        call gjp_jacobi_weights(npts, alpha, beta, x, wts)
     end if
 
-    deallocate (c_b, c_c, c_d, log_der, w_arg)
+    deallocate (c_b, c_c, c_d)
 end subroutine gauss_jacobi_glr
 
 !> CAF: partition root indices across images using precomputed recurrence +
@@ -136,23 +156,22 @@ subroutine gauss_jacobi_glr_caf(npts, alpha, beta, x, wts)
     real(dp), intent(out) :: x(npts), wts(npts)
     real(dp), allocatable :: x_c(:) [:], ld_c(:) [:]
     real(dp), allocatable :: c_b(:), c_c(:), c_d(:), w_arg(:)
+    integer :: edge_idx(2 * glr_dd_edge_count)
     real(dp) :: xk, ldk, log_C
-    integer :: me, nimg, k, img
+    integer :: me, nimg, k, img, m_edge
 
     if (npts <= 0) error stop "glr_caf: npts must be positive"
     if (alpha <= -1.0_dp .or. beta <= -1.0_dp) error stop "glr_caf: alpha,beta > -1"
 
     if (npts == 1) then
-        x(1) = (beta - alpha) / (alpha + beta + 2.0_dp)
-        wts(1) = 2.0_dp**(alpha + beta + 1.0_dp) * &
-                 exp(log_gamma(alpha + 1.0_dp) + log_gamma(beta + 1.0_dp) &
-                     - log_gamma(alpha + beta + 2.0_dp))
+        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
+        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
         return
     end if
 
     me = this_image()
     nimg = num_images()
-    allocate (c_b(npts - 1), c_c(npts - 1), c_d(npts - 1), w_arg(npts))
+    allocate (c_b(npts - 1), c_c(npts - 1), c_d(npts - 1))
     call precomp_glr_coeffs(npts, alpha, beta, c_b, c_c, c_d)
 
     allocate (x_c(npts) [*], ld_c(npts) [*])
@@ -186,12 +205,28 @@ subroutine gauss_jacobi_glr_caf(npts, alpha, beta, x, wts)
     wts = ld_c(:) [1]
     sync all
 
-    log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
-    do k = 1, npts
-        w_arg(k) = log_C - log((1.0_dp - x(k)) * (1.0_dp + x(k))) - 2.0_dp * wts(k)
-    end do
-    call exp_certified_slice(w_arg, wts)
-    deallocate (x_c, ld_c, c_b, c_c, c_d, w_arg)
+    if (npts <= glr_dd_full_max_n) then
+        call gjp_jacobi_weights(npts, alpha, beta, x, wts)
+    else
+        log_C = (alpha + beta + 1.0_dp) * ln2_dp + gjp_log_gamma_jacobi_ratio(npts, alpha, beta)
+        allocate (w_arg(npts))
+        do k = 1, npts
+            w_arg(k) = log_C - log((1.0_dp - x(k)) * (1.0_dp + x(k))) - 2.0_dp * wts(k)
+        end do
+        call exp_certified_slice(w_arg, wts)
+        deallocate (w_arg)
+        m_edge = 0
+        do k = 1, min(glr_dd_edge_count, npts)
+            m_edge = m_edge + 1
+            edge_idx(m_edge) = k
+        end do
+        do k = max(glr_dd_edge_count + 1, npts - glr_dd_edge_count + 1), npts
+            m_edge = m_edge + 1
+            edge_idx(m_edge) = k
+        end do
+        call gjp_jacobi_weights_subset(npts, alpha, beta, x, edge_idx, m_edge, wts)
+    end if
+    deallocate (x_c, ld_c, c_b, c_c, c_d)
 end subroutine gauss_jacobi_glr_caf
 
 !> Center-outward O(n) GLR Taylor marching along the Jacobi ODE.
@@ -225,6 +260,9 @@ subroutine glr_taylor_march_nodes(npts, alpha, beta, c_b, c_c, c_d, x, log_der)
     end if
 
     x(k0) = x0
+    if (npts > glr_dd_full_max_n) then
+        call gjp_jacobi_dd_log_der_one(x0, npts, alpha, beta, ld0)
+    end if
     log_der(k0) = ld0
 
     ! March right: k = k0 + 1 .. npts
@@ -471,20 +509,22 @@ end subroutine kth_root_starter
 subroutine find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk, ldk)
     integer, intent(in) :: npts, k
     real(dp), intent(in) :: alpha, beta, c_b(*), c_c(*), c_d(*)
-    real(dp), intent(out) :: xk, ldk
-    real(dp) :: lo, hi, mid, p_chk, dk
+    real(dp), intent(out) :: xk
+    real(dp), intent(out), optional :: ldk
+    real(dp) :: lo, hi, mid, p_chk, dk, ld_local
     integer :: above, target_above, c_lo, c_hi, it, eshift
 
     target_above = npts - k
     call kth_root_starter(npts, alpha, beta, k, xk)
-    call halley_polish(npts, alpha, beta, c_b, c_c, c_d, xk, ldk)
+    call halley_polish(npts, alpha, beta, c_b, c_c, c_d, xk, ld_local)
 
     ! Accept fast path only if xk truly converged to a root of P_n AND has exact Sturm index.
     call eval_jacobi_p_pp_scaled(xk, npts, alpha, beta, c_b, c_c, c_d, p_chk, dk, eshift)
     if (abs(dk) > tiny(1.0_dp) .and. abs(p_chk) <= 1.0e-12_dp * abs(dk)) then
         above = jacobi_sturm_above(xk, npts, alpha, beta, c_b, c_c, c_d, .false.)
         if (above == target_above) then
-            ldk = log(abs(dk)) + real(eshift, dp) * ln2_dp
+            ld_local = log(abs(dk)) + real(eshift, dp) * ln2_dp
+            if (present(ldk)) ldk = ld_local
             return
         end if
     end if
@@ -509,8 +549,9 @@ subroutine find_kth_verified(npts, alpha, beta, c_b, c_c, c_d, k, xk, ldk)
         end if
     end do
     xk = 0.5_dp * (lo + hi)
-    call halley_polish_bracketed(npts, alpha, beta, c_b, c_c, c_d, lo, hi, xk, ldk)
-    call eval_jacobi_log_der(xk, npts, alpha, beta, c_b, c_c, c_d, ldk)
+    call halley_polish_bracketed(npts, alpha, beta, c_b, c_c, c_d, lo, hi, xk, ld_local)
+    call eval_jacobi_log_der(xk, npts, alpha, beta, c_b, c_c, c_d, ld_local)
+    if (present(ldk)) ldk = ld_local
 end subroutine find_kth_verified
 
 !> Number of roots strictly > x from sign variations of P_0(x)..P_m(x),
@@ -529,7 +570,7 @@ pure integer function jacobi_sturm_above(x, npts, alpha, beta, c_b, c_c, c_d, in
     if (npts <= 0) return
     if (.not. include_pn .and. npts == 1) return
 
-    p = 0.5_dp * ((alpha - beta) + (alpha + beta + 2.0_dp) * x)
+    p = 0.5_dp * ((alpha - beta) + ((1.0_dp + alpha) + (1.0_dp + beta)) * x)
     if (p /= 0.0_dp) then
         if ((p > 0.0_dp) .neqv. (last_nz > 0.0_dp)) changes = changes + 1
         last_nz = p
@@ -581,14 +622,16 @@ pure subroutine precomp_glr_coeffs(npts, alpha, beta, c_b, c_c, c_d)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: c_b(*), c_c(*), c_d(*)
     integer :: k
-    real(dp) :: ab, a2mb2, rk, twok_ab, inv_a
+    real(dp) :: ab, abp2, a2mb2, rk, twok_ab, kapb1, inv_a
 
     ab = alpha + beta
-    a2mb2 = alpha * alpha - beta * beta
+    abp2 = (1.0_dp + alpha) + (1.0_dp + beta)
+    a2mb2 = (alpha - beta) * ab
     do k = 1, npts - 1
         rk = real(k, dp)
-        twok_ab = 2.0_dp * rk + ab
-        inv_a = 1.0_dp / (2.0_dp * (rk + 1.0_dp) * (rk + ab + 1.0_dp) * twok_ab)
+        twok_ab = abp2 + 2.0_dp * (rk - 1.0_dp)
+        kapb1 = abp2 + (rk - 1.0_dp)
+        inv_a = 1.0_dp / (2.0_dp * (rk + 1.0_dp) * kapb1 * twok_ab)
         c_b(k) = (twok_ab + 1.0_dp) * a2mb2 * inv_a
         c_c(k) = twok_ab * (twok_ab + 1.0_dp) * (twok_ab + 2.0_dp) * inv_a
         c_d(k) = 2.0_dp * (rk + alpha) * (rk + beta) * (twok_ab + 2.0_dp) * inv_a
@@ -610,9 +653,9 @@ pure subroutine eval_jacobi_p_pp_scaled(x, npts, alpha, beta, c_b, c_c, c_d, p, 
     ab = alpha + beta
     amb = alpha - beta
     pm1 = 1.0_dp
-    p = 0.5_dp * (amb + (ab + 2.0_dp) * x)
+    p = 0.5_dp * (amb + ((1.0_dp + alpha) + (1.0_dp + beta)) * x)
     if (npts == 1) then
-        pp = 0.5_dp * (ab + 2.0_dp)
+        pp = 0.5_dp * ((1.0_dp + alpha) + (1.0_dp + beta))
         return
     end if
     do k = 1, npts - 1
