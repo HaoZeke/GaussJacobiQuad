@@ -7,6 +7,9 @@ authors:
   - family-names: Čertík
     given-names: Ondřej
     orcid: https://orcid.org/0000-0003-3968-3614
-title: "HaoZeke/GaussJacobiQuad: GaussJacobiQuad I"
-version: v0.5.0
+title: "GaussJacobiQuad"
+version: 0.5.0
 date-released: 2026-12-18
+license: MIT
+repository-code: "https://github.com/HaoZeke/GaussJacobiQuad"
+doi: "10.5281/zenodo.8285112"

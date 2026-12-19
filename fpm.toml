@@ -3,7 +3,7 @@ version = "0.5.0"
 license = "MIT"
 author = "Rohit Goswami"
 maintainer = "rog32@hi.is"
-copyright = "Copyright 2023--present, featom developers"
+copyright = "Copyright 2023--present, GaussJacobiQuad developers"
 # Coarray Fortran: recurrence method "rec_caf" uses this_image/num_images/coarrays.
 # Build with gfortran CAF support, e.g.:
 #   fpm build --flag "-fcoarray=single"

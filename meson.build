@@ -4,8 +4,8 @@ project('gaussjacobiquad', ['c', 'fortran'],
     'warning_level=everything',
     'buildtype=release',
   ])
-# IMPORTANT!! warning_level=3 passes -fimplicit-none
-# Many of the older Fortran codes need implicit typing
+# warning_level=everything: gfortran level 3+ adds -fimplicit-none.
+# CI and wheels override -Dwarning_level=1.
 
 _args = [] # Extra arguments
 _deps = [] # Dependencies
@@ -482,7 +482,7 @@ if _py_pkg
   # Free-threaded CPython is a different ABI: full C API + Py_mod_gil, not abi3.
   _py_is_ft = run_command(
     py, '-c',
-    'import sysconfig; print(1 if sysconfig.get_config_var("Py_GIL_DISABLED") else 0)',
+    'import sysconfig; v = sysconfig.get_config_var("Py_GIL_DISABLED"); print(1 if str(v) == "1" else 0)',
     check: true,
   ).stdout().strip() == '1'
 

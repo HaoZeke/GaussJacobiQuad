@@ -79,13 +79,13 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bench-main
-          path: results/
+          path: results/main
 
       - name: Download PR results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bench-pr
-          path: results/
+          path: results/pr
 
       - name: Compare with asv-spyglass
         run: |
@@ -99,6 +99,10 @@ jobs:
           echo "Base file: $BASE_FILE"
           echo "PR file: $PR_FILE"
           echo "Benchmarks: $BCONF"
+          if [ -z "$BASE_FILE" ] || [ -z "$PR_FILE" ]; then
+            echo "::error::missing ASV JSON for base ${BASE_PREFIX} or pr ${PR_PREFIX}"
+            exit 1
+          fi
           BCONF_ARG=""
           if [ -n "$BCONF" ]; then
             BCONF_ARG="$BCONF"

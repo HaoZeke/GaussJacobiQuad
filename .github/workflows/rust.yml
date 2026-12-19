@@ -3,7 +3,7 @@ on:
   push:
     paths: ["crates/**", "src/**", "interfaces/CInterface/**", "meson.build", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["crates/**", "src/**", "interfaces/CInterface/**", "meson.build"]
+    paths: ["crates/**", "src/**", "interfaces/CInterface/**", "meson.build", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 jobs:
@@ -35,9 +35,13 @@ jobs:
         run: |
           meson setup bbdir -Dfcoarray=single -Dwarning_level=1
           meson compile -C bbdir
-          echo "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so" >> $GITHUB_ENV
-          echo "LD_LIBRARY_PATH=$PWD/bbdir" >> $GITHUB_ENV
-          echo "LIBRARY_PATH=$PWD/bbdir" >> $GITHUB_ENV
+          libbits="$PWD/bbdir"
+          if [ -n "${CONDA_PREFIX:-}" ] && [ -d "${CONDA_PREFIX}/lib" ]; then
+            libbits="${libbits}:${CONDA_PREFIX}/lib"
+          fi
+          echo "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=${libbits}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=${libbits}${LIBRARY_PATH:+:${LIBRARY_PATH}}" >> "$GITHUB_ENV"
       - name: cargo test (default + all-features incl. dlpack)
         working-directory: crates/gauss-jacobi-quad
         run: |

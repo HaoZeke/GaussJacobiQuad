@@ -17,11 +17,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pypi-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build_sdist:
+  verify_metadata:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check tag against pyproject version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          TEST_PYPI: ${{ inputs.test_pypi }}
+        run: |
+          set -euo pipefail
+          ver="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${TEST_PYPI}" != "true" ] && [ "${REF_TYPE}" != "tag" ]; then
+            echo "::error::production PyPI publish must be dispatched from tag v${ver}"
+            exit 1
+          fi
+          if [ "${REF_TYPE}" = "tag" ] && [ "${REF_NAME}" != "v${ver}" ]; then
+            echo "::error::tag ${REF_NAME} does not match pyproject version v${ver}"
+            exit 1
+          fi
+
+  build_sdist:
+    needs: verify_metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
@@ -40,6 +68,7 @@ jobs:
 
   build_wheels:
     name: wheels ${{ matrix.os }}
+    needs: verify_metadata
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -103,6 +132,7 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
           packages-dir: upload/
+          skip-existing: true
       - name: Publish to PyPI
         if: >-
           github.event_name == 'release' ||
@@ -111,3 +141,4 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: upload/
+          skip-existing: true
