@@ -182,17 +182,16 @@ end function jacobi_zeroeth_moment
 !> B(2m)/(2m(2m-1)) * z**(1-2m) for m=1..7.
 pure real(dp) function gjp_stirling_corr(z) result(s)
     real(dp), intent(in) :: z
-    real(dp) :: inv, inv2
+    real(dp) :: inv, inv2, hi, lo
     if (.not. (z > 0.0_dp) .or. z > huge(1.0_dp)) then
         s = 0.0_dp
         return
     end if
     inv = 1.0_dp / z
     inv2 = inv * inv
-    s = inv * (0.08333333333333333_dp + inv2 * (-0.002777777777777778_dp + inv2 * ( &
-        0.0007936507936507937_dp + inv2 * (-0.0005952380952380953_dp + inv2 * ( &
-        0.0008417508417508417_dp + inv2 * (-0.0019175269175269176_dp + inv2 * &
-        0.00641025641025641_dp))))))
+    hi = 0.0008417508417508417_dp + inv2 * (-0.0019175269175269176_dp + inv2 * 0.00641025641025641_dp)
+    lo = 0.0007936507936507937_dp + inv2 * (-0.0005952380952380953_dp + inv2 * hi)
+    s = inv * (0.08333333333333333_dp + inv2 * (-0.002777777777777778_dp + inv2 * lo))
 end function gjp_stirling_corr
 
 !> A*log(A/(A+B))+B*log(B/(A+B))+(A+B)*log(2), homogeneous of degree 1.
@@ -228,8 +227,7 @@ pure real(dp) function gjp_sab_h(aa, bb) result(sh)
             diff = a - b
             sm = a + b
             uu = (diff / sm)**2
-            poly = 0.5_dp + uu * (1.0_dp / 12.0_dp + uu * (1.0_dp / 30.0_dp + uu * ( &
-                   1.0_dp / 56.0_dp + uu / 90.0_dp)))
+            poly = 0.5_dp + uu * (1.0_dp / 12.0_dp + uu * (1.0_dp / 30.0_dp + uu * (1.0_dp / 56.0_dp + uu / 90.0_dp)))
             sh = diff * (diff / sm) * poly
         else if (u < 0.5_dp) then
             h = 0.5_dp * c_log1p(-u * u) + 0.5_dp * u * log((1.0_dp + u) / (1.0_dp - u))

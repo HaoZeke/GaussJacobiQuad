@@ -39,7 +39,7 @@ call check_large_n_case(257, 0.0_dp, uranium, "uranium n=257")
 call check_large_n_case(600, 0.0_dp, uranium, "uranium n=600")
 
 if (.not. ok) error stop "test_dd_weights FAILED"
-print *, "test_dd_weights PASSED"
+print*,"test_dd_weights PASSED"
 
 contains
 
@@ -69,7 +69,7 @@ subroutine check_case(n, alpha, beta, label)
             max_dw = maxval(abs(w - wref))
             if (max_dx >= abs_tol .or. max_dw >= abs_tol) then
                 print '(A,1X,A,1X,A,1X,A,ES12.4,A,ES12.4)', "FAIL", trim(label), &
-                    trim(others(k)) // "-vs-rec", "max|dx|=", max_dx, " max|dw|=", max_dw
+                    trim(others(k))//"-vs-rec", "max|dx|=", max_dx, " max|dw|=", max_dw
                 ok = .false.
             end if
         end if
@@ -104,7 +104,7 @@ subroutine check_large_n_case(n, alpha, beta, label)
         max_dw = maxval(abs(w - wref))
         if (max_dx >= abs_tol .or. max_dw >= abs_tol) then
             print '(A,1X,A,1X,A,1X,A,ES12.4,A,ES12.4)', "FAIL", trim(label), &
-                trim(others(k)) // "-vs-rec", "max|dx|=", max_dx, " max|dw|=", max_dw
+                trim(others(k))//"-vs-rec", "max|dx|=", max_dx, " max|dw|=", max_dw
             ok = .false.
         end if
         call check_rule(n, x, w, alpha, beta, label, trim(others(k)))
