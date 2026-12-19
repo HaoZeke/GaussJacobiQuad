@@ -91,6 +91,8 @@ jobs:
           test -f html/explanation_methods.html
           test -f html/explanation_benchmarks.html
           test -f html/explanation_citation.html
+          cmp CITATION.cff html/CITATION.cff
+          grep -F 'href="CITATION.cff"' html/explanation_citation.html
           test -f html/stats.html
           test -f html/adoption_summary.svg
           test -f html/gjq-hero.svg

@@ -336,7 +336,7 @@ def _resolve_internal_target(
     clean = target.strip().removeprefix("file:")
     if clean.startswith(SITE_URL):
         tail = clean[len(SITE_URL) :].lstrip("/")
-        if tail in ("refs.bib", "stats.json"):
+        if tail in ("CITATION.cff", "refs.bib", "stats.json"):
             return ("asset", tail)
         if tail.endswith(".html"):
             pid = tail[:-5]
@@ -355,6 +355,8 @@ def _resolve_internal_target(
             return ("page", page_id_for(rel))
         except ValueError:
             return None
+    if resolved == (ROOT / "CITATION.cff").resolve():
+        return ("asset", "CITATION.cff")
     if resolved == (DOCS / "refs.bib").resolve():
         return ("asset", "refs.bib")
     if resolved == (DOCS / "stats.json").resolve():

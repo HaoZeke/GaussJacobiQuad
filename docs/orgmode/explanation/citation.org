@@ -3,12 +3,13 @@
 
 * Cite this software
 
-If you use GaussJacobiQuad (including C/Python interfaces), please cite:
+Cite *GaussJacobiQuad* by Rohit Goswami and Ondřej Čertík. The
+[[file:../../../CITATION.cff][citation file for this build]] gives the release date, version and author
+identifiers. The [[https://doi.org/10.5281/zenodo.8285112][Zenodo record]] links to the archived software.
 
-Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.4.0).
-Zenodo. https://doi.org/10.5281/zenodo.8285112
-
-See also =CITATION.cff= in the repository root.
+Report the rule, its order and the method you selected. For a Jacobi
+rule include the two exponents. Use the table below to identify the
+method paper for your calculation.
 
 * Method literature
 
