@@ -33,10 +33,11 @@ SITE_URL = "https://gjq.rgoswami.me/"
 
 TRACKER = (
     '<script defer src="https://antics-api.turtletech.us/antics.js"'
-    ' data-token="482cffac762a401db027f91133951573"></script>'
+    ' data-token="482cffac762a401db027f91133951573" data-errors="true"></script>'
 )
 
 HEAD_EXTRA = (
+    '<link rel="stylesheet" href="$relpath^reading.css">\n'
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
     '<link rel="icon" type="image/png" sizes="48x48"'
     ' href="$relpath^favicon-48x48.png">\n'

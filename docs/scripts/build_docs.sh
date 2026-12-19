@@ -18,6 +18,7 @@ elif command -v doxygen >/dev/null 2>&1; then
   fi
   echo "==> Doxygen + doxyYoda -> html/"
   (cd "$ROOT" && doxygen apidocs/Doxygen-GaussJacobiQuad.cfg)
+  cp "$ROOT/docs/assets/reading.css" "$ROOT/html/reading.css"
   mkdir -p "$ROOT/html/badges"
   cp -a "$ROOT/docs/badges/." "$ROOT/html/badges/"
   if [[ -f "$ROOT/docs/assets/favicon.svg" ]]; then

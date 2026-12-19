@@ -1,0 +1,40 @@
+/* System fonts cover offline reading and the characters outside the Latin face. */
+@font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/fontsource/fonts/atkinson-hyperlegible-next:vf@5.3.1/latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    font-style: italic;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/fontsource/fonts/atkinson-hyperlegible-next:vf@5.3.1/latin-wght-italic.woff2") format("woff2");
+}
+html:root {
+    --font-sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+@media (max-width: 900px) {
+    nav.title_area {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: .25rem;
+        padding-inline: .375rem;
+    }
+    .title_area .project_info {
+        min-width: 0;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+    }
+    .title_area button {
+        min-inline-size: 44px;
+        min-block-size: 44px;
+    }
+    .title_area .project_brief { display: none }
+}
+@media (max-width: 360px) {
+    .title_area .project_info { font-size: 1rem }
+}
