@@ -1,0 +1,278 @@
+{
+    "bench_rule.TimeLargeNLegendre.time_legendre": {
+        "code": "class TimeLargeNLegendre:\n    def time_legendre(self, n, method):\n        gauss_jacobi(self.n, 0.0, 0.0, method=self.method)\n\n    def setup(self, n, method):\n        _skip_if_missing()\n        self.n = n\n        self.method = None if method == \"auto\" else method\n        gauss_jacobi(self.n, 0.0, 0.0, method=self.method)",
+        "min_run_count": 2,
+        "name": "bench_rule.TimeLargeNLegendre.time_legendre",
+        "number": 0,
+        "param_names": [
+            "n",
+            "method"
+        ],
+        "params": [
+            [
+                "64",
+                "256",
+                "1024",
+                "4096",
+                "16384"
+            ],
+            [
+                "'auto'",
+                "'bogaert'",
+                "'glr'"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "1b65183a58d243fb98778d58fc25ceda464630e0fa52b8be92b0364df3167867",
+        "warmup_time": 0.2
+    },
+    "bench_rule.TimeMethods.time_rule": {
+        "code": "class TimeMethods:\n    def time_rule(self, n, method, ab):\n        gauss_jacobi(self.n, self.alpha, self.beta, method=self.method)\n\n    def setup(self, n, method, ab):\n        _skip_if_missing()\n        self.n = n\n        self.method = None if method == \"auto\" else method\n        self.alpha, self.beta = ab\n        gauss_jacobi(self.n, self.alpha, self.beta, method=self.method)",
+        "min_run_count": 2,
+        "name": "bench_rule.TimeMethods.time_rule",
+        "number": 0,
+        "param_names": [
+            "n",
+            "method",
+            "ab"
+        ],
+        "params": [
+            [
+                "16",
+                "64",
+                "256"
+            ],
+            [
+                "'auto'",
+                "'algo665'",
+                "'glr'",
+                "'sturm'",
+                "'rec'"
+            ],
+            [
+                "(0.0, 0.0)",
+                "(0.5, 0.5)",
+                "(5.0, 5.0)"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "d1b07d77186824b67c0ccfcabff683647a4a6eeecb4b57e049ae783ebb98c8ef",
+        "warmup_time": 0.2
+    },
+    "bench_rule.TimeScaleInterval.time_scale": {
+        "code": "class TimeScaleInterval:\n    def time_scale(self, n, path):\n        if path == \"dlpack_raw\":\n            return gauss_jacobi_scale_dlpack(\n                self.x_buf, self.w_buf, 0.5, 1.5, -2.0, 5.0\n            )\n        if path == \"bytearray\":\n            x_ba, w_ba = _core.scale_buf(\n                self.x_np.tobytes(), self.w_np.tobytes(), 0.5, 1.5, -2.0, 5.0\n            )\n            return np.frombuffer(x_ba, dtype=np.float64), np.frombuffer(\n                w_ba, dtype=np.float64\n            )\n        return gauss_jacobi_scale(self.x_np, self.w_np, 0.5, 1.5, -2.0, 5.0)\n\n    def setup(self, n, path):\n        _skip_if_missing()\n        self.n = n\n        self.path = path\n        self.x_np, self.w_np = gauss_jacobi(n, 0.5, 1.5)\n        if path == \"dlpack_raw\":\n            if gauss_jacobi_dlpack is None or gauss_jacobi_scale_dlpack is None:\n                raise NotImplementedError(\"rule_dlpack unavailable on this commit\")\n            self.x_buf, self.w_buf = gauss_jacobi_dlpack(n, 0.5, 1.5)\n        elif path == \"bytearray\":\n            if not hasattr(_core, \"scale_buf\"):\n                raise NotImplementedError(\"scale_buf unavailable on this commit\")",
+        "min_run_count": 2,
+        "name": "bench_rule.TimeScaleInterval.time_scale",
+        "number": 0,
+        "param_names": [
+            "n",
+            "path"
+        ],
+        "params": [
+            [
+                "64",
+                "1024",
+                "16384"
+            ],
+            [
+                "'dlpack_numpy'",
+                "'dlpack_raw'",
+                "'bytearray'"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "fc92596c8041a0504e5617fbe34a3d3f2be100daaccdd99f6ed96b0b2b45de20",
+        "warmup_time": 0.2
+    },
+    "bench_rule.TimeThreadScaling.time_batch": {
+        "code": "class TimeThreadScaling:\n    def time_batch(self, threads):\n        if threads == 1:\n            for n, a, b in self.tasks:\n                gauss_jacobi(n, a, b)\n            return\n        with ThreadPoolExecutor(max_workers=threads) as ex:\n            list(ex.map(lambda t: gauss_jacobi(t[0], t[1], t[2]), self.tasks))\n\n    def setup(self, threads):\n        _skip_if_missing()\n        self.tasks = [(1024, 0.25 * (i % 5), 0.5 * (i % 3)) for i in range(32)]\n        self.threads = threads",
+        "min_run_count": 2,
+        "name": "bench_rule.TimeThreadScaling.time_batch",
+        "number": 0,
+        "param_names": [
+            "threads"
+        ],
+        "params": [
+            [
+                "1",
+                "4"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "ad4539f9c8797ebf582a092e7356e1c5b65fafa9086e3c5a0761913907a5eb67",
+        "warmup_time": 0.2
+    },
+    "bench_rule.TimeTransferPath.time_transfer": {
+        "code": "class TimeTransferPath:\n    def time_transfer(self, n, path):\n        if path == \"dlpack_into\":\n            gauss_jacobi_into(n, 0.0, 0.0, self.x_out, self.w_out)\n            return self.x_out, self.w_out\n        if path == \"dlpack\":\n            return gauss_jacobi_dlpack(n, 0.0, 0.0)\n        if path == \"dlpack_numpy\":\n            xb, wb = _core.rule_dlpack(n, 0.0, 0.0, None)\n            return np.from_dlpack(xb), np.from_dlpack(wb)\n        if path == \"bytearray\":\n            x_ba, w_ba = _core.rule_buf(n, 0.0, 0.0, None)\n            return np.frombuffer(x_ba, dtype=np.float64), np.frombuffer(\n                w_ba, dtype=np.float64\n            )\n        x_l, w_l = _core.rule(n, 0.0, 0.0, None)\n        return np.asarray(x_l, dtype=np.float64), np.asarray(w_l, dtype=np.float64)\n\n    def setup(self, n, path):\n        _skip_if_missing()\n        self.n = n\n        if path == \"dlpack_into\" and not hasattr(_core, \"rule_into_dlpack\"):\n            raise NotImplementedError(\"rule_into_dlpack unavailable on this commit\")\n        if path in (\"dlpack\", \"dlpack_numpy\") and not hasattr(_core, \"rule_dlpack\"):\n            raise NotImplementedError(\"rule_dlpack unavailable on this commit\")\n        if path == \"bytearray\" and not hasattr(_core, \"rule_buf\"):\n            raise NotImplementedError(\"rule_buf unavailable on this commit\")\n        if path == \"dlpack_into\":\n            self.x_out = np.empty(n, dtype=np.float64)\n            self.w_out = np.empty(n, dtype=np.float64)\n        self.path = path",
+        "min_run_count": 2,
+        "name": "bench_rule.TimeTransferPath.time_transfer",
+        "number": 0,
+        "param_names": [
+            "n",
+            "path"
+        ],
+        "params": [
+            [
+                "64",
+                "1024",
+                "16384"
+            ],
+            [
+                "'dlpack_into'",
+                "'dlpack'",
+                "'dlpack_numpy'",
+                "'bytearray'",
+                "'list_box'"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "607fb95f82e5bf5c05e47d13a67c2a4bfcdb5b1be06242c56a589bb98ea4b2e3",
+        "warmup_time": 0.2
+    },
+    "bench_vs_baselines.TimeJacobiVsSciPy.time_jacobi": {
+        "code": "class TimeJacobiVsSciPy:\n    def time_jacobi(self, n, ab, impl):\n        if impl == \"gjq_auto\":\n            return gauss_jacobi(self.n, self.alpha, self.beta)\n        return roots_jacobi(self.n, self.alpha, self.beta)\n\n    def setup(self, n, ab, impl):\n        _skip_if_missing()\n        if impl == \"scipy_jacobi\" and roots_jacobi is None:\n            raise NotImplementedError(\"scipy not installed\")\n        self.n = n\n        self.alpha, self.beta = ab\n        self.impl = impl",
+        "min_run_count": 2,
+        "name": "bench_vs_baselines.TimeJacobiVsSciPy.time_jacobi",
+        "number": 0,
+        "param_names": [
+            "n",
+            "ab",
+            "impl"
+        ],
+        "params": [
+            [
+                "32",
+                "256",
+                "1024"
+            ],
+            [
+                "(0.5, 0.5)",
+                "(5.0, 5.0)",
+                "(50.0, 50.0)"
+            ],
+            [
+                "'gjq_auto'",
+                "'scipy_jacobi'"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "c0ff4a5a3eaa82fc5cdc79a47dad1a2406207927d9e171e05de2db4ecc5218ad",
+        "warmup_time": 0.2
+    },
+    "bench_vs_baselines.TimeLegendreVsBaselines.time_legendre": {
+        "code": "class TimeLegendreVsBaselines:\n    def time_legendre(self, n, impl):\n        if impl == \"gjq_auto\":\n            return gauss_jacobi(n, 0.0, 0.0)\n        if impl == \"gjq_bogaert\":\n            return gauss_jacobi(n, 0.0, 0.0, method=\"bogaert\")\n        if impl == \"scipy_legendre\":\n            return roots_legendre(n)\n        if impl == \"numpy_leggauss\":\n            return np.polynomial.legendre.leggauss(n)\n        return gauss_jacobi(n, 0.0, 0.0, method=\"gw\")\n\n    def setup(self, n, impl):\n        _skip_if_missing()\n        if impl == \"gjq_bogaert\" and n < 21:\n            raise NotImplementedError(\"bogaert requires n >= 21\")\n        if impl == \"scipy_legendre\" and roots_legendre is None:\n            raise NotImplementedError(\"scipy not installed\")\n        if impl in (\"numpy_leggauss\", \"gjq_gw_lapack\") and n > 1024:\n            raise NotImplementedError(\"O(n^3) dense eigensolver skipped for n > 1024\")\n        self.n = n\n        self.impl = impl",
+        "min_run_count": 2,
+        "name": "bench_vs_baselines.TimeLegendreVsBaselines.time_legendre",
+        "number": 0,
+        "param_names": [
+            "n",
+            "impl"
+        ],
+        "params": [
+            [
+                "16",
+                "64",
+                "256",
+                "1024",
+                "4096"
+            ],
+            [
+                "'gjq_auto'",
+                "'gjq_bogaert'",
+                "'scipy_legendre'",
+                "'numpy_leggauss'",
+                "'gjq_gw_lapack'"
+            ]
+        ],
+        "rounds": 2,
+        "sample_time": 0.01,
+        "timeout": 60,
+        "type": "time",
+        "unit": "seconds",
+        "version": "70670bdae2bd5e933cdb39dbbc564f1db17a061fc53c2803aa6b805b5e48bdb8",
+        "warmup_time": 0.2
+    },
+    "bench_vs_baselines.TrackAccuracyVsMpmath.track_max_node_err": {
+        "code": "class TrackAccuracyVsMpmath:\n    def track_max_node_err(self, n, ab, impl):\n        x, _ = self._compute()\n        return float(np.max(np.abs(x - self.ref_x)))\n\n    def setup(self, n, ab, impl):\n        _skip_if_missing()\n        if impl == \"scipy_jacobi\" and roots_jacobi is None:\n            raise NotImplementedError(\"scipy not installed\")\n        self.n = n\n        self.alpha, self.beta = ab\n        self.impl = impl\n        self.ref_x, self.ref_w = _mpmath_jacobi_ref(n, ab[0], ab[1])",
+        "name": "bench_vs_baselines.TrackAccuracyVsMpmath.track_max_node_err",
+        "param_names": [
+            "n",
+            "ab",
+            "impl"
+        ],
+        "params": [
+            [
+                "32",
+                "64",
+                "128"
+            ],
+            [
+                "(0.0, 0.0)",
+                "(5.0, 5.0)",
+                "(20.0, 20.0)"
+            ],
+            [
+                "'gjq_auto'",
+                "'scipy_jacobi'"
+            ]
+        ],
+        "timeout": 120,
+        "type": "track",
+        "unit": "err",
+        "version": "a2eccfe54bc522d7a4747791eef44fafd41b7c42723c7925378d0a87c66a3c84"
+    },
+    "bench_vs_baselines.TrackAccuracyVsMpmath.track_max_rel_weight_err": {
+        "code": "class TrackAccuracyVsMpmath:\n    def track_max_rel_weight_err(self, n, ab, impl):\n        _, w = self._compute()\n        denom = np.maximum(np.abs(self.ref_w), 1e-300)\n        return float(np.max(np.abs(w - self.ref_w) / denom))\n\n    def setup(self, n, ab, impl):\n        _skip_if_missing()\n        if impl == \"scipy_jacobi\" and roots_jacobi is None:\n            raise NotImplementedError(\"scipy not installed\")\n        self.n = n\n        self.alpha, self.beta = ab\n        self.impl = impl\n        self.ref_x, self.ref_w = _mpmath_jacobi_ref(n, ab[0], ab[1])",
+        "name": "bench_vs_baselines.TrackAccuracyVsMpmath.track_max_rel_weight_err",
+        "param_names": [
+            "n",
+            "ab",
+            "impl"
+        ],
+        "params": [
+            [
+                "32",
+                "64",
+                "128"
+            ],
+            [
+                "(0.0, 0.0)",
+                "(5.0, 5.0)",
+                "(20.0, 20.0)"
+            ],
+            [
+                "'gjq_auto'",
+                "'scipy_jacobi'"
+            ]
+        ],
+        "timeout": 120,
+        "type": "track",
+        "unit": "err",
+        "version": "84104bd3e20369970af3ee4f5c2ab3081758229610533e895726ae45caea1074"
+    },
+    "version": 2
+}
