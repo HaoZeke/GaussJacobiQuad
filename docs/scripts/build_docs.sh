@@ -13,7 +13,7 @@ if [[ "${GJP_DOCS_SKIP_DOXYGEN:-0}" == "1" ]]; then
 elif command -v doxygen >/dev/null 2>&1; then
   if [[ ! -f "$ROOT/apidocs/doxyYoda/html/gjq-header.html" ]]; then
     echo "error: doxyYoda theme not found under apidocs/doxyYoda/" >&2
-    echo "hint: unpack doxyYoda_0.3.0.tar.gz into apidocs/ first" >&2
+    echo "hint: unpack doxyYoda_0.3.1.tar.gz into apidocs/ first" >&2
     exit 1
   fi
   echo "==> Doxygen + doxyYoda -> html/"
@@ -22,6 +22,9 @@ elif command -v doxygen >/dev/null 2>&1; then
   cp -a "$ROOT/docs/badges/." "$ROOT/html/badges/"
   if [[ -f "$ROOT/docs/assets/favicon.svg" ]]; then
     cp "$ROOT/docs/assets/favicon.svg" "$ROOT/html/favicon.svg"
+  fi
+  if [[ -f "$ROOT/docs/assets/gjq-hero.svg" ]]; then
+    cp "$ROOT/docs/assets/gjq-hero.svg" "$ROOT/html/gjq-hero.svg"
   fi
   if [[ -f "$ROOT/docs/assets/og-card.png" ]]; then
     cp "$ROOT/docs/assets/og-card.png" "$ROOT/html/og-card.png"

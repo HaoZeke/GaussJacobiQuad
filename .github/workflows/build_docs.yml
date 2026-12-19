@@ -43,10 +43,10 @@ jobs:
         run: |
           set -euo pipefail
           cd apidocs
-          curl -fsSL https://github.com/HaoZeke/doxyYoda/releases/download/v0.3.0/doxyYoda_0.3.0.tar.gz \
-            -o doxyYoda_0.3.0.tar.gz
-          echo "e42620837e546024621217068fe874d0f462ecfb93a9f823f09f187f6ffc8520  doxyYoda_0.3.0.tar.gz" | sha256sum -c -
-          tar xf doxyYoda_0.3.0.tar.gz
+          curl -fsSL https://github.com/HaoZeke/doxyYoda/releases/download/v0.3.1/doxyYoda_0.3.1.tar.gz \
+            -o doxyYoda_0.3.1.tar.gz
+          echo "232e97d51d9cce2ee53b7de3f6b903a1c37a0e67e9c33befc90d955744b50aee  doxyYoda_0.3.1.tar.gz" | sha256sum -c -
+          tar xf doxyYoda_0.3.1.tar.gz
       - name: Install official pandoc
         # Conda-forge pandoc has hung on methods.org org tables on GHA; use
         # the upstream amd64 .deb (same major as local/dev).
@@ -93,7 +93,11 @@ jobs:
           test -f html/explanation_citation.html
           test -f html/stats.html
           test -f html/adoption_summary.svg
+          test -f html/gjq-hero.svg
           test -f html/badges/antics-badge.svg
+          test -f html/badges/meerkat-badge.svg
+          test -f html/badges/snapper-badge.svg
+          test -f html/badges/ookcite-badge.svg
           test -f html/llms.txt
           test -f html/llms-full.txt
           test -f html/robots.txt

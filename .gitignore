@@ -102,6 +102,7 @@ ipython_config.py
 docs/build/doxygen/
 apidocs/doxyYoda/
 apidocs/tags/
+html/
 
 
 # packaging

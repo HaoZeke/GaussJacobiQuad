@@ -38,8 +38,10 @@ TRACKER = (
 
 HEAD_EXTRA = (
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
-    '<link rel="icon" type="image/png" sizes="48x48" href="$relpath^favicon-48x48.png">\n'
-    '<link rel="apple-touch-icon" sizes="180x180" href="$relpath^apple-touch-icon.png">\n'
+    '<link rel="icon" type="image/png" sizes="48x48"'
+    ' href="$relpath^favicon-48x48.png">\n'
+    '<link rel="apple-touch-icon" sizes="180x180"'
+    ' href="$relpath^apple-touch-icon.png">\n'
     '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi and '
     "Gauss-Lobatto-Legendre quadrature in modern Fortran, C, Python (DLPack), and Rust "
     'with certified rgsafemath accuracy.">\n'
@@ -53,7 +55,8 @@ HEAD_EXTRA = (
     '<meta property="og:image:type" content="image/png">\n'
     '<meta property="og:image:width" content="1200">\n'
     '<meta property="og:image:height" content="630">\n'
-    '<meta property="og:image:alt" content="GaussJacobiQuad: O(n) Gauss-Jacobi quadrature">\n'
+    '<meta property="og:image:alt"'
+    ' content="GaussJacobiQuad: O(n) Gauss-Jacobi quadrature">\n'
     '<meta name="twitter:card" content="summary_large_image">\n'
     '<meta name="twitter:image" content="https://gjq.rgoswami.me/og-card.png">\n'
     '<script type="application/ld+json">\n'
@@ -71,6 +74,65 @@ TITLE_LINKS = (
     '<a href="https://pypi.org/project/gauss-jacobi-quad/">PyPI</a>'
     '<a href="https://crates.io/crates/gauss-jacobi-quad">crates.io</a>'
     '<a href="https://github.com/HaoZeke/GaussJacobiQuad">GitHub</a>'
+)
+
+MAINPAGE_HERO = (
+    "\\htmlonly\n"
+    '<section class="doxyyoda-hero" aria-label="GaussJacobiQuad overview">\n'
+    '  <div class="doxyyoda-hero__copy">\n'
+    '    <div class="doxyyoda-hero__brand">\n'
+    '      <span class="doxyyoda-hero__eyebrow">O(n) Certified Quadrature</span>\n'
+    "    </div>\n"
+    '    <h1 class="doxyyoda-hero__title">GaussJacobiQuad</h1>\n'
+    '    <p class="doxyyoda-hero__lead">'
+    "True O(n) Gauss-Jacobi and Gauss-Lobatto-Legendre rules in Fortran, C11, "
+    "Python (DLPack v1.0), and Rust backed by rgsafemath certified SIMD/EFT "
+    "primitives.</p>\n"
+    '    <div class="doxyyoda-badges">\n'
+    '      <a href="https://doi.org/10.5281/zenodo.8285112">'
+    '<img src="https://zenodo.org/badge/667604312.svg" alt="DOI"></a>\n'
+    '      <a href="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
+    'workflows/build_test.yml">'
+    '<img src="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
+    'workflows/build_test.yml/badge.svg" alt="Build and Test"></a>\n'
+    '      <a href="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
+    'workflows/build_docs.yml">'
+    '<img src="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
+    'workflows/build_docs.yml/badge.svg" alt="Docs"></a>\n'
+    "    </div>\n"
+    '    <div class="doxyyoda-hero__actions">\n'
+    '      <a class="doxyyoda-btn doxyyoda-btn--primary"'
+    ' href="tutorials_quickstart.html">Quickstart</a>\n'
+    '      <a class="doxyyoda-btn doxyyoda-btn--ghost"'
+    ' href="explanation_benchmarks.html">Benchmarks</a>\n'
+    '      <a class="doxyyoda-btn doxyyoda-btn--ghost"'
+    ' href="bench/">ASV Dashboard</a>\n'
+    "    </div>\n"
+    "  </div>\n"
+    '  <div class="doxyyoda-hero__media">\n'
+    '    <img src="gjq-hero.svg" alt="Gauss-Jacobi weight envelopes and '
+    'O(n) vs SciPy O(n^2) scaling">\n'
+    "  </div>\n"
+    "</section>\n"
+    '<div class="doxyyoda-metrics" aria-label="Headline performance metrics">\n'
+    '  <div class="doxyyoda-metric">'
+    '<div class="doxyyoda-metric__value">~112,800x</div>'
+    '<div class="doxyyoda-metric__label">'
+    "vs SciPy at n = 65,536 (526.6 us vs 59.4 s)</div></div>\n"
+    '  <div class="doxyyoda-metric">'
+    '<div class="doxyyoda-metric__value">2.8e-16</div>'
+    '<div class="doxyyoda-metric__label">'
+    "Weight error vs 40-digit mpmath (n = 64)</div></div>\n"
+    '  <div class="doxyyoda-metric">'
+    '<div class="doxyyoda-metric__value">1.80 us</div>'
+    '<div class="doxyyoda-metric__label">'
+    "Python DLPack n = 64 (0.94 us in C11)</div></div>\n"
+    '  <div class="doxyyoda-metric">'
+    '<div class="doxyyoda-metric__value">4 ABIs</div>'
+    '<div class="doxyyoda-metric__label">'
+    "Fortran, C11, Python DLPack v1.0, Rust</div></div>\n"
+    "</div>\n"
+    "\\endhtmlonly\n"
 )
 
 
@@ -442,7 +504,14 @@ def export_page(
     body = _pandoc_json_to_gfm(ast).strip()
 
     if is_mainpage:
-        content = body + "\n"
+        lines = body.splitlines()
+        if lines and lines[0].startswith("# "):
+            rest = "\n".join(lines[1:]).lstrip()
+            content = (
+                "# GaussJacobiQuad {#mainpage}\n\n" + MAINPAGE_HERO + "\n" + rest + "\n"
+            )
+        else:
+            content = MAINPAGE_HERO + "\n" + body + "\n"
     else:
         title, want_toc = _read_org_header(src)
         header = f"# {title} {{#{page_id}}}\n\n"
