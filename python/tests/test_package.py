@@ -51,7 +51,7 @@ def test_is_compiled_extension():
 
 
 def test_version():
-    assert __version__ == "0.5.0"
+    assert __version__ == "0.5.1"
 
 
 def test_extension_so_naming():

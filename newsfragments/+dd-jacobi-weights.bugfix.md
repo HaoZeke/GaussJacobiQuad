@@ -1,1 +1,0 @@
-Double-double Jacobi weight evaluation (`gjp_jacobi_weights` / `gjp_jacobi_dd_eval`) removes the weight loss near negative-beta endpoints (such as uranium Dirac `beta = -0.5179`) and the Fortran `intent(in)`/`intent(out)` aliasing under `-O3`.

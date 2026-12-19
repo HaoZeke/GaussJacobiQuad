@@ -1680,7 +1680,7 @@ gjp_mod_exec(PyObject *module)
     if (PyModule_AddIntConstant(module, "GJP_ERR_BOUNDS", GJP_ERR_BOUNDS) < 0)
         return -1;
 
-    if (PyModule_AddStringConstant(module, "__version__", "0.5.0") < 0)
+    if (PyModule_AddStringConstant(module, "__version__", "0.5.1") < 0)
         return -1;
 
     return 0;

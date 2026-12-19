@@ -1,3 +1,15 @@
+0.5.1 (2026-12-19)
+
+# Bugfixes
+
+- Double-double Jacobi weight evaluation (`gjp_jacobi_weights` / `gjp_jacobi_dd_eval`) removes the weight loss near negative-beta endpoints (such as uranium Dirac `beta = -0.5179`) and the Fortran `intent(in)`/`intent(out)` aliasing under `-O3`.
+- Guard the `n = 1` Golub-Welsch `DSTEQR` workspace against a zero-sized array, and evaluate `sturm_weight` in log space with scaled Sturm bisection bounds for extreme `alpha + beta`.
+
+# Improved Documentation
+
+- Upgraded API and user documentation to doxyYoda v0.3.1 with a degree-5 Gauss-Legendre logo, hero artwork, an Open Graph social card, and a Snapper badge.
+
+
 0.5.0 (2026-12-18)
 
 # Features
