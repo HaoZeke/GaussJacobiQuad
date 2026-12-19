@@ -174,7 +174,12 @@ def prepare_doxygen() -> None:
     end = footer.index("</div>", start) + len("</div>")
     if header.count(tracker) != 1:
         raise ValueError("Expected one Antics script in the doxyYoda header")
-    patched_header = header.replace(tracker, TRACKER)
+    reader = 'src="https://snapper.turtletech.us/sembr.js"'
+    if header.count(reader) != 1:
+        raise ValueError("Expected one Snapper reader in the doxyYoda header")
+    patched_header = header.replace(tracker, TRACKER).replace(
+        reader, reader + ' data-sembr-engine="wasm"'
+    )
     if "<!-- doxyyoda:head-extra -->" in patched_header:
         patched_header = patched_header.replace(
             "<!-- doxyyoda:head-extra -->", HEAD_EXTRA, 1

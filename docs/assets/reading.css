@@ -17,6 +17,10 @@ html:root {
     --font-sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
 }
 @media (max-width: 900px) {
+    /* A wide table can scroll inside its wrapper without widening the page. */
+    body .grid-contents, body .grid-contents:has(> #side-nav) {
+        grid-template-columns: minmax(0, 1fr);
+    }
     nav.title_area {
         grid-template-columns: auto minmax(0, 1fr) auto;
         gap: .25rem;
