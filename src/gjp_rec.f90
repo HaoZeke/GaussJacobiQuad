@@ -32,15 +32,6 @@ public :: gauss_jacobi_rec, gauss_jacobi_rec_caf
 public :: caf_root_owner, caf_owns_index, gjp_mu0_times_qsq
 
 integer, parameter :: rec_tile = 64
-real(dp), parameter :: ln2_dp = 0.693147180559945309417232121458176568_dp
-! Binary64 maxexponent. A sum of two products stays finite
-! two binades under this top, which is the exp_top - 2 bound.
-integer, parameter :: exp_top = maxexponent(1.0_dp)
-! scale_guard sits above the envelope floor. The floor falls by
-! at most one per degree, since 0.5*log2((k+1)/k) <= 0.5.
-! The three-term step is a sum of two products and needs one
-! more binade. scale_guard = 1 + 1.
-integer, parameter :: scale_guard = 1 + 1
 ! The evaluator is the procedure argument.
 ! A call passes one tile of abscissae and writes P and Pp.
 abstract interface
@@ -840,99 +831,19 @@ pure subroutine rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, ks, x, 
 end subroutine rec_find_kth_bracketed
 
 
-pure real(dp) function rec_env_off(x, alpha, beta) result(off)
-    real(dp), intent(in) :: x, alpha, beta
-    real(dp) :: half, arg_a, arg_b
-
-    half = 0.5_dp
-    arg_a = abs(1.0_dp - x) * half
-    arg_b = abs(1.0_dp + x) * half
-    off = -(alpha + half) * half * log(arg_a) / ln2_dp
-    off = off - (beta + half) * half * log(arg_b) / ln2_dp
-end function rec_env_off
-
-!> Floor of the envelope exponent at this degree.
-pure integer function rec_env_from_off(log2_degree, off) result(sc)
-    real(dp), intent(in) :: log2_degree, off
-    real(dp) :: env
-
-    env = off - 0.5_dp * log2_degree
-    ! A positive envelope is the only value passed to int().
-    if (env > 0.0_dp) then
-        sc = int(env)
-    else
-        sc = 0
-    end if
-end function rec_env_from_off
-
-!> Floor of the accumulated log2 of the endpoint binomial.
-pure integer function rec_bin_scale(acc) result(sc)
-    real(dp), intent(in) :: acc
-
-    if (acc > 0.0_dp) then
-        sc = int(acc)
-    else
-        sc = 0
-    end if
-end function rec_bin_scale
-
-!> Extra powers of two so a coefficient product
-!> stays under 2**(exp_top-2).
-pure integer function rec_coeff_extra(cb, cc, cd) result(extra)
-    real(dp), intent(in) :: cb, cc, cd
-    integer :: e
-
-    ! exponent(P) is at most 1 + scale_guard after the running scale.
-    ! The sum of two products adds exponent(coeff) to that.
-    ! extra is the excess over exp_top - 2.
-    e = max(exponent(abs(cb) + abs(cc)), exponent(abs(cd)))
-    extra = e + (1 + scale_guard) - (exp_top - 2)
-    if (extra < 0) extra = 0
-end function rec_coeff_extra
-
-!> Extra powers of two so each derivative quotient
-!> stays under 2**(exp_top-2).
-pure integer function rec_deriv_extra(npts, x, alpha, beta) result(extra)
-    integer, intent(in) :: npts
-    real(dp), intent(in) :: x, alpha, beta
-    real(dp) :: rn, amb, two_n_ab, coef_b, na_b, den, bound
-    integer :: e
-
-    rn = real(npts, dp)
-    amb = abs(alpha - beta)
-    two_n_ab = abs(2.0_dp * rn + alpha + beta)
-    coef_b = rn * (amb + two_n_ab)
-    na_b = abs(2.0_dp * (rn + alpha) * (rn + beta))
-    den = abs((1.0_dp - x) * (1.0_dp + x)) * two_n_ab
-    bound = (coef_b + na_b) / den
-    ! A NaN abscissa fails bound > 0.
-    ! The row n=1000, alpha=-0.9504, beta=500 reaches that arm.
-    ! The repair replaces the node after that comparison.
-    if (bound > 0.0_dp) then
-        e = exponent(bound)
-    else
-        e = 0
-    end if
-    ! The numerator adds two terms, so the exponent gains one.
-    ! extra is the excess of that exponent over exp_top - 2.
-    extra = e + 1 - (exp_top - 2)
-    if (extra < 0) extra = 0
-end function rec_deriv_extra
-
-!> Scaled P and Pp.
-!> Each coefficient product stays under 2**(exp_top-2)
-!> after division by 2**min(floor(log2(binom(k+gamma,k))),
-!> floor(envelope)+scale_guard) and the coefficient headroom.
+!> Scaled P and Pp. Each abscissa carries its own power-of-two factor,
+!> renormalised as in rec_sturm_above, so neither the three-term sum nor
+!> the derivative quotient overflows or underflows. The factor is common to
+!> P and Pp, so their ratio and signs are those of the unscaled pair.
 pure subroutine eval_jacobi_scaled_tile(x, npts, alpha, beta, c_b, c_c, c_d, P, Pp)
     real(dp), intent(in) :: x(:), alpha, beta
     integer, intent(in) :: npts
     real(dp), intent(in) :: c_b(*), c_c(*), c_d(*)
     real(dp), intent(out) :: P(:), Pp(:)
-    real(dp) :: Pm1c(rec_tile), Pc(rec_tile), Pa(rec_tile), off(rec_tile)
-    real(dp) :: acc, gamma, log2_degree
-    real(dp) :: rn, ab, amb, two_n_ab, na_nb2, cb, cc, cd, c0, c1, xj, den, coef
-    integer :: scv(rec_tile), env_now(rec_tile)
-    integer :: nt, j0, nloc, jj, j, k, bin_sc, extra, extra_now, base, delta, dextra, dex
+    real(dp), parameter :: rescale_hi = 2.0_dp**256, rescale_lo = 2.0_dp**(-256)
+    real(dp) :: Pm1c(rec_tile), Pc(rec_tile), Pa(rec_tile)
+    real(dp) :: rn, ab, amb, two_n_ab, na_nb2, cb, cc, cd, c0, c1, xj, den, coef, mag
+    integer :: nt, j0, nloc, jj, j, k, e
 
     nt = size(x)
     if (nt < 1) return
@@ -940,74 +851,37 @@ pure subroutine eval_jacobi_scaled_tile(x, npts, alpha, beta, c_b, c_c, c_d, P, 
     amb = alpha - beta
     c0 = 0.5_dp * amb
     c1 = 0.5_dp * ((1.0_dp + alpha) + (1.0_dp + beta))
-
-    gamma = max(alpha, beta, 0.0_dp)
     rn = real(npts, dp)
     two_n_ab = 2.0_dp * rn + ab
     na_nb2 = 2.0_dp * (rn + alpha) * (rn + beta)
     do j0 = 1, nt, rec_tile
         nloc = min(rec_tile, nt - j0 + 1)
-        acc = 0.0_dp
-        extra_now = 0
-        if (gamma > 0.0_dp) acc = log((1.0_dp + gamma) / 1.0_dp) / ln2_dp
-        bin_sc = rec_bin_scale(acc)
         do jj = 1, nloc
-            j = j0 + jj - 1
-            off(jj) = rec_env_off(x(j), alpha, beta)
-            env_now(jj) = rec_env_from_off(0.0_dp, off(jj))
-            scv(jj) = min(bin_sc, env_now(jj) + scale_guard)
-            Pm1c(jj) = scale(1.0_dp, -scv(jj))
-            Pc(jj) = scale(c0 + c1 * x(j), -scv(jj))
+            Pm1c(jj) = 1.0_dp
+            Pc(jj) = c0 + c1 * x(j0 + jj - 1)
         end do
         do k = 1, npts - 1
-            if (gamma > 0.0_dp) then
-                acc = acc + log((real(k + 1, dp) + gamma) / real(k + 1, dp)) / ln2_dp
-            end if
-            bin_sc = rec_bin_scale(acc)
             cb = c_b(k)
             cc = c_c(k)
             cd = c_d(k)
-            extra = rec_coeff_extra(cb, cc, cd)
-            log2_degree = log(real(k + 1, dp)) / ln2_dp
-            ! The shared headroom is one power of two.
-            ! scale() applies that power when the exponent changes.
-            dex = extra - extra_now
-            if (dex /= 0) then
-                do jj = 1, nloc
-                    Pm1c(jj) = scale(Pm1c(jj), -dex)
-                    Pc(jj) = scale(Pc(jj), -dex)
-                    scv(jj) = scv(jj) + dex
-                end do
-                extra_now = extra
-            end if
             do jj = 1, nloc
-                ! The degree loop passes a positive envelope to int().
-                env_now(jj) = rec_env_from_off(log2_degree, off(jj))
-                base = min(bin_sc, env_now(jj) + scale_guard)
-                delta = base + extra - scv(jj)
-                if (delta /= 0) then
-                    Pm1c(jj) = scale(Pm1c(jj), -delta)
-                    Pc(jj) = scale(Pc(jj), -delta)
-                    scv(jj) = base + extra
-                end if
-            end do
-            do jj = 1, nloc
-                j = j0 + jj - 1
-                Pa(jj) = (cb + cc * x(j)) * Pc(jj) - cd * Pm1c(jj)
-            end do
-            do jj = 1, nloc
+                Pa(jj) = (cb + cc * x(j0 + jj - 1)) * Pc(jj) - cd * Pm1c(jj)
                 Pm1c(jj) = Pc(jj)
                 Pc(jj) = Pa(jj)
+            end do
+            do jj = 1, nloc
+                mag = max(abs(Pc(jj)), abs(Pm1c(jj)))
+                ! A NaN lane fails both tests and stays NaN.
+                if (mag > rescale_hi .or. mag < rescale_lo) then
+                    e = exponent(mag)
+                    Pc(jj) = scale(Pc(jj), -e)
+                    Pm1c(jj) = scale(Pm1c(jj), -e)
+                end if
             end do
         end do
         do jj = 1, nloc
             j = j0 + jj - 1
             xj = x(j)
-            dextra = rec_deriv_extra(npts, xj, alpha, beta)
-            if (dextra /= 0) then
-                Pm1c(jj) = scale(Pm1c(jj), -dextra)
-                Pc(jj) = scale(Pc(jj), -dextra)
-            end if
             den = ((1.0_dp - xj) * (1.0_dp + xj)) * two_n_ab
             coef = rn * (amb - two_n_ab * xj)
             P(j) = Pc(jj)

@@ -52,6 +52,10 @@ call check_evidenced_slot(1000, 1000.0_dp, -0.9989_dp, 906, &
 ! which sits under exponent 1024, so the unscaled sum at n=512 and
 ! parameters 128 is finite. The row checks that these bits stay put.
 call check_box_corner()
+! Interior abscissae at large parameters, where an envelope-based scale
+! underflowed. The node is a 200-bit Newton root; mu0 is the closed form.
+call check_interior_row(512, 2000.0_dp, 2000.0_dp, 358, &
+                        0.21093842926873632160_dp, 0.039625843672087636_dp)
 
 contains
 
@@ -213,5 +217,29 @@ contains
             error stop 'box corner weight moved'
         end if
     end subroutine check_box_corner
+
+    subroutine check_interior_row(npts, alpha, beta, slot, x_ref, mu0)
+        integer, intent(in) :: npts, slot
+        real(dp), intent(in) :: alpha, beta, x_ref, mu0
+        real(dp), allocatable :: xx(:), ww(:)
+        character(len=:), allocatable :: method
+        integer :: alloc_stat
+        method = "rec"
+        allocate (xx(npts), ww(npts), stat=alloc_stat)
+        if (alloc_stat /= 0) then
+            print '(A, I0)', 'allocate failed ', alloc_stat
+            error stop 'allocate failed'
+        end if
+        call gauss_jacobi(npts, alpha, beta, xx, ww, method)
+        call require_ordered(npts, xx, ww)
+        if (abs(xx(slot) - x_ref) > 1.0e-15_dp * (1.0_dp + abs(x_ref))) then
+            print '(A, I4, 1P, 2E24.16)', 'interior node ', slot, xx(slot), x_ref
+            error stop 'interior node missed the reference root'
+        end if
+        if (abs(sum(ww) - mu0) > 1.0e-10_dp * mu0) then
+            print '(A, 1P, 2E24.16)', 'interior weight sum ', sum(ww), mu0
+            error stop 'interior weights do not sum to mu0'
+        end if
+    end subroutine check_interior_row
 
 end program test_simple_rec
