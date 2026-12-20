@@ -291,7 +291,6 @@ pure subroutine eval_jacobi_scalar_precomp(x, npts, alpha, beta, c_b, c_c, c_d, 
     end do
 end subroutine eval_jacobi_scalar_precomp
 
-
 !> Fast Airy/Chebyshev approximation to first positive zero j_{nu,1} of J_nu
 !> for boundary root starters when alpha or beta is large.
 pure real(dp) function rec_bessel_j1(nu) result(j1)
@@ -677,9 +676,9 @@ subroutine verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged
     end do
 
     if (n_bad > 0) then
-        allocate (work(7*n_bad), stat=alloc_stat)
+        allocate (work(7 * n_bad), stat=alloc_stat)
         if (alloc_stat /= 0) error stop "rec workspace"
-        allocate (iwork(2*n_bad), stat=alloc_stat)
+        allocate (iwork(2 * n_bad), stat=alloc_stat)
         if (alloc_stat /= 0) error stop "rec workspace"
         call rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, ks(1:n_bad), x, ders, eval, &
                                     work, iwork)
@@ -688,7 +687,6 @@ subroutine verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged
     deallocate (ks)
     deallocate (c_b, c_c, c_d)
 end subroutine verify_and_repair_rec_roots
-
 
 pure integer function rec_sturm_above(x, npts, alpha, beta, c_b, c_c, c_d, include_pn) result(changes)
     real(dp), intent(in) :: x, alpha, beta, c_b(*), c_c(*), c_d(*)
@@ -740,107 +738,106 @@ pure subroutine rec_find_kth_bracketed(npts, alpha, beta, c_b, c_c, c_d, ks, x, 
     nk = size(ks)
     if (nk < 1) return
 
-    associate (lo => work(1:nk), hi => work(nk + 1:2*nk), xk => work(2*nk + 1:3*nk), &
-               p_lo => work(3*nk + 1:4*nk), xv => work(4*nk + 1:5*nk), &
-               pv => work(5*nk + 1:6*nk), ppv => work(6*nk + 1:7*nk), &
-               active => iwork(1:nk), nexta => iwork(nk + 1:2*nk))
-    do i = 1, nk
-        target_above = npts - ks(i)
-        lo_i = -1.0_dp + 1.0e-13_dp
-        hi_i = 1.0_dp - 1.0e-13_dp
-        c_lo_i = npts
-        c_hi_i = 0
-        do it = 1, 60
-            mid = 0.5_dp * (lo_i + hi_i)
-            if (hi_i - lo_i <= 4.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(mid))) exit
-            if (c_lo_i == target_above + 1 .and. c_hi_i == target_above .and. &
-                hi_i - lo_i <= 1.0e-3_dp * (1.0_dp + abs(mid))) exit
-            above = rec_sturm_above(mid, npts, alpha, beta, c_b, c_c, c_d, .true.)
-            if (above > target_above) then
-                lo_i = mid
-                c_lo_i = above
-            else
-                hi_i = mid
-                c_hi_i = above
-            end if
-        end do
-        lo(i) = lo_i
-        hi(i) = hi_i
-        xv(i) = lo_i
-    end do
-
-    call eval(xv, npts, alpha, beta, c_b, c_c, c_d, pv, ppv)
-    p_lo = pv
-    amb = alpha - beta
-    ab2 = alpha + beta + 2.0_dp
-    do i = 1, nk
-        xk(i) = 0.5_dp * (lo(i) + hi(i))
-        active(i) = i
-    end do
-    n_act = nk
-
-    do it = 1, 50
-        if (n_act < 1) exit
-        do ia = 1, n_act
-            xv(ia) = xk(active(ia))
-        end do
-        call eval(xv(1:n_act), npts, alpha, beta, c_b, c_c, c_d, pv(1:n_act), ppv(1:n_act))
-        n_next = 0
-        do ia = 1, n_act
-            i = active(ia)
-            p = pv(ia)
-            pp = ppv(ia)
-            if (p == 0.0_dp) cycle
-            if ((p > 0.0_dp) .eqv. (p_lo(i) > 0.0_dp)) then
-                lo(i) = xk(i)
-                p_lo(i) = p
-            else
-                hi(i) = xk(i)
-            end if
-            if (hi(i) - lo(i) <= 2.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(xk(i)))) cycle
-            if (abs(pp) > tiny(1.0_dp)) then
-                one_mx2 = (1.0_dp - xk(i)) * (1.0_dp + xk(i))
-                r_val = p / pp
-                ode_c = (amb + ab2 * xk(i)) / one_mx2
-                denom_h = 1.0_dp - 0.5_dp * r_val * ode_c
-                if (denom_h > 0.25_dp .and. denom_h < 4.0_dp) then
-                    dx = -r_val / denom_h
+    associate (lo => work(1:nk), hi => work(nk + 1:2 * nk), xk => work(2 * nk + 1:3 * nk), &
+               p_lo => work(3 * nk + 1:4 * nk), xv => work(4 * nk + 1:5 * nk), &
+               pv => work(5 * nk + 1:6 * nk), ppv => work(6 * nk + 1:7 * nk), &
+               active => iwork(1:nk), nexta => iwork(nk + 1:2 * nk))
+        do i = 1, nk
+            target_above = npts - ks(i)
+            lo_i = -1.0_dp + 1.0e-13_dp
+            hi_i = 1.0_dp - 1.0e-13_dp
+            c_lo_i = npts
+            c_hi_i = 0
+            do it = 1, 60
+                mid = 0.5_dp * (lo_i + hi_i)
+                if (hi_i - lo_i <= 4.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(mid))) exit
+                if (c_lo_i == target_above + 1 .and. c_hi_i == target_above .and. &
+                    hi_i - lo_i <= 1.0e-3_dp * (1.0_dp + abs(mid))) exit
+                above = rec_sturm_above(mid, npts, alpha, beta, c_b, c_c, c_d, .true.)
+                if (above > target_above) then
+                    lo_i = mid
+                    c_lo_i = above
                 else
-                    dx = -r_val
+                    hi_i = mid
+                    c_hi_i = above
                 end if
-                x_try = xk(i) + dx
-                if (x_try > lo(i) .and. x_try < hi(i)) then
-                    xk(i) = x_try
+            end do
+            lo(i) = lo_i
+            hi(i) = hi_i
+            xv(i) = lo_i
+        end do
+
+        call eval(xv, npts, alpha, beta, c_b, c_c, c_d, pv, ppv)
+        p_lo = pv
+        amb = alpha - beta
+        ab2 = alpha + beta + 2.0_dp
+        do i = 1, nk
+            xk(i) = 0.5_dp * (lo(i) + hi(i))
+            active(i) = i
+        end do
+        n_act = nk
+
+        do it = 1, 50
+            if (n_act < 1) exit
+            do ia = 1, n_act
+                xv(ia) = xk(active(ia))
+            end do
+            call eval(xv(1:n_act), npts, alpha, beta, c_b, c_c, c_d, pv(1:n_act), ppv(1:n_act))
+            n_next = 0
+            do ia = 1, n_act
+                i = active(ia)
+                p = pv(ia)
+                pp = ppv(ia)
+                if (p == 0.0_dp) cycle
+                if ((p > 0.0_dp) .eqv. (p_lo(i) > 0.0_dp)) then
+                    lo(i) = xk(i)
+                    p_lo(i) = p
+                else
+                    hi(i) = xk(i)
+                end if
+                if (hi(i) - lo(i) <= 2.0_dp * epsilon(1.0_dp) * (1.0_dp + abs(xk(i)))) cycle
+                if (abs(pp) > tiny(1.0_dp)) then
+                    one_mx2 = (1.0_dp - xk(i)) * (1.0_dp + xk(i))
+                    r_val = p / pp
+                    ode_c = (amb + ab2 * xk(i)) / one_mx2
+                    denom_h = 1.0_dp - 0.5_dp * r_val * ode_c
+                    if (denom_h > 0.25_dp .and. denom_h < 4.0_dp) then
+                        dx = -r_val / denom_h
+                    else
+                        dx = -r_val
+                    end if
+                    x_try = xk(i) + dx
+                    if (x_try > lo(i) .and. x_try < hi(i)) then
+                        xk(i) = x_try
+                    else
+                        xk(i) = 0.5_dp * (lo(i) + hi(i))
+                        dx = hi(i) - lo(i)
+                    end if
                 else
                     xk(i) = 0.5_dp * (lo(i) + hi(i))
                     dx = hi(i) - lo(i)
                 end if
-            else
-                xk(i) = 0.5_dp * (lo(i) + hi(i))
-                dx = hi(i) - lo(i)
-            end if
-            if (abs(dx) <= 1.0e-15_dp * (1.0_dp + abs(xk(i))) .and. &
-                hi(i) - lo(i) <= 1.0e-12_dp) cycle
-            n_next = n_next + 1
-            nexta(n_next) = i
+                if (abs(dx) <= 1.0e-15_dp * (1.0_dp + abs(xk(i))) .and. &
+                    hi(i) - lo(i) <= 1.0e-12_dp) cycle
+                n_next = n_next + 1
+                nexta(n_next) = i
+            end do
+            n_act = n_next
+            do ia = 1, n_act
+                active(ia) = nexta(ia)
+            end do
         end do
-        n_act = n_next
-        do ia = 1, n_act
-            active(ia) = nexta(ia)
-        end do
-    end do
 
-    do i = 1, nk
-        xv(i) = xk(i)
-    end do
-    call eval(xv, npts, alpha, beta, c_b, c_c, c_d, pv, ppv)
-    do i = 1, nk
-        x(ks(i)) = xk(i)
-        ders(ks(i)) = ppv(i)
-    end do
+        do i = 1, nk
+            xv(i) = xk(i)
+        end do
+        call eval(xv, npts, alpha, beta, c_b, c_c, c_d, pv, ppv)
+        do i = 1, nk
+            x(ks(i)) = xk(i)
+            ders(ks(i)) = ppv(i)
+        end do
     end associate
 end subroutine rec_find_kth_bracketed
-
 
 !> Scaled P and Pp. Each abscissa carries its own power-of-two factor,
 !> renormalised as in rec_sturm_above, so neither the three-term sum nor
@@ -900,7 +897,6 @@ pure subroutine eval_jacobi_scaled_tile(x, npts, alpha, beta, c_b, c_c, c_d, P, 
         end do
     end do
 end subroutine eval_jacobi_scaled_tile
-
 
 !> mu0*q1^2, mu0 = 2^(alpha+beta+1)*Gamma(alpha+1)*Gamma(beta+1)/Gamma(alpha+beta+2).
 !> For alpha+beta+2 >= 80 the log-gamma difference is replaced by a Stirling

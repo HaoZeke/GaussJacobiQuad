@@ -63,16 +63,22 @@ def polished_weight(n, alpha, beta, x0):
     if pp != 0:
         x = x - p / pp
     _p, _pm1, pp = jacobi_pair(n, alpha, beta, x)
-    logc = (alpha + beta + 1) * mp.log(2) + mp.loggamma(n + alpha + 1) + mp.loggamma(
-        n + beta + 1
-    ) - mp.loggamma(n + alpha + beta + 1) - mp.loggamma(n + 1)
+    logc = (
+        (alpha + beta + 1) * mp.log(2)
+        + mp.loggamma(n + alpha + 1)
+        + mp.loggamma(n + beta + 1)
+        - mp.loggamma(n + alpha + beta + 1)
+        - mp.loggamma(n + 1)
+    )
     fac = (1 - x) * (1 + x)
     logw = logc - mp.log(fac) - 2 * mp.log(abs(pp))
-    return x, mp.e ** logw
+    return x, mp.e**logw
 
 
 def main():
-    parser = argparse.ArgumentParser(description="30-digit Jacobi weight at a polished root.")
+    parser = argparse.ArgumentParser(
+        description="30-digit Jacobi weight at a polished root."
+    )
     parser.add_argument("--npts", type=int, required=True)
     parser.add_argument("--alpha", required=True)
     parser.add_argument("--beta", required=True)
