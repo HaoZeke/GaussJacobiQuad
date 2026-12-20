@@ -33,6 +33,7 @@ close (10)
 ! Its bound is 8 ulps of spacing(x),
 ! and the underflowing weight is stored as zero.
 call check_row(1000, -0.9504_dp, 500.0_dp, -0.91524684767662390_dp)
+call check_row(1000, -0.9504_dp, 500.0_dp, -0.91524684767662390_dp, "rec_caf")
 call check_ordered(1200, -0.37_dp, 400.0_dp)
 ! The reference is the dps=30 weight
 ! from scripts/jacobi_analytic_dps30.py.
@@ -59,13 +60,15 @@ call check_interior_row(512, 2000.0_dp, 2000.0_dp, 358, &
 
 contains
 
-    subroutine check_row(npts, alpha, beta, analytic_x)
+    subroutine check_row(npts, alpha, beta, analytic_x, meth)
         integer, intent(in) :: npts
         real(dp), intent(in) :: alpha, beta, analytic_x
+        character(len=*), intent(in), optional :: meth
         real(dp), allocatable :: xx(:), ww(:)
         character(len=:), allocatable :: method
         integer :: alloc_stat
         method = "rec"
+        if (present(meth)) method = meth
         allocate (xx(npts), ww(npts), stat=alloc_stat)
         if (alloc_stat /= 0) then
             print '(A, I0)', 'allocate failed ', alloc_stat

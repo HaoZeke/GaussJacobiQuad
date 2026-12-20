@@ -1,5 +1,1 @@
-A non-finite three-term result is recomputed with a power-of-two scale.
-The serial path and the coarray path call gjp_jacobi_weights.
-Endpoint error still tracks epsilon(1)/(1-|x|), as on develop.
-Each new allocate uses stat= and stops with rec workspace on failure.
-The coverage program pins those allocates.
+`rec` and `rec_caf` no longer return misplaced nodes when the Jacobi three-term recurrence overflows binary64 (such as `n = 1000, alpha = -0.9504, beta = 500`); those rows are repaired with a per-node power-of-two scaled evaluation.

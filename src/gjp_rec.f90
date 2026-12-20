@@ -54,8 +54,6 @@ subroutine gauss_jacobi_rec(npts, alpha, beta, x, wts)
     real(dp), intent(out) :: x(npts), wts(npts)
     integer :: n1, n2, idx
     real(dp), allocatable :: x1(:), ders1(:), x2(:), ders2(:), ders(:)
-    real(dp), allocatable :: x_keep(:), d_keep(:)
-    real(dp) :: s_abs
     logical :: conv1, conv2
 
     if (npts == 1) then
@@ -98,29 +96,7 @@ subroutine gauss_jacobi_rec(npts, alpha, beta, x, wts)
 
     deallocate (x1, ders1)
 
-    ! A non-finite sum takes one scaled repair through the finder.
-    s_abs = 0.0_dp
-    do idx = 1, npts
-        s_abs = s_abs + abs(x(idx)) + abs(ders(idx))
-    end do
-    if (.not. (s_abs <= huge(1.0_dp))) then
-        call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2, &
-                                          eval_jacobi_scaled_tile, x_keep, d_keep)
-    else
-        call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2, &
-                                          eval_jacobi_scalar_precomp, x_keep, d_keep)
-        s_abs = 0.0_dp
-        do idx = 1, npts
-            s_abs = s_abs + abs(x(idx)) + abs(ders(idx))
-        end do
-        if (.not. (s_abs <= huge(1.0_dp))) then
-            ! The copies were saved before the scalar finder wrote.
-            x = x_keep
-            ders = d_keep
-            call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2, &
-                                              eval_jacobi_scaled_tile, x_keep, d_keep)
-        end if
-    end if
+    call verify_and_repair_rec_nodes(npts, alpha, beta, x, ders, conv1 .and. conv2)
 
     call gjp_jacobi_weights(npts, alpha, beta, x, wts)
     deallocate (ders)
@@ -134,7 +110,6 @@ subroutine gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
     real(dp), intent(out) :: x(npts), wts(npts)
     integer :: n1, n2, idx
     real(dp), allocatable :: x1(:), ders1(:), x2(:), ders2(:), ders(:)
-    real(dp), allocatable :: x_keep(:), d_keep(:)
     logical :: conv1, conv2
 
     if (npts == 1) then
@@ -174,8 +149,7 @@ subroutine gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
         deallocate (x2, ders2)
     end if
 
-    call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, conv1 .and. conv2, &
-                                      eval_jacobi_scalar_precomp, x_keep, d_keep)
+    call verify_and_repair_rec_nodes(npts, alpha, beta, x, ders, conv1 .and. conv2)
 
     call gjp_jacobi_weights(npts, alpha, beta, x, wts)
     deallocate (x1, ders1, ders)
@@ -567,6 +541,43 @@ subroutine recurrence_caf(npts, n2, alpha, beta, x, PP, converged)
     sync all
     deallocate (x_caf, PP_caf, conv_caf, c_b, c_c, c_d)
 end subroutine recurrence_caf
+
+!> Verify and repair with the scalar evaluator. A non-finite sum of the
+!> nodes and derivatives, before or after that pass, takes one scaled repair
+!> from the nodes as they stood before the scalar finder wrote them.
+subroutine verify_and_repair_rec_nodes(npts, alpha, beta, x, ders, all_converged)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta
+    real(dp), intent(inout) :: x(npts), ders(npts)
+    logical, intent(in) :: all_converged
+    real(dp), allocatable :: x_keep(:), d_keep(:)
+
+    if (.not. rec_sum_finite(x, ders)) then
+        call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged, &
+                                         eval_jacobi_scaled_tile, x_keep, d_keep)
+        return
+    end if
+    call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged, &
+                                     eval_jacobi_scalar_precomp, x_keep, d_keep)
+    if (.not. rec_sum_finite(x, ders)) then
+        x = x_keep
+        ders = d_keep
+        call verify_and_repair_rec_roots(npts, alpha, beta, x, ders, all_converged, &
+                                         eval_jacobi_scaled_tile, x_keep, d_keep)
+    end if
+end subroutine verify_and_repair_rec_nodes
+
+pure logical function rec_sum_finite(x, ders) result(finite)
+    real(dp), intent(in) :: x(:), ders(:)
+    real(dp) :: s_abs
+    integer :: idx
+
+    s_abs = 0.0_dp
+    do idx = 1, size(x)
+        s_abs = s_abs + abs(x(idx)) + abs(ders(idx))
+    end do
+    finite = s_abs <= huge(1.0_dp)
+end function rec_sum_finite
 
 !> O(n) monotonicity, convergence & endpoint Sturm check; repairs any collided
 !> or unconverged root (e.g. for extreme alpha/beta where asymptotic starters
