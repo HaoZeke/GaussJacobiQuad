@@ -90,9 +90,9 @@ dependencies = [
 
 [[package]]
 name = "rgsafemath-core"
-version = "0.6.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "211033e69f9db0b923ecbaece998e45d74c61405461b1f45ec2f546c7b709814"
+checksum = "adaa1cf73a31e31035582646a96f2a1d1d6a71975c2aca62eb8f4d606b1bae0c"
 
 [[package]]
 name = "rustfft"
