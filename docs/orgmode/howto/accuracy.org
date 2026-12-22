@@ -145,11 +145,11 @@ grid printed below and writes =docs/accuracy_ranges.csv=. Node error is
 =|dw_i|/max(|w_i|, weight_tau*max|w|)= with =weight_tau=1e-12=, so a weight
 far below the largest in the rule does not set the headline (the same idea
 as the SymPy harness, which scales a weight tolerance by =max(1, max|w|)=).
-SciPy is the reference only when it passes the Newton and weight-sum checks
-and every node and weight agrees with an mpmath Golub-Welsch rule at the
-printed =mp_dps= to =ref_rel_tol=1e-13= (plain relative error, not the
-weight-tau score). Otherwise that mpmath rule is the reference. The CSV
-=ref= column records which one each cell used. The sweep needs scipy and
+The reference is an mpmath Golub-Welsch rule at the printed =mp_dps=, a second
+one next to the references of the error table above. The CSV =scipy= column
+records whether =roots_jacobi= passes the Newton and weight-sum checks and
+agrees with the reference to =scipy_rel_tol=1e-13= on every node and weight
+(plain relative error, not the weight-tau score). The sweep needs scipy and
 mpmath. =--plot= writes an optional figure and needs matplotlib, which this
 environment does not install. Status =policy= is only the bogaert domain
 (Legendre, =n≥21=) and those rows are left out of the maxima. Any other
@@ -160,24 +160,25 @@ export GJP_CINTERP=$(find bbdir \( -name 'libgjp_cinterp.so' -o -name 'libgjp_ci
 python scripts/accuracy_ranges.py --csv docs/accuracy_ranges.csv
 #+end_src
 
-Verbatim =GRID= / =RANGE= lines from that script (=rgsafemath v0.6.0=, GCC 16.2.1):
+Verbatim =GRID= / =RANGE= lines from that script (=rgsafemath v0.6.0=, GCC 15.2.0):
 
 #+begin_example
-GRID npts=8,32,64 alpha=-0.9,0,1,5,20 beta=-0.9,0,1,5,20 rel_floor=1e-30 weight_tau=1e-12 newton_tol=1e-08 sum_tol=1e-08 mp_dps=40 ref_rel_tol=1e-13 ref_scipy=28 ref_mpmath=47
-RANGE method=rec ok=75 fail=0 policy=0 max_rel_node=4.565798e-15 at n=8 alpha=-0.9 beta=1 max_rel_weight=1.704412e-12 at n=64 alpha=-0.9 beta=5
-RANGE method=gw ok=75 fail=0 policy=0 max_rel_node=1.602165e-13 at n=64 alpha=-0.9 beta=5 max_rel_weight=2.486913e-10 at n=64 alpha=0 beta=5
-RANGE method=algo665 ok=75 fail=0 policy=0 max_rel_node=2.858311e-13 at n=64 alpha=-0.9 beta=1 max_rel_weight=6.517581e-12 at n=64 alpha=5 beta=5
-RANGE method=algo665_dc ok=75 fail=0 policy=0 max_rel_node=1.843160e-13 at n=64 alpha=-0.9 beta=1 max_rel_weight=1.852877e-10 at n=64 alpha=20 beta=0
-RANGE method=sturm ok=75 fail=0 policy=0 max_rel_node=1.018524e-14 at n=8 alpha=-0.9 beta=1 max_rel_weight=2.649341e-13 at n=64 alpha=1 beta=-0.9
-RANGE method=glr ok=75 fail=0 policy=0 max_rel_node=8.921407e-15 at n=32 alpha=1 beta=5 max_rel_weight=2.016120e-12 at n=64 alpha=-0.9 beta=0
+GRID npts=8,32,64 alpha=-0.9,0,1,5,20 beta=-0.9,0,1,5,20 rel_floor=1e-30 weight_tau=1e-12 mp_dps=40 newton_tol=1e-08 sum_tol=1e-08 scipy_rel_tol=1e-13 scipy_agrees=28 scipy_differs=47
+RANGE method=gst ok=75 fail=0 policy=0 max_rel_node=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9 max_rel_weight=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9
+RANGE method=rec ok=75 fail=0 policy=0 max_rel_node=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9 max_rel_weight=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9
+RANGE method=gw ok=75 fail=0 policy=0 max_rel_node=1.136969e-13 at n=64 alpha=-0.9 beta=1 max_rel_weight=2.263937e-10 at n=64 alpha=1 beta=5
+RANGE method=algo665 ok=75 fail=0 policy=0 max_rel_node=1.974643e-13 at n=64 alpha=-0.9 beta=5 max_rel_weight=2.397069e-11 at n=64 alpha=5 beta=5
+RANGE method=algo665_dc ok=75 fail=0 policy=0 max_rel_node=9.049419e-14 at n=32 alpha=-0.9 beta=1 max_rel_weight=2.404010e-10 at n=64 alpha=20 beta=20
+RANGE method=sturm ok=75 fail=0 policy=0 max_rel_node=3.872294e-15 at n=32 alpha=20 beta=-0.9 max_rel_weight=3.209502e-13 at n=64 alpha=-0.9 beta=1
+RANGE method=glr ok=75 fail=0 policy=0 max_rel_node=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9 max_rel_weight=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9
 RANGE method=bogaert ok=2 fail=0 policy=73 max_rel_node=5.601945e-15 at n=32 alpha=0 beta=0 max_rel_weight=1.437516e-15 at n=32 alpha=0 beta=0
-RANGE method=auto ok=75 fail=0 policy=0 max_rel_node=5.601945e-15 at n=32 alpha=0 beta=0 max_rel_weight=1.704412e-12 at n=64 alpha=-0.9 beta=5
+RANGE method=auto ok=75 fail=0 policy=0 max_rel_node=1.901246e-16 at n=64 alpha=0 beta=0 max_rel_weight=4.285431e-16 at n=64 alpha=0 beta=0
 #+end_example
 
-Note =ref_scipy=28 ref_mpmath=47=: on 47 of the 75 grid cells, SciPy
-=roots_jacobi= fails the =1e-13= agreement check against 40-digit =mpmath=.
-=auto=, =rec=, =glr=, and =sturm= stay within =1e-14= on nodes and =2e-12= on
-weights across all 75 cells. =bogaert= covers its Legendre domain
-(~ok=2, policy=73~) within =5.6e-15= on nodes and =1.4e-15= on weights. See
+An error of 0 means that every node and weight of the 75 rules is the =float64=
+number nearest to the reference: =gst=, =rec= and =glr= reach it on this grid.
+=auto= is =gst= here except for the Legendre rule with 64 nodes, where =bogaert= is
+within =1.9e-16= on nodes and =4.3e-16= on weights. SciPy's =roots_jacobi= misses
+=1e-13= on 47 of the 75 cells. See
 [[file:../explanation/benchmarks.org][Explanation: Why & Benchmarks]] for
 head-to-head speed and accuracy comparisons.

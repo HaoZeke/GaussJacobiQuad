@@ -11,12 +11,13 @@
 """Sweep shipped Gauss-Jacobi rules and record relative node/weight errors.
 
 Drives ``gauss_jacobi`` (ctypes → libgjp_cinterp → Fortran) over a grid of
-``npts`` and ``alpha, beta`` in ``(-1, 20]``. The reference is
-``scipy.special.roots_jacobi`` when that rule matches an mpmath Golub-Welsch
-rule to ``REF_REL_TOL`` on every node and weight, and the mpmath rule
-otherwise. Node error uses ``REL_FLOOR``. Weight error uses
-``WEIGHT_TAU * max|w|`` so a negligible weight does not set the headline.
-Writes a CSV and, with ``--plot``, the worst relative errors against ``npts``.
+``npts`` and ``alpha, beta`` in ``(-1, 20]``. The reference is a Golub-Welsch
+rule at ``MP_DPS`` digits from mpmath. ``scipy.special.roots_jacobi`` is
+compared with the same reference; the ``scipy`` column tells whether it agrees
+to ``SCIPY_REL_TOL`` on every node and weight. Node error uses ``REL_FLOOR``.
+Weight error uses ``WEIGHT_TAU * max|w|`` so a negligible weight does not set
+the headline. Writes a CSV and, with ``--plot``, the worst relative errors
+against ``npts``.
 """
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ sys.path.insert(0, str(ROOT / "interfaces" / "PyInterface"))
 NPTS: Tuple[int, ...] = (8, 32, 64)
 AB: Tuple[float, ...] = (-0.9, 0.0, 1.0, 5.0, 20.0)
 METHODS: Tuple[str, ...] = (
+    "gst",
     "rec",
     "gw",
     "algo665",
@@ -56,12 +58,12 @@ METHODS: Tuple[str, ...] = (
 # Weights: |dw_i|/max(|w_i|, WEIGHT_TAU * max|w|).
 REL_FLOOR = 1e-30
 WEIGHT_TAU = 1e-12
-# SciPy is treated as unreliable above either of these.
+MP_DPS = 40
+# SciPy agrees when it is below all three: Newton step, sum of the weights, and
+# plain relative error (|d|/max(|ref|, REL_FLOOR)) of every node and weight.
 NEWTON_TOL = 1e-8
 SUM_TOL = 1e-8
-MP_DPS = 40
-# Plain relative error (|d|/max(|ref|, REL_FLOOR)). Above this, use mpmath.
-REF_REL_TOL = 1e-13
+SCIPY_REL_TOL = 1e-13
 
 _API = None
 
@@ -74,7 +76,7 @@ class Row:
     beta: float
     max_rel_node: float
     max_rel_weight: float
-    ref: str
+    scipy: str
     status: str
 
 
@@ -94,7 +96,7 @@ def max_rel_err(est: np.ndarray, ref: np.ndarray, *, weight: bool = False) -> fl
     Nodes use ``max(|ref|, REL_FLOOR)``. Weights use
     ``max(|w_i|, WEIGHT_TAU * max|w|)`` so a negligible weight cannot
     set the headline. ``weight=False`` is the node score and the plain
-    relative gap used to accept a SciPy reference.
+    relative gap that decides whether SciPy agrees.
     """
     est = np.asarray(est, dtype=np.float64)
     ref = np.asarray(ref, dtype=np.float64)
@@ -192,31 +194,28 @@ def mpmath_reference(
     )
 
 
-def reference(n: int, alpha: float, beta: float) -> Tuple[np.ndarray, np.ndarray, str]:
-    """SciPy nodes and weights, or mpmath when SciPy disagrees.
+def scipy_agrees(
+    n: int, alpha: float, beta: float, x_ref: np.ndarray, w_ref: np.ndarray
+) -> bool:
+    """True when SciPy's rule matches the reference to ``SCIPY_REL_TOL``.
 
-    SciPy is kept only when ``scipy_reliable`` passes and every node and
-    weight matches ``mpmath_reference`` to ``REF_REL_TOL`` (plain relative
-    error, not the weight-tau score). The returned name is recorded in
-    the CSV ``ref`` column.
+    The rule must pass ``scipy_reliable``, and every node and weight must be
+    within ``SCIPY_REL_TOL`` in plain relative error, not in the weight-tau
+    score.
     """
-    x_s = w_s = None
     try:
         x, w = roots_jacobi(n, float(alpha), float(beta))
-        x = np.asarray(x, dtype=np.float64)
-        w = np.asarray(w, dtype=np.float64)
-        order = np.argsort(x)
-        x, w = x[order], w[order]
-        if scipy_reliable(n, alpha, beta, x, w):
-            x_s, w_s = x, w
     except Exception:
-        x_s = w_s = None
-    x_m, w_m = mpmath_reference(n, alpha, beta)
-    if x_s is not None and (
-        max_rel_err(x_s, x_m) <= REF_REL_TOL and max_rel_err(w_s, w_m) <= REF_REL_TOL
-    ):
-        return x_s, w_s, "scipy"
-    return x_m, w_m, "mpmath"
+        return False
+    x = np.asarray(x, dtype=np.float64)
+    w = np.asarray(w, dtype=np.float64)
+    order = np.argsort(x)
+    x, w = x[order], w[order]
+    return (
+        scipy_reliable(n, alpha, beta, x, w)
+        and max_rel_err(x, x_ref) <= SCIPY_REL_TOL
+        and max_rel_err(w, w_ref) <= SCIPY_REL_TOL
+    )
 
 
 def _library():
@@ -271,7 +270,7 @@ def run_sweep(
     betas: Sequence[float] = AB,
     methods: Sequence[str] = METHODS,
 ) -> List[Row]:
-    cache: Dict[Tuple[int, float, float], Tuple[np.ndarray, np.ndarray, str]] = {}
+    scipy_state: Dict[Tuple[int, float, float], str] = {}
     rows: List[Row] = []
     for n in npts:
         for alpha in alphas:
@@ -295,9 +294,11 @@ def run_sweep(
                         )
                         continue
                     key = (int(n), float(alpha), float(beta))
-                    if key not in cache:
-                        cache[key] = reference(key[0], key[1], key[2])
-                    xref, wref, ref_name = cache[key]
+                    xref, wref = mpmath_reference(*key)
+                    if key not in scipy_state:
+                        scipy_state[key] = (
+                            "agrees" if scipy_agrees(*key, xref, wref) else "differs"
+                        )
                     rows.append(
                         Row(
                             method,
@@ -306,7 +307,7 @@ def run_sweep(
                             key[2],
                             max_rel_err(x, xref),
                             max_rel_err(w, wref, weight=True),
-                            ref_name,
+                            scipy_state[key],
                             "ok",
                         )
                     )
@@ -350,7 +351,7 @@ def write_csv(rows: Sequence[Row], path: Path) -> None:
                     "beta",
                     "max_rel_node",
                     "max_rel_weight",
-                    "ref",
+                    "scipy",
                     "status",
                 ]
             )
@@ -363,7 +364,7 @@ def write_csv(rows: Sequence[Row], path: Path) -> None:
                         f"{row.beta:g}",
                         _fmt_err(row.max_rel_node),
                         _fmt_err(row.max_rel_weight),
-                        row.ref,
+                        row.scipy,
                         row.status,
                     ]
                 )
@@ -379,20 +380,18 @@ def format_report(
 ) -> str:
     seen: Dict[Tuple[int, float, float], str] = {}
     for row in rows:
-        if row.ref:
-            seen[(row.n, row.alpha, row.beta)] = row.ref
-    n_scipy = sum(name == "scipy" for name in seen.values())
-    n_mp = sum(name == "mpmath" for name in seen.values())
+        if row.scipy:
+            seen[(row.n, row.alpha, row.beta)] = row.scipy
+    n_agree = sum(state == "agrees" for state in seen.values())
     lines = [
         (
             f"GRID npts={','.join(str(n) for n in npts)} "
             f"alpha={','.join(f'{a:g}' for a in alphas)} "
             f"beta={','.join(f'{b:g}' for b in betas)} "
             f"rel_floor={REL_FLOOR:g} weight_tau={WEIGHT_TAU:g} "
-            f"newton_tol={NEWTON_TOL:g} "
-            f"sum_tol={SUM_TOL:g} mp_dps={MP_DPS} "
-            f"ref_rel_tol={REF_REL_TOL:g} "
-            f"ref_scipy={n_scipy} ref_mpmath={n_mp}"
+            f"mp_dps={MP_DPS} newton_tol={NEWTON_TOL:g} "
+            f"sum_tol={SUM_TOL:g} scipy_rel_tol={SCIPY_REL_TOL:g} "
+            f"scipy_agrees={n_agree} scipy_differs={len(seen) - n_agree}"
         )
     ]
     methods: List[str] = []
