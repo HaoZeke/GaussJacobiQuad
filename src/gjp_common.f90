@@ -126,14 +126,20 @@ end function jacobi_zeroeth_moment
 !>
 !> @param[out] ok false when the zeroth moment is above 2**(2**30), where every
 !>             weight overflows.
-subroutine golub_welsch_weights(alpha, beta, q, wts, ok)
+!> @param[in] q_exp if given, component i is q(i) * 2**q_exp(i). A weight can be a
+!>             normal number where its component is below the range of binary64.
+subroutine golub_welsch_weights(alpha, beta, q, wts, ok, q_exp)
     real(dp), intent(in) :: alpha, beta, q(:)
     real(dp), intent(out) :: wts(size(q))
     logical, intent(out) :: ok
+    integer, intent(in), optional :: q_exp(size(q))
     type(dd_t) :: m
-    integer :: e
+    integer :: e, total(size(q))
     call jacobi_moment(dd(alpha), dd(beta), m, e, ok)
-    if (ok) wts = scale(m%hi * fraction(q)**2, e + 2 * exponent(q))
+    if (.not. ok) return
+    total = e + 2 * exponent(q)
+    if (present(q_exp)) total = total + 2 * q_exp
+    wts = scale(m%hi * fraction(q)**2, total)
 end subroutine golub_welsch_weights
 
 !> Cancellation-free log-gamma ratio for Gauss-Jacobi weight normalization:

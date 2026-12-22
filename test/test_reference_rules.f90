@@ -25,7 +25,9 @@
 !> - gw, algo665, algo665_dc and sturm solve exactly a matrix within n eps norm(T)
 !>   of the Jacobi matrix T, whose norm is the largest abs(x). A node moves by at
 !>   most that. The first component q of its unit eigenvector moves by that over
-!>   the distance to the nearest other node, and the weight is mu0 q**2.
+!>   the distance to the nearest other node, and the weight is mu0 q**2. sturm
+!>   forms q from products, which move by that fraction of q itself, so that its
+!>   bound is relative to the weight.
 program test_reference_rules
 use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
 use gjp_common, only: jacobi_zeroeth_moment
@@ -168,7 +170,11 @@ subroutine bounds(method, ref, x, tol_x, tol_w)
         dq = backward / gap
         mu0 = jacobi_zeroeth_moment(ref%alpha, ref%beta)
         tol_x = backward + spacing(ref%x)
-        tol_w = 2.0_dp * sqrt(mu0) * sqrt(ref%weight) * dq + mu0 * dq * dq + rn * eps * ref%weight
+        if (name == "sturm") then
+            tol_w = (2.0_dp * dq + rn * eps) * ref%weight + spacing(ref%weight)
+        else
+            tol_w = 2.0_dp * sqrt(mu0) * sqrt(ref%weight) * dq + mu0 * dq * dq + rn * eps * ref%weight
+        end if
     end select
 end subroutine bounds
 

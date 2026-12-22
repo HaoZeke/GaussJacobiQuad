@@ -12,11 +12,13 @@
 !>
 !> Unlike sequential imtqlx (one long QL path), each eigenvalue index k is an
 !> independent scalar search (Sturm count) accelerated to cubic convergence by
-!> bracketed RQI, which simultaneously produces the converged eigenvector for
-!> the first-component weight formula. Two Sturm counts at the end certify that
-!> the eigenvalue is number k.
+!> bracketed RQI. Two Sturm counts at the end certify that the eigenvalue is
+!> number k. The first component of its vector, which gives the weight, comes
+!> from two factorizations that meet at the largest entry.
 !>
-!> References: Parlett, The Symmetric Eigenvalue Problem; Golub-Welsch 1969.
+!> References: Parlett, The Symmetric Eigenvalue Problem; Golub-Welsch 1969;
+!> Dhillon and Parlett 2003, doi:10.1137/S0895479800370111; Laudadio, Mastronardi
+!> and Van Dooren 2023, doi:10.1007/s11075-022-01297-9.
 module gjp_sturm
 use gjp_types, only: dp, gjp_sparse_matrix, GJP_ERR_BOUNDS
 use gjp_common, only: jacobi_matrix, golub_welsch_weights
@@ -58,7 +60,7 @@ subroutine sturm_rule(npts, alpha, beta, me, nimg, x, wts, ierr)
     integer, intent(out), optional :: ierr
     type(gjp_sparse_matrix) :: jm
     real(dp) :: b(npts), b2(npts), q1(npts), lo, hi, norm
-    integer :: k
+    integer :: q1_exp(npts), k
     logical :: ok
 
     jm = jacobi_matrix(npts, alpha, beta)
@@ -69,21 +71,25 @@ subroutine sturm_rule(npts, alpha, beta, me, nimg, x, wts, ierr)
     norm = max(abs(lo), abs(hi))
 
     x = 0.0_dp
+    wts = 0.0_dp
     q1 = 0.0_dp
+    q1_exp = 0
     ok = .true.
     if (npts == 1) then
         x(1) = jm%diagonal(1)
         q1(1) = 1.0_dp
     else
         do k = me, npts, nimg
-            call sturm_rqi_kth(npts, jm%diagonal, b, b2, k, norm, lo, hi, x(k), q1(k), ok)
+            call sturm_rqi_kth(npts, jm%diagonal, b, b2, k, norm, lo, hi, &
+                               x(k), q1(k), q1_exp(k), ok)
             if (.not. ok) exit
             ! Strict eigenvalue monotonicity tightens the lower bracket for the next one.
             lo = x(k)
         end do
-        if (nimg > 1) call caf_share(npts, x, q1, ok)
     end if
-    if (ok) call golub_welsch_weights(alpha, beta, q1, wts, ok)
+    ! A component that belongs to another image is zero, and so is its weight.
+    if (ok) call golub_welsch_weights(alpha, beta, q1, wts, ok, q1_exp)
+    if (npts > 1 .and. nimg > 1) call caf_share(npts, x, wts, ok)
     if (present(ierr)) then
         ierr = merge(0, int(GJP_ERR_BOUNDS), ok)
     else if (.not. ok) then
@@ -108,17 +114,22 @@ subroutine gershgorin_bounds(n, a, b, lo, hi)
     hi = hi + pad
 end subroutine gershgorin_bounds
 
-!> Number of eigenvalues of tridiag(a, b) strictly < lambda using precomputed b^2.
-!>
-!> A pivot below eps * norm / 1000 is replaced by that value: a fixed floor would
+!> Least magnitude of a pivot. A smaller one is replaced by it, which moves an
+!> entry of the matrix by far less than its rounding error. A fixed floor would
 !> replace every pivot of a matrix with entries of 1e-40.
+pure real(dp) function pivot_floor(norm)
+    real(dp), intent(in) :: norm
+    pivot_floor = max(epsilon(1.0_dp) * 1.0e-3_dp * norm, tiny(1.0_dp))
+end function pivot_floor
+
+!> Number of eigenvalues of tridiag(a, b) strictly < lambda using precomputed b^2.
 pure integer function sturm_count(n, a, b2, norm, lambda) result(cnt)
     integer, intent(in) :: n
     real(dp), intent(in) :: a(n), b2(n), norm, lambda
     integer :: i
     real(dp) :: d, floor
 
-    floor = max(epsilon(1.0_dp) * 1.0e-3_dp * norm, tiny(1.0_dp))
+    floor = pivot_floor(norm)
     cnt = 0
     d = a(1) - lambda
     if (d < 0.0_dp) cnt = 1
@@ -129,18 +140,19 @@ pure integer function sturm_count(n, a, b2, norm, lambda) result(cnt)
     end do
 end function sturm_count
 
-!> Locate k-th smallest eigenvalue and first eigenvector component q1 via
-!> Sturm bisection to isolate the root followed by safeguarded Rayleigh
-!> Quotient Iteration (cubic convergence, fusing the inverse iteration).
+!> Locate k-th smallest eigenvalue and first eigenvector component
+!> q1 * 2**q1_exp via Sturm bisection to isolate the root followed by safeguarded
+!> Rayleigh Quotient Iteration (cubic convergence, fusing the inverse iteration).
 !>
 !> 1/|y| for the solution y of (T - lam) y = x with a unit vector x bounds the
 !> distance from lam to the nearest eigenvalue. Once that is down at the rounding
 !> error of the matrix, Rayleigh corrections go on until they stop to halve:
 !> an eigenvalue that is small against the norm gains digits that way.
-subroutine sturm_rqi_kth(n, a, b, b2, k, norm, lo0, hi0, lam, q1, ok)
+subroutine sturm_rqi_kth(n, a, b, b2, k, norm, lo0, hi0, lam, q1, q1_exp, ok)
     integer, intent(in) :: n, k
     real(dp), intent(in) :: a(n), b(n), b2(n), norm, lo0, hi0
     real(dp), intent(out) :: lam, q1
+    integer, intent(out) :: q1_exp
     logical, intent(out) :: ok
 
     integer, parameter :: max_bisect = 60, max_iter = 200
@@ -223,9 +235,7 @@ subroutine sturm_rqi_kth(n, a, b, b2, k, norm, lo0, hi0, lam, q1, ok)
     end do
     if (.not. ok) return
 
-    ! Final inverse-iteration polish at converged eigenvalue for 53-bit q1.
-    call tridiag_solve_piv(n, a, b, norm, lam, xv, yv)
-    q1 = abs(yv(1)) / blue_norm2(yv)
+    call first_component(n, a, b, b2, norm, lam, maxloc(abs(xv), 1), q1, q1_exp)
 
 contains
 
@@ -237,6 +247,51 @@ contains
     end subroutine start_vector
 
 end subroutine sturm_rqi_kth
+
+!> Magnitude q1 * 2**q1_exp of the first component of the unit eigenvector for the
+!> eigenvalue lambda, whose largest entry is number r.
+!>
+!> The entries before r are products of the multipliers of the factorization
+!> L D L^T of T - lambda, the ones after r of the factorization U D U^T. A solution
+!> of the linear system has an error of eps times its largest entry. These products
+!> keep their relative accuracy, so a small weight has correct digits as well. The
+!> exponent of the first one is kept apart, because its square times a large zeroth
+!> moment can be a normal number after the product itself has underflowed.
+subroutine first_component(n, a, b, b2, norm, lambda, r, q1, q1_exp)
+    integer, intent(in) :: n, r
+    real(dp), intent(in) :: a(n), b(n), b2(n), norm, lambda
+    real(dp), intent(out) :: q1
+    integer, intent(out) :: q1_exp
+    real(dp) :: z(n), mult(n), d, floor
+    integer :: i
+
+    floor = pivot_floor(norm)
+    z(r) = 1.0_dp
+    d = a(1) - lambda
+    do i = 1, r - 1
+        if (abs(d) < floor) d = sign(floor, d)
+        mult(i) = -b(i) / d
+        d = (a(i + 1) - lambda) - b2(i) / d
+    end do
+    q1 = 1.0_dp
+    q1_exp = 0
+    do i = r - 1, 1, -1
+        z(i) = mult(i) * z(i + 1)
+        q1 = q1 * mult(i)
+        q1_exp = q1_exp + exponent(q1)
+        q1 = fraction(q1)
+    end do
+    d = a(n) - lambda
+    do i = n - 1, r, -1
+        if (abs(d) < floor) d = sign(floor, d)
+        mult(i) = -b(i) / d
+        d = (a(i) - lambda) - b2(i) / d
+    end do
+    do i = r, n - 1
+        z(i + 1) = mult(i) * z(i)
+    end do
+    q1 = abs(q1) / blue_norm2(z)
+end subroutine first_component
 
 !> Solve symmetric tridiagonal (T - lambda*I) y = x using Gaussian elimination
 !> with partial pivoting (backward-stable even when a(i) - lambda == 0).
