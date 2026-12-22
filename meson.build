@@ -138,11 +138,11 @@ summary({
   'rgsafemath': _rg_dep.version(),
 }, section: 'Dependencies')
 
-# Base constants, types, and double-double EFT helpers (compiled with
-# -ffp-contract=off). TwoSum has no multiplies. TwoProd and the dd_mul
-# cross term call C fma, so fpm (no -ffp-contract=off) matches this
-# translation unit. The flag still blocks contraction of the binary64
-# Newton update ode*P' - lam*P/(1-x^2) in the weight routine.
+# Constants, types and double-double arithmetic, compiled with
+# -ffp-contract=off. TwoSum has no multiplies and TwoProd calls C fma, so
+# the error terms are also exact in an fpm build, which has no such flag.
+# With it the remaining binary64 sums of products give the same bits in
+# every build.
 _gjp_eft_sources = files(
   'src/gjp_constants.f90',
   'src/gjp_types.f90',
@@ -153,7 +153,10 @@ _gjp_eft_sources = files(
 # Fortran compute kernels (compiled with safe vectorization flags)
 _gjp_kernel_sources = files(
   'src/gjp_images.f90',
+  'src/gjp_gst.f90',
+  'src/gjp_refine.f90',
   'src/gjp_rec.f90',
+  'src/gjp_glr.f90',
   'src/gjp_lapack.f90',
   'src/gjp_imtqlx.f90',
   'src/gjp_imtqlx_dc.f90',
@@ -161,7 +164,6 @@ _gjp_kernel_sources = files(
   'src/gjp_algo665.f90',
   'src/gjp_sturm.f90',
   'src/gjp_bogaert.f90',
-  'src/gjp_glr.f90',
   'src/gjp_auto.f90',
   'src/gjp_lobatto.f90',
   'src/gjp_caf.f90',

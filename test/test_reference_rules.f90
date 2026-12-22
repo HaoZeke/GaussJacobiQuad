@@ -7,7 +7,7 @@
 ! GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 ! -----------------------------------------------------------------------------
 ! END_HEADER
-!> The matrix methods against rounded 60-digit references.
+!> Every method against rounded 60-digit references.
 !>
 !> Arguments, all optional: the reference file, then the methods to check. The
 !> methods that need n**2 operations or more stop at the order largest(method)
@@ -15,6 +15,14 @@
 !>
 !> The bounds, with eps = 2**-52:
 !>
+!> - rec rounds a double-double value whose error is far below an ulp, so it
+!>   returns one of the two neighbours of the exact value: one spacing.
+!> - bogaert is a sum of a few binary64 terms for the Legendre weight: a relative
+!>   error of 1e-15 above n = 100.
+!> - glr refines every node like rec up to n = 256. Above, a step has an error of
+!>   a few eps of its length and the steps sum to at most 1, so a node is within
+!>   4 eps. A weight takes one factor per step, each with an error of a few eps:
+!>   8 n eps.
 !> - gw, algo665, algo665_dc and sturm solve exactly a matrix within n eps norm(T)
 !>   of the Jacobi matrix T, whose norm is the largest abs(x). A node moves by at
 !>   most that. The first component q of its unit eigenvector moves by that over
@@ -41,8 +49,8 @@ if (named) then
         call get_command_argument(i + 1, methods(i))
     end do
 else
-    methods = [character(len=16) :: "sturm", "sturm_caf", "algo665", "algo665_dc", &
-               "algo665_dc_caf", "gw"]
+    methods = [character(len=16) :: "rec", "rec_caf", "glr", "glr_caf", "sturm", "sturm_caf", &
+               "algo665", "algo665_dc", "algo665_dc_caf", "gw", "bogaert", "bogaert_caf"]
 end if
 
 failed = 0
@@ -76,12 +84,26 @@ logical function applies(method, ref)
     character(len=*), intent(in) :: method
     type(sample_t), intent(in) :: ref
     applies = ref%ends == "none" .and. (named .or. ref%n <= largest(method))
+    if (index(method, "bogaert") == 1) applies = applies .and. expansion(ref)
 end function applies
 
 pure integer function largest(method)
     character(len=*), intent(in) :: method
-    largest = merge(600, 1200, method == "gw") ! n**3 and n**2 operations
+    select case (method)
+    case ("glr", "glr_caf", "bogaert", "bogaert_caf")
+        largest = huge(largest)
+    case ("gw") ! n**3
+        largest = 600
+    case default
+        largest = 1200
+    end select
 end function largest
+
+!> Rules for which the expansion of Bogaert is checked.
+pure logical function expansion(ref)
+    type(sample_t), intent(in) :: ref
+    expansion = ref%n > 100 .and. max(abs(ref%alpha), abs(ref%beta)) <= 0.0_dp
+end function expansion
 
 !> Largest error over its bound among the nodes and weights of one rule.
 real(dp) function error_ratio(method, refs) result(worst)
@@ -96,7 +118,7 @@ real(dp) function error_ratio(method, refs) result(worst)
     worst = 0.0_dp
     do k = 1, size(refs)
         node = refs(k)%node
-        call bounds(refs(k), x, tol_x, tol_w)
+        call bounds(method, refs(k), x, tol_x, tol_w)
         dx = abs(x(node) - refs(k)%x)
         dw = abs(w(node) - refs(k)%weight)
         if (refs(k)%weight > huge(dw)) then ! the exact weight is above the range
@@ -112,21 +134,42 @@ real(dp) function error_ratio(method, refs) result(worst)
     end do
 end function error_ratio
 
-subroutine bounds(ref, x, tol_x, tol_w)
+subroutine bounds(method, ref, x, tol_x, tol_w)
+    character(len=*), intent(in) :: method
     type(sample_t), intent(in) :: ref
     real(dp), intent(in) :: x(:)
     real(dp), intent(out) :: tol_x, tol_w
-    real(dp) :: mu0, backward, gap, dq
+    character(len=:), allocatable :: name
+    real(dp) :: rn, mu0, backward, gap, dq
 
-    backward = real(ref%n, dp) * eps * maxval(abs(x))
-    gap = huge(gap)
-    if (ref%node > 1) gap = min(gap, x(ref%node) - x(ref%node - 1))
-    if (ref%node < ref%n) gap = min(gap, x(ref%node + 1) - x(ref%node))
-    dq = backward / gap
-    mu0 = jacobi_zeroeth_moment(ref%alpha, ref%beta)
-    tol_x = backward + spacing(ref%x)
-    tol_w = 2.0_dp * sqrt(mu0) * sqrt(ref%weight) * dq + mu0 * dq * dq &
-            + real(ref%n, dp) * eps * ref%weight
+    rn = real(ref%n, dp)
+    tol_x = spacing(ref%x)
+    tol_w = spacing(ref%weight)
+    name = method
+    if (index(name, "_caf") > 0) name = name(:index(name, "_caf") - 1)
+    select case (name)
+    case ("rec")
+        return
+    case ("bogaert")
+        if (expansion(ref)) then
+            tol_x = 1.0e-15_dp * abs(ref%x)
+            tol_w = 1.0e-15_dp * ref%weight
+        end if
+    case ("glr")
+        if (ref%n > 256) then
+            tol_x = 4.0_dp * eps
+            tol_w = 8.0_dp * rn * eps * ref%weight + spacing(ref%weight)
+        end if
+    case default
+        backward = rn * eps * maxval(abs(x))
+        gap = huge(gap)
+        if (ref%node > 1) gap = min(gap, x(ref%node) - x(ref%node - 1))
+        if (ref%node < ref%n) gap = min(gap, x(ref%node + 1) - x(ref%node))
+        dq = backward / gap
+        mu0 = jacobi_zeroeth_moment(ref%alpha, ref%beta)
+        tol_x = backward + spacing(ref%x)
+        tol_w = 2.0_dp * sqrt(mu0) * sqrt(ref%weight) * dq + mu0 * dq * dq + rn * eps * ref%weight
+    end select
 end subroutine bounds
 
 end program test_reference_rules
