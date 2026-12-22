@@ -1,7 +1,118 @@
-#+TITLE: Accuracy checks (SymPy and measured ranges)
+#+TITLE: Accuracy: measured errors and how to check them
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Regime matrix
+* Errors against 60-digit references
+
+=scripts/error_table.py= runs every method on 20 orders from 1 to 10000 and on 18
+pairs of exponents: the classical weights, exponents down to \(-1 + 10^{-10}\),
+equal ones up to 512, and unequal ones such as (100, 0), (0, 300) and (50, -0.9).
+The 4278 results are in =docs/error_table.csv=; the tables below are the largest
+errors in it.
+
+The reference of a rule is computed in 320-bit arithmetic by
+=scripts/reference_rule.py=, without the library. It takes the zeros from the
+three-term recurrence and a Taylor series, and returns a rule only if
+\(n |P/P'|\) separates all \(n\) zeros, the derivative changes sign from node to
+node, and the first three moments agree with their closed forms to 60 digits.
+
+#+begin_src bash
+export GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so
+python scripts/error_table.py --csv docs/error_table.csv --cache refs --processes 8
+python scripts/error_table.py --summary docs/error_table.csv
+#+end_src
+
+The script needs =gmpy2= and SciPy. =--cache= keeps the references, whose first
+computation takes most of the time.
+
+Largest absolute error of a node:
+
+| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
+|--------------+-------------+-----------+------------+---------------|
+| =gst=        | 5.5e-17     | 5.5e-17   | 5.6e-17    | 5.6e-17       |
+| =auto=       | 5.5e-17     | 9.9e-17   | 1.8e-16    | 1.8e-16       |
+| =rec=        | 5.5e-17     | 5.5e-17   | 5.6e-17    | 5.6e-17       |
+| =glr=        | 5.5e-17     | 5.5e-17   | 1.8e-16    | 1.6e-16       |
+| =bogaert=    |             | 2.7e-16   | 1.8e-16    | 1.8e-16       |
+| =sturm=      | 2.5e-16     | 1.0e-16   | 1.1e-16    | 9.5e-17       |
+| =algo665_dc= | 1.0e-15     | 1.3e-15   | 1.1e-15    | 3.9e-15       |
+| =algo665=    | 1.0e-15     | 2.2e-15   | 7.3e-15    | 2.4e-14       |
+| =gw=         | 1.1e-15     | 3.0e-15   | 5.9e-15    | 1.5e-14       |
+
+Largest relative error of a node:
+
+| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
+|--------------+-------------+-----------+------------+---------------|
+| =gst=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
+| =auto=       | 1.1e-16     | 2.3e-16   | 2.9e-16    | 3.4e-16       |
+| =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
+| =glr=        | 1.1e-16     | 1.1e-16   | 1.5e-14    | 2.9e-13       |
+| =bogaert=    |             | 5.6e-15   | 2.9e-16    | 3.4e-16       |
+| =sturm=      | 8.8e-16     | 8.9e-13   | 1.0e-13    | 2.0e-12       |
+| =algo665_dc= | 3.2e-11     | 3.2e-10   | 5.0e-09    | 1.5e-08       |
+| =algo665=    | 3.2e-11     | 3.2e-10   | 2.8e-08    | 7.4e-08       |
+| =gw=         | 4.4e-11     | 2.5e-10   | 1.2e-08    | 4.4e-10       |
+
+Largest relative error of a weight:
+
+| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
+|--------------+-------------+-----------+------------+---------------|
+| =gst=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
+| =auto=       | 1.1e-16     | 4.0e-16   | 5.3e-16    | 6.3e-16       |
+| =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
+| =glr=        | 1.1e-16     | 1.1e-16   | 2.3e-13    | 4.7e-12       |
+| =bogaert=    |             | 1.0e-14   | 5.3e-16    | 6.3e-16       |
+| =sturm=      | 2.3e-14     | 1.8e-12   | 9.1e-11    | 7.3e-08       |
+| =algo665_dc= | 3.0e-14     | 3.8e+62   | 4.1e+256   | inf           |
+| =algo665=    | 3.0e-14     | 4.7e-04   | 1.3e+108   | 6.1e+273      |
+| =gw=         | 2.6e-12     | 1.0e+91   | 2.5e+224   | 7.6e+246      |
+
+Largest error of a weight over the largest weight of the rule:
+
+| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
+|--------------+-------------+-----------+------------+---------------|
+| =gst=        | 1.0e-16     | 1.0e-16   | 8.7e-17    | 1.1e-16       |
+| =auto=       | 1.0e-16     | 4.0e-16   | 4.3e-16    | 6.0e-16       |
+| =rec=        | 1.0e-16     | 1.0e-16   | 8.7e-17    | 1.1e-16       |
+| =glr=        | 1.0e-16     | 1.0e-16   | 1.4e-13    | 2.5e-12       |
+| =bogaert=    |             | 1.4e-15   | 4.3e-16    | 6.0e-16       |
+| =sturm=      | 1.4e-14     | 4.3e-13   | 2.6e-12    | 2.1e-09       |
+| =algo665_dc= | 2.8e-14     | 3.6e-13   | 2.6e-12    | 1.6e-09       |
+| =algo665=    | 2.8e-14     | 8.9e-13   | 1.8e-11    | 6.4e-09       |
+| =gw=         | 2.2e-14     | 7.0e-13   | 4.9e-11    | 1.0e-09       |
+
+Largest relative error of each output:
+
+| Fixed ends | x       | 1-x, 1+x | weight  | log(weight) | barycentric weight |
+|------------+---------+----------+---------+-------------+--------------------|
+| =none=     | 1.1e-16 | 1.1e-16  | 1.1e-16 | 1.5e-16     | 4.2e-16            |
+| =left=     | 1.1e-16 | 1.1e-16  | 1.1e-16 | 1.6e-16     | 3.2e-16            |
+| =right=    | 1.1e-16 | 1.1e-16  | 1.1e-16 | 1.5e-16     | 3.2e-16            |
+| =both=     | 1.1e-16 | 1.1e-16  | 1.1e-16 | 1.5e-16     | 2.9e-16            |
+
+How to read the numbers:
+
+- \(1.1 \times 10^{-16}\) is \(2^{-53}\), the error of rounding the exact value to
+  =float64=. =gst=, =rec= and the rules with chosen ends (=gauss_jacobi_ends=) stay
+  at it for every order and every pair of exponents, for a weight of
+  \(10^{-300}\) as well as for the largest one.
+- =auto= is =gst= except for Legendre rules from \(n = 48\) on, where it is
+  =bogaert=. That accounts for its \(6.3 \times 10^{-16}\).
+- =bogaert= is defined for Legendre rules from \(n = 21\) on. The remainder of its
+  expansion shows in the weights up to \(n = 41\).
+- =glr= integrates from node to node, so its error grows with \(n\).
+- =sturm=, =algo665_dc=, =algo665= and =gw= solve a matrix eigenvalue problem to
+  within a rounding error of the matrix. That bounds the absolute error of a
+  node. A node close to 0 has fewer correct digits, and the error of a weight
+  depends on the distance to the next node. In =gw=, =algo665= and =algo665_dc= it
+  is an error on the scale of the largest weights: a weight that is many orders
+  of magnitude smaller has no correct digit (=inf= stands for a ratio above the
+  range of =float64=). =sturm= forms the component that gives the weight from
+  products, so its small weights keep their digits.
+- =gw= is measured up to \(n = 2048\), because it stores all eigenvectors.
+- An error of =log(weight)= is divided by its magnitude, or by 1 if that is
+  larger. Barycentric weights are compared up to \(n = 128\).
+
+* Regime matrix (SymPy)
 
 High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
 =scripts/sympy_accuracy.py=. The harness drives the *shipped* C/Python entry
