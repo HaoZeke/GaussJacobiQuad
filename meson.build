@@ -25,11 +25,14 @@ endif
 
 # Safe per-TU HPC flags: never use -ffast-math or -ffinite-math-only because
 # ieee_is_finite and EFT rounding rely on strict IEEE-754 semantics.
+# The objects are position independent, and without -fno-semantic-interposition
+# gfortran does not inline a public procedure of the same module.
 _hpc_args = []
 if get_option('buildtype') != 'debug'
   _hpc_args = _fc.get_supported_arguments([
     '-fno-math-errno',
     '-fno-trapping-math',
+    '-fno-semantic-interposition',
     '-ftree-vectorize',
     '-fvect-cost-model=dynamic',
   ])
