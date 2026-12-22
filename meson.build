@@ -147,6 +147,7 @@ summary({
 _gjp_eft_sources = files(
   'src/gjp_constants.f90',
   'src/gjp_types.f90',
+  'src/gjp_dd.f90',
   'src/gjp_common.f90',
 )
 
@@ -404,6 +405,17 @@ if not _py_pkg
     install: false,
   )
   test('dd_weights', test_dd_weights, timeout: 180)
+
+  test_dd = executable('test_dd',
+    sources: ['test/test_dd.f90'],
+    include_directories: _gjp_mod_inc,
+    fortran_args: _args,
+    link_with: [gjplib],
+    dependencies: _deps,
+    link_language: 'fortran',
+    install: false,
+  )
+  test('dd', test_dd)
 
   test_glr_caf_large = executable('test_glr_caf_large',
     sources: ['test/test_glr_caf_large.f90'],
