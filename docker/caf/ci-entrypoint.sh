@@ -84,6 +84,12 @@ run_caf() {
 echo "== multi-image single rec_caf nimg=2 =="
 run_caf 2 single rec_caf 128 0.5 0.5 1 0
 
+echo "== multi-image single of the other divided methods nimg=3 =="
+for method in sturm_caf glr_caf algo665_dc_caf; do
+  run_caf 3 single "$method" 300 0.5 -0.5 1 0
+done
+run_caf 3 single bogaert_caf 300 0.0 0.0 1 0
+
 echo "== multi-image batch gw nimg=2 =="
 run_caf 2 batch gw 32 16 0.5 0.0 1 0
 

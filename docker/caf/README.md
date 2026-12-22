@@ -38,7 +38,7 @@ Dev shell (no Docker):
 cd docker/caf && nix develop
 # then from repo root:
 fpm build --flag "$GJP_CAF_FCFLAGS" --link-flag "$GJP_CAF_LDFLAGS"
-cafrun -n 4 ./build/*/app/gjp_bench_caf 4096 0.5 0.5 3 1
+cafrun -n 4 ./build/*/app/gjp_bench_caf single rec_caf 4096 0.5 0.5 3 1
 ```
 
 ## CI
