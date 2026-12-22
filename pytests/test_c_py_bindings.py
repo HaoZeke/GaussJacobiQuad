@@ -123,6 +123,98 @@ def test_rule_rejects_nonfinite_and_null_pointers():
         assert "null pointer" in res.stderr.lower()
 
 
+def test_status_texts_match_the_library():
+    """The table of the loader is a copy of gjp_status_string."""
+    lib = _gjq._lib_api()
+    for status, text in _gjq._STATUS_MSG.items():
+        assert lib.gjp_status_string(status).decode() == text
+    assert lib.gjp_status_string(max(_gjq._STATUS_MSG) + 1) == b"unknown status"
+
+
+def test_radau_closed_form():
+    """Three-point Radau rules for the Legendre weight, with every output.
+
+    The closed forms round at most four times. The relative error of a weight is
+    an absolute error of its logarithm.
+    """
+    s = math.sqrt(6.0)
+    tol = 4.0 * np.finfo(float).eps
+    nodes = np.array([-1.0, (1.0 - s) / 5.0, (1.0 + s) / 5.0])
+    weights = np.array([2.0 / 9.0, (16.0 + s) / 18.0, (16.0 - s) / 18.0])
+    minus = np.array([2.0, (4.0 + s) / 5.0, (4.0 - s) / 5.0])
+    plus = np.array([0.0, (6.0 - s) / 5.0, (6.0 + s) / 5.0])
+    bary = np.array([2.0 * (s - 1.0) / 5.0, -1.0, (7.0 - 2.0 * s) / 5.0])
+
+    left = _gjq.gauss_jacobi_ends(3, 0.0, 0.0, "left")
+    right = _gjq.gauss_jacobi_ends(3, 0.0, 0.0, "right")
+    for got, want in (
+        (left.nodes, nodes),
+        (left.weights, weights),
+        (left.one_minus_x, minus),
+        (left.one_plus_x, plus),
+        (left.barycentric_weights, bary),
+        (right.nodes, -nodes[::-1]),
+        (right.weights, weights[::-1]),
+        (right.one_minus_x, plus[::-1]),
+        (right.one_plus_x, minus[::-1]),
+        (right.barycentric_weights, bary[::-1]),
+    ):
+        np.testing.assert_allclose(got, want, rtol=tol, atol=0.0)
+    np.testing.assert_allclose(left.log_weights, np.log(weights), rtol=0.0, atol=tol)
+
+    for end, rule in (("left", left), ("right", right)):
+        x, w = _gjq.gauss_radau(3, end=end)
+        assert np.array_equal(x, rule.nodes) and np.array_equal(w, rule.weights)
+    with pytest.raises(ValueError, match="left"):
+        _gjq.gauss_radau(3, end="both")
+
+
+def test_lobatto_methods_and_exponents():
+    x, w = _gjq.gauss_lobatto(4)
+    tol = 4.0 * np.finfo(float).eps
+    s = math.sqrt(0.2)
+    np.testing.assert_allclose(x, [-1.0, -s, s, 1.0], rtol=tol, atol=0.0)
+    np.testing.assert_allclose(w, np.array([1.0, 5.0, 5.0, 1.0]) / 6.0, rtol=tol)
+    xr, wr = _gjq.gauss_lobatto(4, method="algo665")
+    np.testing.assert_allclose(xr, x, rtol=0.0, atol=1e-14)
+    np.testing.assert_allclose(wr, w, rtol=1e-13)
+
+    rule = _gjq.gauss_jacobi_ends(9, 0.5, -0.5, "both")
+    x, w = _gjq.gauss_lobatto(9, 0.5, -0.5)
+    assert np.array_equal(x, rule.nodes) and np.array_equal(w, rule.weights)
+    with pytest.raises(ValueError, match="alpha = beta = 0"):
+        _gjq.gauss_lobatto(9, 0.5, -0.5, method="gw")
+    with pytest.raises(GaussJacobiError) as ei:
+        _gjq.gauss_lobatto(1)
+    assert ei.value.status == _gjq.GJP_ERR_NPTS
+    with pytest.raises(GaussJacobiError) as ei:
+        _gjq.gauss_lobatto(4, method="nope")
+    assert ei.value.status == _gjq.GJP_ERR_METHOD
+
+
+def test_ends_status_and_weights_out_of_range():
+    for args, status in (
+        ((0, 0.0, 0.0), _gjq.GJP_ERR_NPTS),
+        ((2**32 + 2, 0.0, 0.0), _gjq.GJP_ERR_NPTS),
+        ((1, 0.0, 0.0, "both"), _gjq.GJP_ERR_NPTS),
+        ((3, -1.0, 0.0), _gjq.GJP_ERR_ALPHA),
+        ((3, 0.0, math.nan), _gjq.GJP_ERR_BETA),
+        ((3, 0.0, 0.0, "top"), _gjq.GJP_ERR_ENDS),
+        ((3, 1e61, 0.0), GJP_ERR_BOUNDS),
+        ((500, 0.0, 1400.0), GJP_ERR_BOUNDS),
+    ):
+        with pytest.raises(GaussJacobiError) as ei:
+            _gjq.gauss_jacobi_ends(*args)
+        assert ei.value.status == status, args
+    rule = _gjq.gauss_jacobi_ends(500, 0.0, 1400.0, weights=False)
+    assert rule.weights is None
+    assert np.all(np.isfinite(rule.log_weights))
+    assert rule.log_weights[-1] > math.log(sys.float_info.max)
+    with pytest.raises(GaussJacobiError) as ei:
+        gauss_jacobi(2**32 + 2, 0.0, 0.0)
+    assert ei.value.status == _gjq.GJP_ERR_NPTS
+
+
 def test_scale_polynomial_on_interval():
     """∫_0^3 (3-t)^1 t^2 t^3 dt = 729/14."""
     alpha, beta, a, b = 1.0, 2.0, 0.0, 3.0

@@ -28,7 +28,7 @@ def main() -> int:
         "--method",
         dest="method",
         default="auto",
-        help="auto|rec|gw|algo665|algo665_dc|sturm|glr|bogaert",
+        help="auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert",
     )
     args = p.parse_args()
     meth = None if args.method in (None, "", "auto") else args.method

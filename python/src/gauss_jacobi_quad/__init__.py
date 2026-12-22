@@ -13,12 +13,14 @@ Primary path: extension module ``gauss_jacobi_quad._core`` (multi-phase init,
 Stable ABI 3.9 + free-threading aware) producing 64-byte aligned zero-copy
 DLPack v1.0 / v0.8 buffers (``DLPackBuffer``) that interoperate directly with
 NumPy, PyTorch, JAX, CuPy, and any Python Array API / GPU framework.
-``gauss_lobatto`` is the Gauss-Lobatto-Legendre rule for any order n >= 2.
+``gauss_lobatto`` and ``gauss_radau`` are the rules with both ends or one end of
+[-1, 1] as nodes. ``gauss_jacobi_ends`` is the general entry: next to nodes and
+weights it has 1-x, 1+x, the logarithm of the weights and barycentric weights.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional, Tuple
+from typing import Any, NamedTuple, Optional, Tuple
 
 import numpy as np
 from gauss_jacobi_quad import _core
@@ -33,6 +35,7 @@ GJP_ERR_METHOD = _core.GJP_ERR_METHOD
 GJP_ERR_BOGAERT_AB = _core.GJP_ERR_BOGAERT_AB
 GJP_ERR_BOGAERT_N = _core.GJP_ERR_BOGAERT_N
 GJP_ERR_BOUNDS = _core.GJP_ERR_BOUNDS
+GJP_ERR_ENDS = _core.GJP_ERR_ENDS
 
 GaussJacobiError = _core.GaussJacobiError
 DLPackBuffer = _core.DLPackBuffer
@@ -419,8 +422,8 @@ def gauss_jacobi(
     npts, alpha, beta
         Rule size and Jacobi parameters (alpha, beta > -1).
     method
-        None / "auto" for select_method_auto; or rec, gw, algo665, algo665_dc,
-        sturm, glr, bogaert (Legendre only).
+        None / "auto" for select_method_auto; or gst, rec, gw, algo665,
+        algo665_dc, sturm, glr, bogaert (Legendre only).
     xp
         Optional Python Array API / tensor namespace (for example ``numpy``,
         ``torch``, ``jax.numpy``, ``cupy``) or ``"dlpack"`` to return raw
@@ -561,26 +564,137 @@ def gauss_jacobi_scale(
     )
 
 
+class JacobiRule(NamedTuple):
+    """Rule for the weight (1-x)^alpha (1+x)^beta, from ``gauss_jacobi_ends``.
+
+    Every item is a 1-D float64 array of the length of the rule.
+    """
+
+    nodes: Any
+    """Nodes in ascending order."""
+    weights: Any
+    """Weights, or None when they were not asked for."""
+    one_minus_x: Any
+    """1 - x to full relative accuracy, also where the node rounds to 1."""
+    one_plus_x: Any
+    """1 + x to full relative accuracy."""
+    log_weights: Any
+    """Natural logarithm of the weights. Neither overflows nor underflows."""
+    barycentric_weights: Any
+    """Weights of the barycentric interpolation formula at the nodes. Their signs
+    alternate, the last is positive, and the largest magnitude is 1."""
+
+
+# Values of enum gjp_ends in GaussJacobiQuadCInterp.h.
+_ENDS = {"none": 0, "left": 1, "right": 2, "both": 3}
+
+
+def gauss_jacobi_ends(
+    npts: int,
+    alpha: float,
+    beta: float,
+    ends: str = "none",
+    *,
+    weights: bool = True,
+    xp: Any = None,
+    device: Any = None,
+) -> JacobiRule:
+    """Compute a Gauss, Radau or Lobatto rule for a Jacobi weight on [-1, 1].
+
+    Exact for polynomials of degree <= 2*npts - 1 less the number of fixed ends.
+
+    Parameters
+    ----------
+    npts
+        Number of nodes, the fixed ends included.
+    alpha, beta
+        Exponents of 1-x and 1+x, above -1 and at most 1e60.
+    ends
+        Ends of [-1, 1] that are nodes: "none" (Gauss), "left" or "right"
+        (Radau), or "both" (Lobatto).
+    weights
+        False leaves ``weights`` out of the result. A rule with a weight above
+        the float64 range is an error with ``weights=True``, and its other
+        items, ``log_weights`` among them, are still available this way.
+    xp, device
+        As in ``gauss_jacobi``.
+
+    Returns
+    -------
+    JacobiRule
+        Named tuple with ``nodes``, ``weights``, ``one_minus_x``,
+        ``one_plus_x``, ``log_weights`` and ``barycentric_weights``.
+    """
+    items = _core.ends_dlpack(
+        int(npts), float(alpha), float(beta), _ENDS.get(ends, -1), bool(weights)
+    )
+    return JacobiRule(
+        *(
+            None if buf is None else _import_dlpack_buf(buf, xp, device=device)
+            for buf in items
+        )
+    )
+
+
+def gauss_radau(
+    npts: int,
+    alpha: float = 0.0,
+    beta: float = 0.0,
+    *,
+    end: str = "left",
+    xp: Any = None,
+    device: Any = None,
+) -> Tuple[Any, Any]:
+    """Compute Gauss-Radau nodes and weights for a Jacobi weight on [-1, 1].
+
+    Exact for polynomials of degree <= 2*npts - 2.
+
+    Parameters
+    ----------
+    npts
+        Number of nodes, the fixed one included.
+    alpha, beta
+        Exponents of 1-x and 1+x (0 for the Legendre weight).
+    end
+        "left" for a node at -1, "right" for a node at 1.
+    xp, device
+        As in ``gauss_jacobi``.
+
+    Returns
+    -------
+    nodes, weights : 1-D float64 array/tensor of shape (npts,)
+    """
+    if end not in ("left", "right"):
+        raise ValueError(f"end must be 'left' or 'right', not {end!r}")
+    result = gauss_jacobi_ends(npts, alpha, beta, end, xp=xp, device=device)
+    return result.nodes, result.weights
+
+
 def gauss_lobatto(
     npts: int,
+    alpha: float = 0.0,
+    beta: float = 0.0,
     *,
     method: Optional[str] = None,
     xp: Any = None,
     device: Any = None,
 ) -> Tuple[Any, Any]:
-    """Compute Gauss-Lobatto-Legendre nodes and weights on [-1, 1].
+    """Compute Gauss-Lobatto nodes and weights for a Jacobi weight on [-1, 1].
 
     Exact for polynomials of degree <= 2*npts - 3. Endpoints are -1 and 1.
-    Interior nodes are the Gauss-Jacobi rule with alpha = beta = 1, so
-    ``method`` None / "auto" is O(n) through the same policy as ``gauss_jacobi``.
+    The default exponents give the Gauss-Lobatto-Legendre rule.
 
     Parameters
     ----------
     npts
         Number of nodes. Must be >= 2.
+    alpha, beta
+        Exponents of 1-x and 1+x.
     method
-        None / "auto" for select_method_auto; or rec, gw, algo665, algo665_dc,
-        sturm, glr. Bogaert is rejected (the interior parameters are not Legendre).
+        None / "auto" / "gst" for the O(n) rule of ``gauss_jacobi_ends``. For
+        ``alpha = beta = 0`` also rec, gw, algo665, algo665_dc, sturm or glr,
+        which computes the interior nodes. Bogaert is rejected (the interior
+        parameters are not Legendre).
     xp
         Optional Python Array API / tensor namespace (for example ``numpy``,
         ``torch``, ``jax.numpy``, ``cupy``) or ``"dlpack"`` to return raw
@@ -598,6 +712,14 @@ def gauss_lobatto(
     n = int(npts)
     if n < 2:
         raise ValueError("npts must be at least 2")
+    if float(alpha) != 0.0 or float(beta) != 0.0:
+        if method not in (None, "", "auto", "gst"):
+            raise ValueError(
+                f"method {method!r} is available for alpha = beta = 0 only; "
+                "omit it for other exponents"
+            )
+        result = gauss_jacobi_ends(n, alpha, beta, "both", xp=xp, device=device)
+        return result.nodes, result.weights
     if _requests_numpy_cpu(xp, device):
         if _NUMPY_DLPACK_WRITABLE:
             x_buf, w_buf = _core.lobatto_dlpack(n, method)
@@ -619,8 +741,11 @@ rule = gauss_jacobi
 
 __all__ = [
     "DLPackBuffer",
+    "JacobiRule",
     "gauss_jacobi",
+    "gauss_jacobi_ends",
     "gauss_lobatto",
+    "gauss_radau",
     "gauss_jacobi_dlpack",
     "gauss_jacobi_into",
     "gauss_jacobi_scale",
@@ -636,5 +761,6 @@ __all__ = [
     "GJP_ERR_BOGAERT_AB",
     "GJP_ERR_BOGAERT_N",
     "GJP_ERR_BOUNDS",
+    "GJP_ERR_ENDS",
     "__version__",
 ]

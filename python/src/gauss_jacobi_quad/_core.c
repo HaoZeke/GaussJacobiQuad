@@ -11,8 +11,8 @@
  * CPython extension for GaussJacobiQuad.
  *
  * Calls ISO_C_BINDING C ABI: gauss_jacobi_rule_c / gauss_lobatto_rule_c /
- * gauss_jacobi_scale_c / gjp_status_string (same objects as libgjp_cinterp,
- * linked into this module).
+ * gauss_jacobi_ends_c / gauss_jacobi_scale_c / gjp_status_string (same objects
+ * as libgjp_cinterp, linked into this module).
  *
  * Dual packaging (both are intentional):
  *
@@ -1599,6 +1599,74 @@ gjp_lobatto_buf(PyObject *module, PyObject *args, PyObject *kwargs)
     return pair;
 }
 
+/*
+ * ends_dlpack(npts, alpha, beta, ends, weights=True)
+ *   -> (nodes, weights, one_minus_x, one_plus_x, log_weights, barycentric_weights)
+ * ends is a gjp_ends value. Each item is a DLPackBuffer. weights=False returns
+ * None in place of the weights: a rule whose weights are above the binary64
+ * range has everything else.
+ */
+static PyObject *
+gjp_ends_dlpack(PyObject *module, PyObject *args, PyObject *kwargs)
+{
+    static char *kwlist[] = {"npts", "alpha", "beta", "ends", "weights", NULL};
+    enum { nitems = 6, weights_item = 1 };
+    double *v[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+    Py_ssize_t npts_ss = 0;
+    double alpha = 0.0, beta = 0.0;
+    int ends = GJP_ENDS_NONE;
+    int with_weights = 1;
+    int i;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "nddi|p:ends_dlpack", kwlist, &npts_ss, &alpha,
+                                     &beta, &ends, &with_weights))
+        return NULL;
+
+    if (npts_ss < 1 || npts_ss > (Py_ssize_t)INT_MAX ||
+        (size_t)npts_ss > (size_t)PY_SSIZE_T_MAX / sizeof(double)) {
+        return gjp_set_error(module, GJP_ERR_NPTS, NULL);
+    }
+
+    for (i = 0; i < nitems; ++i) {
+        if (i == weights_item && !with_weights)
+            continue;
+        v[i] = (double *)gjp_aligned64_alloc((size_t)npts_ss * sizeof(double));
+        if (!v[i]) {
+            while (i-- > 0)
+                gjp_aligned64_free(v[i]);
+            return PyErr_NoMemory();
+        }
+    }
+
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_jacobi_ends_c((int)npts_ss, alpha, beta, ends, v[0], v[1], v[2], v[3], v[4],
+                                 v[5]);
+    Py_END_ALLOW_THREADS
+
+    gjp_module_state *st = gjp_state(module);
+    PyObject *out = NULL;
+    if (status != GJP_OK)
+        gjp_set_error(module, status, NULL);
+    else
+        out = PyTuple_New(nitems);
+    for (i = 0; i < nitems; ++i) {
+        if (!out) {
+            gjp_aligned64_free(v[i]);
+            continue;
+        }
+        PyObject *item = Py_None;
+        if (v[i])
+            item = gjp_dlpack_buf_new(st->buf_type, v[i], npts_ss); /* owns v[i], also on error */
+        else
+            Py_INCREF(item);
+        /* PyTuple_SetItem takes the reference, also on error. */
+        if (!item || PyTuple_SetItem(out, i, item) < 0)
+            Py_CLEAR(out);
+    }
+    return out;
+}
+
 static PyMethodDef gjp_methods[] = {
     {"rule_dlpack", (PyCFunction)gjp_rule_dlpack, METH_VARARGS | METH_KEYWORDS,
      "rule_dlpack(npts, alpha, beta, method=None) -> (DLPackBuffer, DLPackBuffer)\n"
@@ -1621,6 +1689,10 @@ static PyMethodDef gjp_methods[] = {
     {"lobatto_buf", (PyCFunction)gjp_lobatto_buf, METH_VARARGS | METH_KEYWORDS,
      "lobatto_buf(npts, method=None) -> (nodes_ba, weights_ba)\n"
      "Zero-boxing binary64 bytearray output for gauss_lobatto_rule_c."},
+    {"ends_dlpack", (PyCFunction)gjp_ends_dlpack, METH_VARARGS | METH_KEYWORDS,
+     "ends_dlpack(npts, alpha, beta, ends, weights=True) -> 6-tuple of DLPackBuffer\n"
+     "Nodes, weights (None with weights=False), 1-x, 1+x, log weights and\n"
+     "barycentric weights from gauss_jacobi_ends_c."},
     {"scale", (PyCFunction)gjp_scale, METH_VARARGS | METH_KEYWORDS,
      "scale(nodes, weights, alpha, beta, a, b) -> (nodes, weights)\n"
      "Map [-1, 1] nodes/weights onto [a, b] via gauss_jacobi_scale_c."},
@@ -1678,6 +1750,8 @@ gjp_mod_exec(PyObject *module)
     if (PyModule_AddIntConstant(module, "GJP_ERR_BOGAERT_N", GJP_ERR_BOGAERT_N) < 0)
         return -1;
     if (PyModule_AddIntConstant(module, "GJP_ERR_BOUNDS", GJP_ERR_BOUNDS) < 0)
+        return -1;
+    if (PyModule_AddIntConstant(module, "GJP_ERR_ENDS", GJP_ERR_ENDS) < 0)
         return -1;
 
     if (PyModule_AddStringConstant(module, "__version__", "0.5.1") < 0)

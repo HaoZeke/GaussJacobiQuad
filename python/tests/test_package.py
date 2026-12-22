@@ -11,9 +11,12 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
+import itertools
 import math
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,16 +25,21 @@ from gauss_jacobi_quad import (
     GJP_ERR_BETA,
     GJP_ERR_BOGAERT_AB,
     GJP_ERR_BOUNDS,
+    GJP_ERR_ENDS,
+    GJP_ERR_NPTS,
     GJP_OK,
     DLPackBuffer,
     GaussJacobiError,
+    JacobiRule,
     __version__,
     gauss_jacobi,
     gauss_jacobi_dlpack,
+    gauss_jacobi_ends,
     gauss_jacobi_into,
     gauss_jacobi_scale,
     gauss_jacobi_scale_dlpack,
     gauss_lobatto,
+    gauss_radau,
     status_string,
 )
 
@@ -899,3 +907,142 @@ def test_gauss_lobatto_exactness_writable_and_dlpack(monkeypatch):
     xb, wb = gauss_lobatto(8, xp="dlpack")
     assert isinstance(xb, DLPackBuffer) and isinstance(wb, DLPackBuffer)
     assert int(xb.size) == 8 and int(wb.size) == 8
+
+
+def _reference_rules():
+    """Rules of the 60-digit reference file, each with its rows."""
+    root = Path(__file__).resolve().parents[2]
+    with (root / "test" / "data" / "reference_rules.csv").open() as handle:
+        rows = list(csv.DictReader(handle))
+    keys = ("n", "alpha", "beta", "ends")
+    for key, group in itertools.groupby(rows, lambda row: tuple(row[k] for k in keys)):
+        yield pytest.param(key, list(group), id="-".join(key))
+
+
+@pytest.mark.parametrize("key, rows", list(_reference_rules()))
+def test_ends_match_the_references(key, rows):
+    """One spacing of the rounded reference, and two units for the logarithm.
+
+    The logarithm is a sum of two terms, each rounded at the size of the result
+    or at that of 1.
+    """
+    n, alpha, beta, ends = int(key[0]), float(key[1]), float(key[2]), key[3]
+    at = np.array([int(row["node"]) for row in rows]) - 1
+
+    def ref(name):
+        return np.array([float(row[name]) for row in rows])
+
+    if np.all(np.isfinite(ref("weight"))):
+        rule = gauss_jacobi_ends(n, alpha, beta, ends)
+        weight = ref("weight")
+        assert np.all(np.abs(rule.weights[at] - weight) <= np.spacing(weight))
+    else:
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi_ends(n, alpha, beta, ends)
+        assert _status_code(ei.value) == GJP_ERR_BOUNDS
+        rule = gauss_jacobi_ends(n, alpha, beta, ends, weights=False)
+        assert rule.weights is None
+    for got, name in (
+        (rule.nodes, "x"),
+        (rule.one_minus_x, "one_minus_x"),
+        (rule.one_plus_x, "one_plus_x"),
+    ):
+        assert got.shape == (n,)
+        assert np.all(np.abs(got[at] - ref(name)) <= np.spacing(np.abs(ref(name))))
+    log_weight = ref("log_weight")
+    bound = 2.0 * np.finfo(float).eps * np.maximum(1.0, np.abs(log_weight))
+    assert np.all(np.abs(rule.log_weights[at] - log_weight) <= bound)
+
+
+def test_barycentric_weights_interpolate():
+    """The interpolant through n nodes reproduces a polynomial of degree n - 1."""
+    n = 12
+    eps = np.finfo(float).eps
+    t = np.linspace(-0.97, 0.98, 41)
+    coef = np.arange(1.0, n + 1.0)
+    for ends in ("none", "left", "right", "both"):
+        rule = gauss_jacobi_ends(n, 0.5, -0.25, ends)
+        u = rule.barycentric_weights
+        assert np.max(np.abs(u)) == 1.0 and u[-1] > 0.0
+        assert np.all(u[:-1] * u[1:] < 0.0)
+        c = u / (t[:, None] - rule.nodes)
+        value = c @ np.polyval(coef, rule.nodes) / np.sum(c, axis=1)
+        # Error of the second barycentric formula (Higham 2004,
+        # doi:10.1093/imanum/24.4.547) with the Lebesgue function at t, plus that
+        # of Horner's rule. Rounding the nodes changes a weight by eps over each
+        # distance.
+        gap = np.abs(rule.nodes[:, None] - rule.nodes) + np.diag(np.full(n, np.inf))
+        shift = np.max(np.sum(eps / gap, axis=1))
+        lebesgue = np.sum(np.abs(c), axis=1) / np.abs(np.sum(c, axis=1))
+        bound = ((5 * n + 3) * eps + 2.0 * shift) * lebesgue * np.sum(coef)
+        assert np.all(np.abs(value - np.polyval(coef, t)) <= bound)
+
+
+def test_radau_and_lobatto_names():
+    s = math.sqrt(6.0)
+    x, w = gauss_radau(3)
+    tol = 4.0 * np.finfo(float).eps
+    np.testing.assert_allclose(x, [-1.0, (1.0 - s) / 5.0, (1.0 + s) / 5.0], rtol=tol)
+    np.testing.assert_allclose(
+        w, [2.0 / 9.0, (16.0 + s) / 18.0, (16.0 - s) / 18.0], rtol=tol
+    )
+    for end in ("left", "right"):
+        rule = gauss_jacobi_ends(7, 0.5, -0.5, end)
+        x, w = gauss_radau(7, 0.5, -0.5, end=end)
+        assert np.array_equal(x, rule.nodes) and np.array_equal(w, rule.weights)
+    assert gauss_radau(7, end="left")[0][0] == -1.0
+    assert gauss_radau(7, end="right")[0][-1] == 1.0
+    with pytest.raises(ValueError, match="'both'"):
+        gauss_radau(3, end="both")
+
+    rule = gauss_jacobi_ends(7, 0.5, -0.5, "both")
+    x, w = gauss_lobatto(7, 0.5, -0.5)
+    assert np.array_equal(x, rule.nodes) and np.array_equal(w, rule.weights)
+    x, w = gauss_lobatto(7, 0.5, -0.5, method="gst")
+    assert np.array_equal(x, rule.nodes) and np.array_equal(w, rule.weights)
+    with pytest.raises(ValueError, match="alpha = beta = 0"):
+        gauss_lobatto(7, 0.5, -0.5, method="glr")
+    x, w = gauss_lobatto(7, method="gst")
+    xr, wr = gauss_lobatto(7, method="glr")
+    np.testing.assert_allclose(xr, x, rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(wr, w, rtol=1e-14)
+
+
+def test_ends_arrays_and_status(monkeypatch):
+    import gauss_jacobi_quad as gj
+
+    rule = gauss_jacobi_ends(8, 0.0, 0.0, "both")
+    assert isinstance(rule, JacobiRule)
+    assert rule.one_minus_x[-1] == 0.0 and rule.one_plus_x[0] == 0.0
+    _assert_writable_f64(rule.nodes, rule.weights, 8)
+    _assert_writable_f64(rule.log_weights, rule.barycentric_weights, 8)
+
+    raw = gauss_jacobi_ends(8, 0.0, 0.0, "both", weights=False, xp="dlpack")
+    assert raw.weights is None
+    others = [buf for buf in raw if buf is not None]
+    assert len(others) == 5
+    assert all(isinstance(buf, DLPackBuffer) and buf.size == 8 for buf in others)
+
+    monkeypatch.setattr(gj, "_NUMPY_DLPACK_WRITABLE", False)
+    copied = gauss_jacobi_ends(8, 0.0, 0.0, "both")
+    for old, new in zip(rule, copied):
+        assert np.array_equal(old, new) and new.flags.writeable
+
+    for args, status in (
+        ((0, 0.0, 0.0), GJP_ERR_NPTS),
+        ((1, 0.0, 0.0, "both"), GJP_ERR_NPTS),
+        ((3, -1.0, 0.0), GJP_ERR_ALPHA),
+        ((3, 0.0, math.nan, "left"), GJP_ERR_BETA),
+        ((3, 0.0, 0.0, "top"), GJP_ERR_ENDS),
+        ((3, 1e61, 0.0), GJP_ERR_BOUNDS),
+    ):
+        with pytest.raises(GaussJacobiError) as ei:
+            gauss_jacobi_ends(*args)
+        assert _status_code(ei.value) == status, args
+    assert status_string(GJP_ERR_ENDS) == "ends must be none, left, right or both"
+
+
+def test_gst_is_the_policy_for_jacobi_weights():
+    x, w = gauss_jacobi(40, -0.5, 0.3, method="gst")
+    xa, wa = gauss_jacobi(40, -0.5, 0.3)
+    assert np.array_equal(x, xa) and np.array_equal(w, wa)
