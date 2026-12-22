@@ -114,21 +114,10 @@ def run_python(n, alpha, beta):
     [
         (3, 1, 5, "rec"),
         (5, 2, 3, "rec"),
-        pytest.param(
-            10,
-            0.0,
-            30.0,
-            "rec",
-            marks=pytest.mark.xfail(reason="High beta values diverge"),
-        ),
+        (10, 0.0, 30.0, "rec"),
         (3, 1, 5, "gw"),
         (5, 2, 3, "gw"),
-        pytest.param(
-            10,
-            0.0,
-            30.0,
-            "gw",
-        ),
+        (10, 0.0, 30.0, "gw"),
     ],
 )
 def test_gjp_quad_rec(n, alpha, beta, method):
