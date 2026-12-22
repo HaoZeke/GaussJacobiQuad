@@ -17,6 +17,7 @@ use gjp_lobatto, only: gauss_lobatto_rule, gauss_lobatto
 use gjp_ends, only: gauss_jacobi_ends, gauss_radau_rule, GJP_ENDS_NONE, GJP_ENDS_LEFT, &
                     GJP_ENDS_RIGHT, GJP_ENDS_BOTH, GJP_ERR_ENDS
 use gjp_types, only: dp, GJP_ERR_BOUNDS
+use gjp_dd, only: dd_t, dd, dd_zero, dd_log, dd_exp, dd_scale, two_sum, two_prod, operator(*)
 use iso_c_binding, only: c_double, c_int
 use, intrinsic :: iso_fortran_env, only: int64
 ! Apps link this facade. fpm drops a src module that no executable
@@ -30,7 +31,7 @@ public :: gauss_lobatto_rule, gauss_lobatto
 public :: gauss_jacobi_ends, gauss_radau_rule
 public :: GJP_ENDS_NONE, GJP_ENDS_LEFT, GJP_ENDS_RIGHT, GJP_ENDS_BOTH, GJP_ERR_ENDS
 public :: gjp_scale_f
-private :: scale_interval, affine_image, c_fma, eft_two_sum, eft_two_prod, extract_dd_factor
+private :: scale_interval, affine_image, dd_power, extract_dd_factor
 private :: aff_from_double, aff_uadd, aff_usub, aff_ucmp, aff_sadd, aff_smul
 private :: aff_bit, aff_sticky, aff_round, pow2_exp
 private :: split_dp, z_set_int, z_trim, z_mul_int, z_mul_big, z_pow, z_bitlen, z_bit
@@ -55,12 +56,6 @@ integer, parameter, private :: fl = 96
 integer(int64), parameter, private :: zmask = 65535_int64
 character(len=*), parameter, private :: gjp_version_keep = gjp_version_string
 
-interface
-    pure real(c_double) function c_fma(a, b, c) bind(C, name="fma")
-        import :: c_double
-        real(c_double), value, intent(in) :: a, b, c
-    end function c_fma
-end interface
 contains
 
 !> Legacy/string dispatch. Prefer =gauss_jacobi_rule= for optional method/auto.
@@ -141,8 +136,9 @@ end subroutine gauss_jacobi_rule
 !> Nodes are one ties-to-even binary64 rounding of the real expression
 !> t = (b-a)/2 * x + (a+b)/2. Weights are one ties-to-even binary64
 !> rounding of w * H**(alpha+beta+1), where H is the binary64 half-width
-!> fl((b-a)/2). A half-width that flushes to zero is treated as
-!> 2**-1075. x = -1 is exactly a and x = 1 is exactly b.
+!> fl((b-a)/2) and the exponent is the binary64 sum alpha+beta+1. A half-width
+!> that flushes to zero is treated as 2**-1075. x = -1 is exactly a and x = 1 is
+!> exactly b.
 !> For the Jacobi weight (1-x)**alpha * (1+x)**beta, that power maps the
 !> rule onto (b-t)**alpha * (t-a)**beta * f(t) on [a, b].
 !> Requires finite a < b and finite alpha, beta > -1.
@@ -200,7 +196,8 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     integer(int64) :: wsig(fl)
     integer(int64), allocatable :: pmag(:)
     logical :: lease_ok, has_dd_fac, hpow_ready
-    real(dp) :: fh_hi, fh_lo, ph, pl, w_hi, w_lo, w_lo_in, w_err, ziv_rel
+    real(dp) :: ph, pl, w_hi, w_lo, w_lo_in, w_err, ziv_rel
+    type(dd_t) :: fh
 
     status = 0
     if (npts <= 0) then
@@ -272,22 +269,20 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     if (.not. allocated(pmag)) allocate (pmag(1))
     has_dd_fac = .false.
     hpow_ready = .false.
-    fh_hi = 0.0_dp
-    fh_lo = 0.0_dp
+    fh = dd_zero
     ziv_rel = 5.048709793414476e-29_dp
     if (wmode == 4) then
-        call extract_dd_factor(pmag, nmag, fexp, fh_hi, fh_lo, has_dd_fac)
+        call extract_dd_factor(pmag, nmag, fexp, fh%hi, fh%lo, has_dd_fac)
     else if (wmode == 5) then
-        ! Fast ~100-bit double-double Ziv pre-filter for half**p; only fall back
-        ! to 1280-bit factor_hpow on near-ties, extreme exponents, or subnormals.
-        call dd_hpow_approx(p, half, fh_hi, fh_lo, has_dd_fac)
-        if (has_dd_fac) then
-            ziv_rel = 1.0e-25_dp
-        else
+        ! Double-double half**p for the filter below. The 1280-bit factor_hpow
+        ! is needed only near a tie, for extreme exponents and for subnormals.
+        call dd_power(half, p, fh, ziv_rel, has_dd_fac)
+        if (.not. has_dd_fac) then
             call factor_hpow(p, half, sigst, signf, wsig)
             hpow_ready = .true.
+            ziv_rel = 5.048709793414476e-29_dp
             if (sigst == 0) then
-                call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh_hi, fh_lo, has_dd_fac)
+                call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh%hi, fh%lo, has_dd_fac)
             end if
         end if
     end if
@@ -316,9 +311,9 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
         else if (wmode == 1) then
             tw = scale(wts(i), iscal)
         else if (has_dd_fac .and. abs(wts(i)) > 1.0e-150_dp .and. abs(wts(i)) < 1.0e150_dp) then
-            call eft_two_prod(wts(i), fh_hi, ph, pl)
-            w_lo_in = pl + wts(i) * fh_lo
-            call eft_two_sum(ph, w_lo_in, w_hi, w_lo)
+            call two_prod(wts(i), fh%hi, ph, pl)
+            w_lo_in = pl + wts(i) * fh%lo
+            call two_sum(ph, w_lo_in, w_hi, w_lo)
             w_err = abs(w_hi) * ziv_rel + 4.0_dp * epsilon(1.0_dp) * abs(w_lo)
             if (abs(w_hi) > 1.0e-250_dp .and. abs(w_hi) < 1.0e300_dp .and. &
                 ieee_is_finite(w_hi + w_lo) .and. &
@@ -329,7 +324,7 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
                     call factor_hpow(p, half, sigst, signf, wsig)
                     hpow_ready = .true.
                     if (sigst == 0) then
-                        call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh_hi, fh_lo, has_dd_fac)
+                        call extract_dd_factor(wsig, fl, signf - int(fb, int64), fh%hi, fh%lo, has_dd_fac)
                         ziv_rel = 5.048709793414476e-29_dp
                     end if
                 end if
@@ -355,144 +350,33 @@ integer function scale_interval(npts, alpha, beta, a, b, x, wts) result(status)
     wts = wt
 end function scale_interval
 
-!> Knuth TwoSum (exact under IEEE-754 ties-to-even).
-pure subroutine eft_two_sum(u, v, s, e)
-    real(dp), intent(in) :: u, v
-    real(dp), intent(out) :: s, e
-    real(dp) :: t
-    s = u + v
-    t = s - u
-    e = (u - (s - t)) + (v - t)
-end subroutine eft_two_sum
-
-!> Exact IEEE-754 TwoProd via C99 fma (safe with or without -ffp-contract=off).
-pure subroutine eft_two_prod(u, v, p, e)
-    real(dp), intent(in) :: u, v
-    real(dp), intent(out) :: p, e
-    p = u * v
-    e = c_fma(u, v, -p)
-end subroutine eft_two_prod
-
-pure subroutine dd_add(ah, al, bh, bl, ch, cl)
-    real(dp), intent(in) :: ah, al, bh, bl
-    real(dp), intent(out) :: ch, cl
-    real(dp) :: s, e
-    call eft_two_sum(ah, bh, s, e)
-    e = e + (al + bl)
-    call eft_two_sum(s, e, ch, cl)
-end subroutine dd_add
-
-pure subroutine dd_mul(ah, al, bh, bl, ch, cl)
-    real(dp), intent(in) :: ah, al, bh, bl
-    real(dp), intent(out) :: ch, cl
-    real(dp) :: p, e, t1, t2
-    call eft_two_prod(ah, bh, p, e)
-    t1 = c_fma(ah, bl, 0.0_dp)
-    t2 = c_fma(al, bh, 0.0_dp)
-    e = e + (t1 + t2)
-    call eft_two_sum(p, e, ch, cl)
-end subroutine dd_mul
-
-pure subroutine dd_div(ah, al, bh, bl, ch, cl)
-    real(dp), intent(in) :: ah, al, bh, bl
-    real(dp), intent(out) :: ch, cl
-    real(dp) :: q1, q2, q3, ph, pl, rh, rl, rh2, rl2, s, e
-    q1 = ah / bh
-    call dd_mul(q1, 0.0_dp, bh, bl, ph, pl)
-    call dd_add(ah, al, -ph, -pl, rh, rl)
-    q2 = rh / bh
-    call dd_mul(q2, 0.0_dp, bh, bl, ph, pl)
-    call dd_add(rh, rl, -ph, -pl, rh2, rl2)
-    q3 = rh2 / bh
-    call eft_two_sum(q1, q2, s, e)
-    call eft_two_sum(s, e + q3, ch, cl)
-end subroutine dd_div
-
-!> Compute ~100-bit double-double approximation to half**p = exp(p * ln(half))
-!> for Ziv pre-filtering in scale_interval. Returns ok = .false. outside the
-!> safe normal exponent range so factor_hpow handles extreme/subnormal cases.
-pure subroutine dd_hpow_approx(p, half, fh_hi, fh_lo, ok)
-    real(dp), intent(in) :: p, half
-    real(dp), intent(out) :: fh_hi, fh_lo
+!> Double-double half**p for the filter in scale_interval.
+!>
+!> dd_log has an absolute error below 1e-31 plus 1e-31 times the logarithm, so
+!> the error of the exponent y = p*log(half), abs(y) <= 600, is below
+!> 1e-31*(abs(p) + 700), and dd_exp adds less than 1e-28 to it. rel_err bounds
+!> the sum with a margin of more than 10.
+!>
+!> @param[out] ok false when half, p or the power is outside the range in which
+!>             this holds without overflow or underflow.
+pure subroutine dd_power(half, p, f, rel_err, ok)
+    real(dp), intent(in) :: half, p
+    type(dd_t), intent(out) :: f
+    real(dp), intent(out) :: rel_err
     logical, intent(out) :: ok
-    real(dp), parameter :: ln2_hi = 0.6931471805599453_dp
-    real(dp), parameter :: ln2_lo = 2.3190468138462996e-17_dp
-    real(dp), parameter :: inv_sqrt2 = 0.7071067811865475_dp
-    real(dp) :: m, nh, nl, dh, dl, th, tl, t2h, t2l, pwh, pwl, sh, sl, tmh, tml
-    real(dp) :: lnh, lnl, yh, yl, rh, rl, rsh, rsl, eh, el, tmp_h, tmp_l
-    integer :: e_half, k, kexp
+    type(dd_t) :: y, m
+    integer :: k
 
+    f = dd_zero
+    rel_err = 1.0e-29_dp * (1000.0_dp + abs(p))
     ok = .false.
-    fh_hi = 0.0_dp
-    fh_lo = 0.0_dp
     if (half < 1.0e-300_dp .or. half > 1.0e300_dp .or. abs(p) > 1.0e12_dp) return
-
-    e_half = exponent(half)
-    m = fraction(half)
-    if (m < inv_sqrt2) then
-        m = 2.0_dp * m
-        e_half = e_half - 1
-    end if
-    ! ln(m) = 2 * sum_{k=0}^{18} t^(2k+1) / (2k+1), t = (m - 1)/(m + 1), |t| < 0.172
-    call eft_two_sum(m, -1.0_dp, nh, nl)
-    call eft_two_sum(m, 1.0_dp, dh, dl)
-    call dd_div(nh, nl, dh, dl, th, tl)
-    call dd_mul(th, tl, th, tl, t2h, t2l)
-    pwh = th
-    pwl = tl
-    sh = th
-    sl = tl
-    do k = 1, 18
-        call dd_mul(pwh, pwl, t2h, t2l, tmp_h, tmp_l)
-        pwh = tmp_h
-        pwl = tmp_l
-        call dd_div(pwh, pwl, real(2 * k + 1, dp), 0.0_dp, tmh, tml)
-        call dd_add(sh, sl, tmh, tml, tmp_h, tmp_l)
-        sh = tmp_h
-        sl = tmp_l
-    end do
-    sh = 2.0_dp * sh
-    sl = 2.0_dp * sl
-
-    ! ln(half) = e_half * ln(2) + ln(m)
-    call dd_mul(real(e_half, dp), 0.0_dp, ln2_hi, ln2_lo, tmp_h, tmp_l)
-    call dd_add(tmp_h, tmp_l, sh, sl, lnh, lnl)
-
-    ! y = p * ln(half)
-    call dd_mul(p, 0.0_dp, lnh, lnl, yh, yl)
-    if (abs(yh) > 600.0_dp) return
-
-    ! Range reduction: y = kexp * ln(2) + r, |r| <= ln(2)/2
-    kexp = nint(yh / ln2_hi)
-    call dd_mul(real(kexp, dp), 0.0_dp, ln2_hi, ln2_lo, tmp_h, tmp_l)
-    call dd_add(yh, yl, -tmp_h, -tmp_l, rh, rl)
-
-    ! exp(r) = (exp(r / 256))^256 with |r/256| < 0.0014
-    rsh = rh / 256.0_dp
-    rsl = rl / 256.0_dp
-    eh = 1.0_dp
-    el = 0.0_dp
-    tmh = 1.0_dp
-    tml = 0.0_dp
-    do k = 1, 10
-        call dd_mul(tmh, tml, rsh, rsl, tmp_h, tmp_l)
-        call dd_div(tmp_h, tmp_l, real(k, dp), 0.0_dp, tmh, tml)
-        call dd_add(eh, el, tmh, tml, tmp_h, tmp_l)
-        eh = tmp_h
-        el = tmp_l
-    end do
-    do k = 1, 8
-        call dd_mul(eh, el, eh, el, tmp_h, tmp_l)
-        eh = tmp_h
-        el = tmp_l
-    end do
-    fh_hi = scale(eh, kexp)
-    fh_lo = scale(el, kexp)
-    if (abs(fh_hi) <= huge(1.0_dp) .and. abs(fh_lo) <= huge(1.0_dp) .and. &
-        fh_hi > 1.0e-150_dp .and. fh_hi < 1.0e150_dp .and. abs(fh_lo) < 1.0e140_dp) then
-        ok = .true.
-    end if
-end subroutine dd_hpow_approx
+    y = p * dd_log(dd(half))
+    if (abs(y%hi) > 600.0_dp) return
+    call dd_exp(y, m, k)
+    f = dd_scale(m, k)
+    ok = f%hi > 1.0e-150_dp .and. f%hi < 1.0e150_dp
+end subroutine dd_power
 
 !> Extract a 101-bit double-double approximation (fh_hi + fh_lo) from a
 !> base-2^16 limb integer d(1:nd) * 2^e_base when safely within normal binary64
@@ -579,15 +463,15 @@ pure function affine_image(a, b, x) result(t)
     if (abs(a) < 1.0e150_dp .and. abs(b) < 1.0e150_dp .and. abs(x) <= 2.0_dp .and. &
         (a == 0.0_dp .or. abs(a) > 1.0e-150_dp) .and. &
         (b == 0.0_dp .or. abs(b) > 1.0e-150_dp)) then
-        call eft_two_sum(1.0_dp, -x, s1, e1)
-        call eft_two_sum(1.0_dp, x, s2, e2)
-        call eft_two_prod(a, s1, p1, q1)
-        call eft_two_prod(b, s2, p2, q2)
+        call two_sum(1.0_dp, -x, s1, e1)
+        call two_sum(1.0_dp, x, s2, e2)
+        call two_prod(a, s1, p1, q1)
+        call two_prod(b, s2, p2, q2)
         r1 = a * e1
         r2 = b * e2
-        call eft_two_sum(p1, p2, sh, eh)
+        call two_sum(p1, p2, sh, eh)
         lo_in = ((eh + q1) + q2) + (r1 + r2)
-        call eft_two_sum(sh, lo_in, hi, lo)
+        call two_sum(sh, lo_in, hi, lo)
         hi = 0.5_dp * hi
         lo = 0.5_dp * lo
         mag = abs(p1) + abs(p2) + abs(q1) + abs(q2) + abs(r1) + abs(r2)
