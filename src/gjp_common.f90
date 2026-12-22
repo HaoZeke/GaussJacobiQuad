@@ -17,10 +17,13 @@
 !! Functions included are:
 !! - jacobi_matrix: Generates a Jacobi matrix based on given alpha and beta parameters.
 !! - jacobi_zeroeth_moment: Calculates the zeroth moment of Jacobi polynomials.
+!! - golub_welsch_weights: weights from the first components of the eigenvectors.
 module gjp_common
 use gjp_types, only: dp, gjp_sparse_matrix
+use gjp_dd, only: dd_t, dd, dd_sqrt, jacobi_moment, jacobi_recurrence, jacobi_max_parameter
 use rgsafemath, only: sum2
 use, intrinsic :: iso_c_binding, only: c_double
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf
 implicit none
 
 private :: c_fma, c_log1p, eft_two_sum, eft_two_prod, dd_add, dd_sub, dd_mul, dd_div
@@ -40,15 +43,14 @@ interface
 end interface
 
 contains
+
 !> @brief Computes the Jacobi matrix for given parameters.
 !>
-!> The Jacobi matrix is computed as:
+!> With \f$s_k = 2k + \alpha + \beta\f$ the entries are
 !> \f[
-!> J_{i,j} = \begin{cases}
-!>   \alpha & \text{if } i = j \\
-!>   \beta  & \text{if } |i-j| = 1 \\
-!>   0     & \text{otherwise}
-!> \end{cases}
+!> J_{k,k} = \frac{\beta^2 - \alpha^2}{s_{k-1} s_k}, \qquad
+!> J_{k,k+1}^2 = J_{k+1,k}^2 =
+!>   \frac{4k(k+\alpha)(k+\beta)(k+\alpha+\beta)}{s_k^2 (s_k^2 - 1)}
 !> \f]
 !>
 !> @param[in] n Size of the matrix, number of points
@@ -59,118 +61,94 @@ function jacobi_matrix(n, alpha, beta) result(jacmat)
     integer, intent(in) :: n ! Size of the matrix, number of points
     real(dp), intent(in) :: alpha, beta
     type(gjp_sparse_matrix) :: jacmat
-    integer :: idx
-    real(dp) :: ab, abi, a2b2
-    real(dp) :: rk, diff, rm1, one_r, inv, d1, d2, base, r, s, sb
+    type(dd_t), allocatable :: al(:), be(:)
 
-    allocate (jacmat%diagonal(n))
-    allocate (jacmat%off_diagonal(n - 1))
-
-    ab = alpha + beta
-    ! (2*i + alpha + beta)**4 and (beta - alpha)*(alpha + beta) overflow
-    ! above about 1e77 while the entries stay O(1) or O(1/sqrt(alpha+beta)).
-    if (max(abs(alpha), abs(beta)) > 1.0e60_dp .or. ab > huge(1.0_dp)) then
-        if (abs(alpha) >= abs(beta)) then
-            diff = beta - alpha
-            rm1 = diff / alpha
-            one_r = 2.0_dp + rm1
-            inv = 1.0_dp / alpha
-            base = alpha
-            r = 1.0_dp + rm1
-        else
-            diff = alpha - beta
-            rm1 = -diff / beta
-            one_r = 2.0_dp + diff / beta
-            inv = 1.0_dp / beta
-            base = beta
-            r = 1.0_dp - rm1
-        end if
-        do idx = 1, n
-            rk = real(idx, dp)
-            d1 = (2.0_dp * rk - 2.0_dp) * inv + one_r
-            d2 = (2.0_dp * rk) * inv + one_r
-            jacmat%diagonal(idx) = (rm1 * one_r) / (d1 * d2)
-        end do
-        if (ab > huge(1.0_dp)) then
-            s = 1.0_dp + r
-            sb = sqrt(base)
-            do idx = 1, n - 1
-                rk = real(idx, dp)
-                jacmat%off_diagonal(idx) = 2.0_dp * sqrt(rk * r / s) / (s * sb)
-            end do
-        else
-            do idx = 1, n - 1
-                rk = real(idx, dp)
-                abi = 2.0_dp * rk + ab
-                jacmat%off_diagonal(idx) = 2.0_dp * sqrt(rk / (abi - 1.0_dp)) &
-                                           * sqrt((rk + alpha) / abi) &
-                                           * sqrt((rk + beta) / abi) &
-                                           * sqrt((rk + ab) / (abi + 1.0_dp))
-            end do
-        end if
+    allocate (jacmat%diagonal(n), jacmat%off_diagonal(n - 1))
+    if (max(alpha, beta) > jacobi_max_parameter) then
+        call scaled_entries(n, alpha, beta, jacmat%diagonal, jacmat%off_diagonal)
         return
     end if
-    abi = (1.0_dp + alpha) + (1.0_dp + beta)
-    jacmat%diagonal(1) = (beta - alpha) / abi
-    ! n = 1 is a 1x1 Jacobi matrix: off_diagonal has size 0.
-    if (n > 1) then
-        jacmat%off_diagonal(1) = 4.0_dp * (1.0_dp + alpha) * (1.0_dp + beta) &
-                                 / ((abi + 1.0_dp) * abi * abi)
-    end if
-    a2b2 = (beta - alpha) * ab
-    do idx = 2, n
-        abi = 2.0_dp * idx + ab
-        jacmat%diagonal(idx) = a2b2 / ((abi - 2.0_dp) * abi)
-        abi = abi**2
-        if (idx < n) then
-            jacmat%off_diagonal(idx) = 4.0_dp * idx * (idx + alpha) * (idx + beta) &
-                                       * (idx + ab) / ((abi - 1.0_dp) * abi)
-        end if
-    end do
-    jacmat%off_diagonal(1:n - 1) = sqrt(jacmat%off_diagonal(1:n - 1))
+    allocate (al(0:n - 1), be(n))
+    call jacobi_recurrence(n, dd(alpha), dd(beta), al, be)
+    be = dd_sqrt(be)
+    jacmat%diagonal = al%hi
+    jacmat%off_diagonal = be(1:n - 1)%hi
 end function jacobi_matrix
+
+!> Entries for a parameter above jacobi_max_parameter, where a fourth power of
+!> alpha + beta overflows and the sum itself may. Every factor is divided by the
+!> larger parameter.
+pure subroutine scaled_entries(n, alpha, beta, diagonal, off_diagonal)
+    integer, intent(in) :: n
+    real(dp), intent(in) :: alpha, beta
+    real(dp), intent(out) :: diagonal(n), off_diagonal(n - 1)
+    real(dp) :: base, root, inv, total, diff, rk, s
+    integer :: k
+    base = max(alpha, beta)
+    root = sqrt(base)
+    inv = 1.0_dp / base
+    total = 1.0_dp + min(alpha, beta) / base
+    diff = (beta - alpha) / base
+    do k = 1, n
+        rk = real(k, dp)
+        s = 2.0_dp * rk * inv + total
+        diagonal(k) = diff * total / ((2.0_dp * (rk - 1.0_dp) * inv + total) * s)
+        if (k == n) exit
+        off_diagonal(k) = 2.0_dp * (sqrt(rk) / root) * (sqrt(rk + alpha) / root) &
+                          * (sqrt(rk + beta) / root) * sqrt(rk * inv + total) &
+                          / (s * sqrt(s * s - inv * inv))
+    end do
+end subroutine scaled_entries
 
 !> @brief Computes the zeroth moment for Jacobi polynomials.
 !>
-!> The zeroth moment is computed using the formula:
+!> The zeroth moment is
 !> \f[
 !> \text{zmom} = 2^{(\alpha + \beta + 1)} \frac{\Gamma(\alpha + 1) \Gamma(\beta + 1)}{\Gamma(2 + \alpha + \beta)}
 !> \f]
-!> Where \f$\Gamma\f$ is the gamma function.
+!> Where \f$\Gamma\f$ is the gamma function. It is the correctly rounded value up
+!> to the rounding of a double-double result; see jacobi_moment.
 !>
 !> @param[in] alpha parameter for Jacobi polynomials
 !> @param[in] beta parameter for Jacobi polynomials
-!> @return The zeroth moment value
+!> @return The zeroth moment value, +Inf when it overflows, NaN for a NaN argument
 !> @note The zeroth moment should always be positive
 function jacobi_zeroeth_moment(alpha, beta) result(zmom)
     real(dp), intent(in) :: alpha, beta
     real(dp) :: zmom
-    real(dp) :: ap1, bp1, abi
+    type(dd_t) :: m
+    integer :: e
+    logical :: ok
 
-    ! (1+a)+(1+b) is a+b+2 without cancellation when both parameters
-    ! approach -1. For max(1+a,1+b) >= 512 and both arguments at least 8,
-    ! the four log_gamma terms cancel O(a log a). a=b=1e16 then returns
-    ! about 1e55 instead of sqrt(pi/(a+1)) ~ 1.77e-8, and a=b=huge
-    ! returns NaN. Below the threshold the original expression is kept.
-    ap1 = 1.0_dp + alpha
-    bp1 = 1.0_dp + beta
-    if (max(ap1, bp1) >= 512.0_dp .and. min(ap1, bp1) >= 8.0_dp) then
-        zmom = exp(gjp_log_mu(alpha, beta))
-    else
-        abi = ap1 + bp1
-        zmom = exp((abi - 1.0_dp) * log(2.0_dp) + log_gamma(ap1) &
-                   + log_gamma(bp1) - log_gamma(abi))
-        ! Finite inputs whose log_gamma difference overflows are +Inf,
-        ! not NaN. NaN inputs stay NaN (NaN compares false).
-        if (zmom /= zmom .and. alpha == alpha .and. beta == beta) then
-            zmom = gjp_pos_inf()
-        end if
-    end if
-
-    if (zmom <= 0.0_dp) then
+    zmom = alpha + beta
+    if (zmom /= zmom) return
+    if (alpha <= -1.0_dp .or. beta <= -1.0_dp) then
         error stop "Zeroth moment is not positive but should be"
     end if
+    call jacobi_moment(dd(alpha), dd(beta), m, e, ok)
+    if (ok) then
+        zmom = scale(m%hi, e)
+    else
+        zmom = ieee_value(zmom, ieee_positive_inf)
+    end if
 end function jacobi_zeroeth_moment
+
+!> Weights mu0 q(i)**2 from the first components q of unit eigenvectors.
+!>
+!> Exponents are added as integers, so nothing overflows or underflows unless
+!> the weight does.
+!>
+!> @param[out] ok false when the zeroth moment is above 2**(2**30), where every
+!>             weight overflows.
+subroutine golub_welsch_weights(alpha, beta, q, wts, ok)
+    real(dp), intent(in) :: alpha, beta, q(:)
+    real(dp), intent(out) :: wts(size(q))
+    logical, intent(out) :: ok
+    type(dd_t) :: m
+    integer :: e
+    call jacobi_moment(dd(alpha), dd(beta), m, e, ok)
+    if (ok) wts = scale(m%hi * fraction(q)**2, e + 2 * exponent(q))
+end subroutine golub_welsch_weights
 
 !> Stable ln of the zeroth moment 2**(a+b+1)*B(a+1,b+1).
 !>

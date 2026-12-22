@@ -17,11 +17,13 @@
 !>   quadratures. Numer. Math. 40, 407-422 (1982).
 !>   https://doi.org/10.1007/BF01396453
 module gjp_gw
-use gjp_types, only: dp, gjp_sparse_matrix
+use gjp_types, only: dp, gjp_sparse_matrix, GJP_ERR_BOUNDS
 use gjp_lapack, only: DSTEQR
-use gjp_common, only: jacobi_matrix
-use gjp_rec, only: gjp_mu0_times_qsq
+use gjp_common, only: jacobi_matrix, golub_welsch_weights
 implicit none
+private
+public :: gauss_jacobi_gw
+
 contains
 
 !> @brief Computes the zeros and weights for Gauss-Jacobi quadrature.
@@ -48,57 +50,48 @@ contains
 !> @param[in] beta parameter for Jacobi polynomials
 !> @param[out] x Zeros of Jacobi polynomials
 !> @param[out] wts weights for Gauss-Jacobi quadrature
-subroutine gauss_jacobi_gw(npts, alpha, beta, x, wts)
+!> @param[out] ierr 0, or 7 when DSTEQR does not converge or the zeroth moment is
+!>             above 2**(2**30). Without it those cases stop the program.
+subroutine gauss_jacobi_gw(npts, alpha, beta, x, wts, ierr)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
+    integer, intent(out), optional :: ierr
     type(gjp_sparse_matrix) :: jacobi_mat
+    real(dp), allocatable :: eigenvectors(:, :)
     ! n = 1 has no subdiagonal and no DSTEQR workspace. Keep both arrays
     ! length >= 1: DSTEQR references WORK(1), and a zero-sized E is not a
     ! valid LAPACKE pointer.
-    real(dp) :: diagonal_elements(npts), &
-                off_diagonal_elements(max(1, npts - 1)), &
-                eigenvectors(npts, npts), &
+    real(dp) :: off_diagonal_elements(max(1, npts - 1)), &
                 workspace(max(1, 2 * npts - 2))
     integer :: computation_info, i
-
-    if (npts == 1) then
-        x(1) = (beta - alpha) / ((1.0_dp + alpha) + (1.0_dp + beta))
-        wts(1) = gjp_mu0_times_qsq(alpha, beta, 1.0_dp)
-        return
-    end if
+    logical :: ok
 
     jacobi_mat = jacobi_matrix(npts, alpha, beta)
-
-    ! Extract diagonal and off-diagonal elements
-    diagonal_elements = jacobi_mat%diagonal(1:npts)
+    x = jacobi_mat%diagonal
     off_diagonal_elements = 0.0_dp
-    if (npts > 1) then
-        off_diagonal_elements(1:npts - 1) = jacobi_mat%off_diagonal(1:npts - 1)
-    end if
+    off_diagonal_elements(1:npts - 1) = jacobi_mat%off_diagonal
 
     ! Initialize eigenvectors as identity matrix
+    allocate (eigenvectors(npts, npts))
     eigenvectors = 0.0_dp
     do i = 1, npts
         eigenvectors(i, i) = 1.0_dp
     end do
 
-    ! Diagonalize the Jacobi matrix using DSTEQR.
-    call DSTEQR('V', npts, diagonal_elements, off_diagonal_elements, &
-                eigenvectors, npts, workspace, computation_info)
-
-    if (computation_info /= 0) then
-        write (*, *) 'Error in DSTEQR, info:', computation_info
-        error stop
+    ! Diagonalize the Jacobi matrix using DSTEQR. The eigenvalues are the nodes.
+    computation_info = 0
+    if (npts > 1) then
+        call DSTEQR('V', npts, x, off_diagonal_elements, &
+                    eigenvectors, npts, workspace, computation_info)
     end if
-
-    ! The eigenvalues are the nodes
-    x = diagonal_elements
-    ! Golub-Welsch: mu0 * q1^2, with q1 the first component of a unit eigenvector.
-    do i = 1, npts
-        wts(i) = gjp_mu0_times_qsq(alpha, beta, abs(eigenvectors(1, i)))
-    end do
-
+    ok = computation_info == 0
+    if (ok) call golub_welsch_weights(alpha, beta, eigenvectors(1, :), wts, ok)
+    if (present(ierr)) then
+        ierr = merge(0, int(GJP_ERR_BOUNDS), ok)
+    else if (.not. ok) then
+        error stop "gw: DSTEQR did not converge or the zeroth moment overflows"
+    end if
 end subroutine gauss_jacobi_gw
 
 end module gjp_gw
