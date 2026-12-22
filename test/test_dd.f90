@@ -13,9 +13,9 @@
 !> of 1e-32. The bound of 1e-30 on a function is above that and far below what the
 !> rules need, which is 1e-17 times the condition of the quantity.
 program test_dd
-use gjp_dd, only: dd_t, dd, dd_one, dd_scale, dd_sqrt, dd_exp, dd_log, two_prod, two_sum, &
-                  jacobi_moment, jacobi_end_weight, operator(+), operator(-), operator(*), &
-                  operator(/)
+use gjp_dd, only: dd_t, dd, dd_one, dd_scale, dd_sqrt, dd_exp, dd_log, dd_dot2, dd_muladd, &
+                  two_prod, two_sum, jacobi_moment, jacobi_end_weight, operator(+), &
+                  operator(-), operator(*), operator(/)
 use gjp_types, only: dp
 implicit none
 
@@ -39,6 +39,7 @@ m = decimal("2.302585092994045684017991454684364207601101")
 call near((z + m) - m, z, 4.0e-32_dp, "sum and difference")
 call near((z * m) / m, z, 4.0e-32_dp, "product and quotient")
 call near(z * 3.0_dp - z - z - z, dd(0.0_dp), 1.0e-31_dp, "product with an integer")
+call check_fused()
 
 call near(dd_sqrt(dd(2.0_dp)), z, 2.0e-32_dp, "sqrt(2)")
 call near(dd_sqrt(z * z), z, 4.0e-32_dp, "sqrt(z*z)")
@@ -73,6 +74,12 @@ do n = 10, 1000, 990
     end do
     call moment(real(n, dp), real(n, dp), z, 0, 1.0e-28_dp)
 end do
+! From the last exponent that takes the finite product to the first one that does not.
+call raised(64.0_dp, -0.3_dp, 1.0e-29_dp)
+call raised(64.0_dp, 3.7_dp, 1.0e-29_dp)
+call raised(64.0_dp, 700.25_dp, 1.0e-28_dp)
+call raised(1024.0_dp, 0.0_dp, 1.0e-28_dp)
+call raised(1024.0_dp, 5.0_dp, 1.0e-28_dp)
 
 ! Fixed nodes for the Legendre weight: 2/n**2 (Radau) and 2/(n(n-1)) (Lobatto).
 do n = 2, 402, 100
@@ -107,6 +114,48 @@ subroutine near(z, ref, tol, what)
     call expect(err <= tol, what)
 end subroutine near
 
+!> The kernels with one renormalisation against separate operations.
+!>
+!> With u**2 = 2**-106 a fused result is within 19 u**2 of the sum of the two
+!> magnitudes. The separate operations add 7 u**2 for a product and 3 u**2 for the
+!> sum, so the two agree to 29 u**2, also when the terms cancel.
+subroutine check_fused()
+    type(dd_t) :: a, b, x, y
+    real(dp) :: worst
+    integer :: k
+    worst = 0.0_dp
+    do k = 4, 40000, 4
+        a = operand(k)
+        x = operand(k + 1)
+        b = operand(k + 2)
+        y = operand(k + 3)
+        if (mod(k, 8) == 0) y = dd_scale(y, -50) - (a * x) / b
+        worst = max(worst, distance(dd_dot2(a, x, b, y), a * x, b * y))
+        if (mod(k, 8) == 0) y = b * y
+        worst = max(worst, distance(dd_muladd(a, x, y), a * x, y))
+        worst = max(worst, distance(dd_muladd(a, x%hi, y), a * x%hi, y))
+    end do
+    print '(A32,ES10.2)', "fused kernels", worst
+    call expect(worst <= 29.5_dp * 2.0_dp**(-106), "fused kernels")
+end subroutine check_fused
+
+!> A number with two full words, its sign and size taken from k.
+function operand(k) result(z)
+    integer, intent(in) :: k
+    type(dd_t) :: z
+    real(dp) :: s
+    s = cos(real(k, dp))
+    z = dd_scale(dd(s, 0.49_dp * spacing(s) * sin(3.0_dp * real(k, dp))), mod(7 * k, 41) - 20)
+end function operand
+
+!> Distance of z from p + q over the sum of their magnitudes.
+real(dp) function distance(z, p, q)
+    type(dd_t), intent(in) :: z, p, q
+    type(dd_t) :: gap
+    gap = z - (p + q)
+    distance = abs(gap%hi) / (abs(p%hi) + abs(q%hi))
+end function distance
+
 subroutine moment(alpha, beta, ref, shift, tol)
     real(dp), intent(in) :: alpha, beta, tol
     type(dd_t), intent(in) :: ref
@@ -120,6 +169,22 @@ subroutine moment(alpha, beta, ref, shift, tol)
     call expect(ok, what)
     call near(dd_scale(m, e - shift), ref, tol, trim(what))
 end subroutine moment
+
+!> mu0(a+1, b) = mu0(a, b) 2 (a+1) / (a+b+2).
+subroutine raised(alpha, beta, tol)
+    real(dp), intent(in) :: alpha, beta, tol
+    type(dd_t) :: a, low, high
+    character(len=40) :: what
+    integer :: e_low, e_high
+    logical :: ok_low, ok_high
+    a = dd(alpha)
+    call jacobi_moment(a, dd(beta), low, e_low, ok_low)
+    call jacobi_moment(a + 1.0_dp, dd(beta), high, e_high, ok_high)
+    write (what, '(A,2F9.2)') "raised", alpha, beta
+    call expect(ok_low .and. ok_high, what)
+    low = low * ((a + 1.0_dp) * 2.0_dp / (a + beta + 2.0_dp))
+    call near(dd_scale(high, e_high - e_low), low, tol, trim(what))
+end subroutine raised
 
 subroutine end_weight(free, both, ref)
     integer, intent(in) :: free, both
