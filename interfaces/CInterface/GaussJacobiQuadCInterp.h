@@ -11,11 +11,13 @@
  * GaussJacobiQuad - C/C++ interface
  *
  * Preferred entries: gauss_jacobi_rule_c and gauss_lobatto_rule_c
- * (by-value scalars, optional method, status).
+ * (by-value scalars, optional method, status), and gauss_jacobi_ends_c for
+ * Gauss, Radau and Lobatto rules with 1-x, 1+x, the logarithm of the weights and
+ * barycentric weights.
  * Legacy per-method wrappers remain for ABI stability.
  *
- * Methods: auto (NULL / "" / "auto"), rec, gw, algo665, algo665_dc, sturm, glr, bogaert
- * (bogaert: alpha=beta=0 and n>=21). Multi-image CAF is not exposed here.
+ * Methods: auto (NULL / "" / "auto"), gst, rec, gw, algo665, algo665_dc, sturm, glr,
+ * bogaert (bogaert: alpha=beta=0 and n>=21). Multi-image CAF is not exposed here.
  */
 #ifndef GAUSSJACOBIQUADCINTERP_H
 #define GAUSSJACOBIQUADCINTERP_H

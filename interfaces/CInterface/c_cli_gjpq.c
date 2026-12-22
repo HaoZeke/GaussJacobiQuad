@@ -27,7 +27,7 @@ int main(int argc, char *argv[]) {
         method = argv[4];
     } else {
         fprintf(stderr, "Usage: %s <n_points> <alpha> <beta> [method]\n", argv[0]);
-        fprintf(stderr, "  method: auto|rec|gw|algo665|algo665_dc|sturm|glr|bogaert\n");
+        fprintf(stderr, "  method: auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert\n");
         fprintf(stderr, "  omit method or pass auto for select_method_auto\n");
         return EXIT_FAILURE;
     }

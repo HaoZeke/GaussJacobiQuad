@@ -187,6 +187,139 @@ static int check_lobatto_errors(void) {
     return 0;
 }
 
+/* Relative error of at most four units of roundoff. */
+static int check_close(const char *what, int i, double got, double want) {
+    if (fabs(got - want) <= 4.0 * DBL_EPSILON * fabs(want))
+        return 0;
+    fprintf(stderr, "FAIL %s[%d] got %.17g want %.17g\n", what, i, got, want);
+    return 1;
+}
+
+/* The relative error of want_w is an absolute error of its logarithm. */
+static int check_log(const char *what, int i, double got, double want_w) {
+    double want = log(want_w);
+    if (fabs(got - want) <= 4.0 * DBL_EPSILON * fmax(1.0, fabs(want)))
+        return 0;
+    fprintf(stderr, "FAIL %s[%d] got %.17g want %.17g\n", what, i, got, want);
+    return 1;
+}
+
+/* gauss_jacobi_ends_c: Radau rules in closed form (weight 1, three nodes), the
+ * rules of the other two entries, weights out of range, and the status codes. */
+static int check_ends(void) {
+    enum { n = 3, m = 16, big = 500 };
+    const double s = sqrt(6.0);
+    const double left_x[3] = {-1.0, (1.0 - s) / 5.0, (1.0 + s) / 5.0};
+    const double left_w[3] = {2.0 / 9.0, (16.0 + s) / 18.0, (16.0 - s) / 18.0};
+    const double left_q[3] = {2.0, (4.0 + s) / 5.0, (4.0 - s) / 5.0};
+    const double left_r[3] = {0.0, (6.0 - s) / 5.0, (6.0 + s) / 5.0};
+    const double left_b[3] = {2.0 * (s - 1.0) / 5.0, -1.0, (7.0 - 2.0 * s) / 5.0};
+    const struct {
+        int npts;
+        double alpha, beta;
+        int ends, status;
+    } bad[] = {
+        {0, 0.0, 0.0, GJP_ENDS_NONE, GJP_ERR_NPTS},
+        {-1, 0.0, 0.0, GJP_ENDS_LEFT, GJP_ERR_NPTS},
+        {1, 0.0, 0.0, GJP_ENDS_BOTH, GJP_ERR_NPTS},
+        {3, -1.0, 0.0, GJP_ENDS_NONE, GJP_ERR_ALPHA},
+        {3, HUGE_VAL, 0.0, GJP_ENDS_NONE, GJP_ERR_ALPHA},
+        {3, 0.0, -1.0, GJP_ENDS_LEFT, GJP_ERR_BETA},
+        {3, 0.0, nan(""), GJP_ENDS_LEFT, GJP_ERR_BETA},
+        {3, 0.0, 0.0, -1, GJP_ERR_ENDS},
+        {3, 0.0, 0.0, 4, GJP_ERR_ENDS},
+        {3, 1e61, 0.0, GJP_ENDS_NONE, GJP_ERR_BOUNDS},
+    };
+    double x[16], w[16], q[16], r[16], lw[16], b[16], x2[16], w2[16];
+    static double xb[500], wb[500], lb[500];
+    int i, st, rc = 0;
+
+    st = gauss_jacobi_ends_c(n, 0.0, 0.0, GJP_ENDS_LEFT, x, w, q, r, lw, b);
+    if (st != GJP_OK) {
+        fprintf(stderr, "FAIL left Radau status %d\n", st);
+        return 1;
+    }
+    for (i = 0; i < n; ++i) {
+        rc |= check_close("left x", i, x[i], left_x[i]);
+        rc |= check_close("left w", i, w[i], left_w[i]);
+        rc |= check_close("left 1-x", i, q[i], left_q[i]);
+        rc |= check_close("left 1+x", i, r[i], left_r[i]);
+        rc |= check_log("left log w", i, lw[i], left_w[i]);
+        rc |= check_close("left barycentric", i, b[i], left_b[i]);
+    }
+
+    st = gauss_jacobi_ends_c(n, 0.0, 0.0, GJP_ENDS_RIGHT, x, w, q, r, lw, b);
+    if (st != GJP_OK) {
+        fprintf(stderr, "FAIL right Radau status %d\n", st);
+        return 1;
+    }
+    for (i = 0; i < n; ++i) {
+        rc |= check_close("right x", i, x[i], -left_x[n - 1 - i]);
+        rc |= check_close("right w", i, w[i], left_w[n - 1 - i]);
+        rc |= check_close("right 1-x", i, q[i], left_r[n - 1 - i]);
+        rc |= check_close("right 1+x", i, r[i], left_q[n - 1 - i]);
+        rc |= check_log("right log w", i, lw[i], left_w[n - 1 - i]);
+        rc |= check_close("right barycentric", i, b[i], left_b[n - 1 - i]);
+    }
+
+    /* The same numbers as the entries for the Gauss and the Lobatto rule. */
+    st = gauss_jacobi_ends_c(m, -0.5, 0.3, GJP_ENDS_NONE, x, w, NULL, NULL, NULL, NULL);
+    if (st != GJP_OK || gauss_jacobi_rule_c(m, -0.5, 0.3, x2, w2, "gst") != GJP_OK ||
+        memcmp(x, x2, sizeof x) || memcmp(w, w2, sizeof w)) {
+        fprintf(stderr, "FAIL Gauss rule differs between the entries, status %d\n", st);
+        rc = 1;
+    }
+    st = gauss_jacobi_ends_c(m, 0.0, 0.0, GJP_ENDS_BOTH, x, w, NULL, NULL, NULL, NULL);
+    if (st != GJP_OK || gauss_lobatto_rule_c(m, x2, w2, NULL) != GJP_OK ||
+        memcmp(x, x2, sizeof x) || memcmp(w, w2, sizeof w)) {
+        fprintf(stderr, "FAIL Lobatto rule differs between the entries, status %d\n", st);
+        rc = 1;
+    }
+
+    /* The weights of this rule overflow, their logarithms do not. */
+    st = gauss_jacobi_ends_c(big, 0.0, 1400.0, GJP_ENDS_NONE, xb, wb, NULL, NULL, NULL, NULL);
+    if (st != GJP_ERR_BOUNDS) {
+        fprintf(stderr, "FAIL weights above the range, status %d\n", st);
+        rc = 1;
+    }
+    st = gauss_jacobi_ends_c(big, 0.0, 1400.0, GJP_ENDS_NONE, xb, NULL, NULL, NULL, lb, NULL);
+    if (st != GJP_OK || !(lb[big - 1] > log(DBL_MAX))) {
+        fprintf(stderr, "FAIL logarithms above the range, status %d, last %g\n", st, lb[big - 1]);
+        rc = 1;
+    }
+    for (i = 0; i < big; ++i) {
+        if (!isfinite(xb[i]) || !isfinite(lb[i])) {
+            fprintf(stderr, "FAIL log weight %d is %g at %g\n", i, lb[i], xb[i]);
+            rc = 1;
+            break;
+        }
+    }
+
+    /* A rejected call does not write, and a call without arrays reports the status. */
+    for (i = 0; i < 16; ++i)
+        x[i] = w[i] = x2[i] = w2[i] = (double)(i + 1);
+    for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); ++i) {
+        st = gauss_jacobi_ends_c(bad[i].npts, bad[i].alpha, bad[i].beta, bad[i].ends, x, w, NULL,
+                                 NULL, NULL, NULL);
+        if (st != bad[i].status || memcmp(x, x2, sizeof x) || memcmp(w, w2, sizeof w)) {
+            fprintf(stderr, "FAIL rejected call %d: status %d, want %d\n", i, st, bad[i].status);
+            rc = 1;
+        }
+    }
+    st = gauss_jacobi_ends_c(n, 0.0, 0.0, GJP_ENDS_LEFT, NULL, NULL, NULL, NULL, NULL, NULL);
+    if (st != GJP_OK) {
+        fprintf(stderr, "FAIL call without arrays, status %d\n", st);
+        rc = 1;
+    }
+    if (strcmp(gjp_status_string(GJP_ERR_ENDS), "ends must be none, left, right or both")) {
+        fprintf(stderr, "FAIL text of GJP_ERR_ENDS\n");
+        rc = 1;
+    }
+    if (rc == 0)
+        printf("C fixed ends ok\n");
+    return rc;
+}
+
 int main(void) {
     int rc = 0;
     /* auto Legendre -> bogaert */
@@ -703,6 +836,7 @@ int main(void) {
         rc |= check_lobatto_one(4, NULL);
         rc |= check_lobatto_errors();
     }
+    rc |= check_ends();
     if (rc == 0)
         printf("test_c_rule PASSED\n");
     else
