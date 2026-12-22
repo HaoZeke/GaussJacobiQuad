@@ -167,6 +167,7 @@ _gjp_kernel_sources = files(
   'src/gjp_gw.f90',
   'src/gjp_algo665.f90',
   'src/gjp_sturm.f90',
+  'src/gjp_legendre_table.f90',
   'src/gjp_bogaert.f90',
   'src/gjp_auto.f90',
   'src/gjp_methods.f90',

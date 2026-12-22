@@ -14,6 +14,8 @@ program test_rule_family
 use GaussJacobiQuad, only: gauss_jacobi_rule, gauss_lobatto_rule, gauss_jacobi_ends, &
                            gauss_radau_rule, gauss_jacobi_batch_caf, GJP_ENDS_NONE, &
                            GJP_ENDS_LEFT, GJP_ENDS_RIGHT, GJP_ENDS_BOTH
+use gjp_bogaert, only: bogaert_min_n
+use gjp_legendre_table, only: legendre_table_last
 use gjp_types, only: dp
 use reference_data, only: sample_t, load_samples, last_of_rule
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
@@ -32,6 +34,7 @@ do while (first <= size(rows))
     first = last + 1
 end do
 call check_middle_node()
+call check_stored_rules()
 call check_exactness()
 call check_barycentric(2, 0.0_dp, 0.0_dp)
 call check_barycentric(3, -0.5_dp, 4.0_dp)
@@ -113,6 +116,20 @@ subroutine check_middle_node()
     ref = -(128.0_dp * 1.0e-100_dp) / 1225.0_dp
     call expect(st == 0 .and. abs(x(4) - ref) <= 2.0_dp * spacing(ref), "middle node near 0")
 end subroutine check_middle_node
+
+!> Every stored Legendre rule against gst. Both return a neighbour of the exact
+!> value.
+subroutine check_stored_rules()
+    real(dp), dimension(legendre_table_last) :: x, w, xref, wref
+    integer :: n, st, st_ref
+    do n = bogaert_min_n, legendre_table_last
+        call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, x(:n), w(:n), "bogaert", st)
+        call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, xref(:n), wref(:n), "gst", st_ref)
+        call expect(st == 0 .and. st_ref == 0 .and. &
+                    all(abs(x(:n) - xref(:n)) <= spacing(xref(:n))) .and. &
+                    all(abs(w(:n) - wref(:n)) <= spacing(wref(:n))), "stored Legendre rule")
+    end do
+end subroutine check_stored_rules
 
 !> Moments of the Legendre weight up to the degree of each kind of rule. The sum
 !> of n rounded terms of total 2 has an error of at most n eps, and so has x**k.

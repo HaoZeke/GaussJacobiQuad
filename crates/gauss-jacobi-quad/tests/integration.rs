@@ -15,9 +15,6 @@ use gauss_jacobi_quad::{
 
 #[test]
 fn bogaert_and_auto_agree_legendre() {
-    // From n = 48 on the policy takes this method, so the values are the same.
-    let auto = gauss_jacobi(48, 0.0, 0.0, Method::Auto).unwrap();
-    assert_eq!(auto, gauss_jacobi(48, 0.0, 0.0, Method::Bogaert).unwrap());
     let (xa, wa) = gauss_jacobi(32, 0.0, 0.0, Method::Auto).unwrap();
     let (xb, wb) = gauss_jacobi(32, 0.0, 0.0, Method::Bogaert).unwrap();
     for i in 0..32 {

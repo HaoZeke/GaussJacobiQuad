@@ -12,8 +12,12 @@
 !> Computes both nodes AND weights directly in O(1) FLOPs per node via the
 !> 4-term Bessel-J0 asymptotic expansions F1..F4 and W2..W8 factored in
 !> bounded variables (bv = 1/z, uv = cot(a)*v, d = cot(a) - 1/a) to prevent
-!> cancellation and overflow at arbitrary n (verified < 5e-16 for n >= 40,
-!> < 1.5e-15 at n = 32; 21 <= n < 32 adds one fast Legendre polish).
+!> cancellation and overflow at arbitrary n.
+!>
+!> The remainder of the expansions shows in the weights up to n = 41. From n = 42
+!> on only rounding is left, a relative error of at most 7e-16. The orders up to
+!> legendre_table_last, which keeps a margin, are stored rules, as in the program
+!> of the paper, whose table goes to n = 100.
 !>
 !> Uses:
 !>   - 20-entry exact j_{0,s} and 1/J_1(j_{0,s})^2 table + 5-term McMahon and
@@ -31,6 +35,7 @@ use gjp_types, only: dp
 use gjp_constants, only: pi
 use gjp_common, only: gjp_log_gamma_jacobi_ratio
 use gjp_images, only: caf_share
+use gjp_legendre_table, only: legendre_table_rule, legendre_table_last
 use rgsafemath, only: sincospi_certified_slice
 implicit none
 
@@ -118,6 +123,10 @@ subroutine bogaert_rule(npts, me, nimg, x, wts)
     integer :: i, k_odd
     logical :: ok
 
+    if (npts <= legendre_table_last) then
+        call legendre_table_rule(npts, x, wts)
+        return
+    end if
     x = 0.0_dp
     wts = 0.0_dp
     node = [(i, i=me, npts / 2, nimg)]
@@ -150,7 +159,7 @@ subroutine bogaert_check(npts, alpha, beta)
         error stop "bogaert: requires alpha=beta=0 (Gauss-Legendre only)"
     end if
     if (npts < bogaert_min_n) then
-        error stop "bogaert: requires n >= 21 for double-precision asymptotics"
+        error stop "bogaert: requires n >= 21"
     end if
 end subroutine bogaert_check
 
@@ -312,7 +321,7 @@ subroutine bogaert_compute_indices(npts, n_loc, idx_list, x_loc, w_loc)
     integer, intent(in) :: idx_list(n_loc)
     real(dp), intent(out) :: x_loc(n_loc), w_loc(n_loc)
     integer :: m_half, m_split, pos, i
-    real(dp) :: v, v2, inv_pi, z, dz, inv_j1_sq, a, d, dt, t, wfac, xi, p, pp, dx
+    real(dp) :: v, v2, inv_pi, z, dz, inv_j1_sq, a, d, dt, t, wfac
     real(dp), allocatable :: z_arr(:), dz_arr(:), invj1_arr(:), frac_buf(:), s_buf(:), c_buf(:)
     real(dp), allocatable :: t_arr(:), wfac_arr(:)
 
@@ -364,55 +373,18 @@ subroutine bogaert_compute_indices(npts, n_loc, idx_list, x_loc, w_loc)
 
     call sincospi_certified_slice(frac_buf, s_buf, c_buf)
 
-    if (npts >= 32) then
-        do pos = 1, n_loc
-            i = idx_list(pos)
-            if (i <= m_split) then
-                x_loc(pos) = -c_buf(pos)
-                w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (s_buf(pos) / t_arr(pos)) * wfac_arr(pos)
-            else
-                x_loc(pos) = -s_buf(pos)
-                w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (c_buf(pos) / t_arr(pos)) * wfac_arr(pos)
-            end if
-        end do
-    else
-        ! For 21 <= n < 32, one single Legendre Newton polish achieves full 53-bit precision
-        do pos = 1, n_loc
-            i = idx_list(pos)
-            xi = merge(-c_buf(pos), -s_buf(pos), i <= m_split)
-            call legendre_p_pp(npts, xi, p, pp)
-            dx = -p / pp
-            xi = xi + dx
-            call legendre_p_pp(npts, xi, p, pp)
-            x_loc(pos) = xi
-            w_loc(pos) = 2.0_dp / (((1.0_dp - xi) * (1.0_dp + xi)) * (pp * pp))
-        end do
-    end if
+    do pos = 1, n_loc
+        i = idx_list(pos)
+        if (i <= m_split) then
+            x_loc(pos) = -c_buf(pos)
+            w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (s_buf(pos) / t_arr(pos)) * wfac_arr(pos)
+        else
+            x_loc(pos) = -s_buf(pos)
+            w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (c_buf(pos) / t_arr(pos)) * wfac_arr(pos)
+        end if
+    end do
 
     deallocate (z_arr, dz_arr, invj1_arr, frac_buf, s_buf, c_buf, t_arr, wfac_arr)
 end subroutine bogaert_compute_indices
-
-pure subroutine legendre_p_pp(n, x, p, pp)
-    integer, intent(in) :: n
-    real(dp), intent(in) :: x
-    real(dp), intent(out) :: p, pp
-    real(dp) :: pm1, pk
-    integer :: k
-
-    if (n == 0) then
-        p = 1.0_dp
-        pp = 0.0_dp
-        return
-    end if
-    pm1 = 1.0_dp
-    p = x
-    do k = 1, n - 1
-        pk = ((2 * k + 1) * x * p - k * pm1) / real(k + 1, dp)
-        pm1 = p
-        p = pk
-    end do
-    ! Exact Legendre derivative identity (no separate Pp recurrence)
-    pp = real(n, dp) * (pm1 - x * p) / (1.0_dp - x * x)
-end subroutine legendre_p_pp
 
 end module gjp_bogaert

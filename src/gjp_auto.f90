@@ -9,7 +9,7 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!>  1. alpha = beta = 0 and n >= 48       -> bogaert, bogaert_caf on several images
+!>  1. alpha = beta = 0 and n >= 21       -> bogaert, bogaert_caf on several images
 !>  2. alpha or beta above 1e60           -> algo665
 !>  3. everything else                    -> gst
 !>
@@ -17,20 +17,16 @@
 !> any parameters up to its limit, so no table of crossover points between less
 !> accurate kernels is needed. bogaert has no iteration and costs less than a
 !> tenth of that (Bogaert, SIAM J. Sci. Comput. 36, 2014, A1008,
-!> doi:10.1137/140954969). The remainder of its expansion shows in the weights
-!> up to n = 41. From 42 on only rounding is left, a relative error of at most
-!> 7e-16, and 48 keeps a margin. Past the limit of the double-double recurrence
-!> only the matrix methods are left.
+!> doi:10.1137/140954969). Its relative errors are at most 7e-16. Past the limit
+!> of the double-double recurrence only the matrix methods are left.
 module gjp_auto
 use gjp_types, only: dp
+use gjp_bogaert, only: bogaert_min_n
 use gjp_dd, only: jacobi_max_parameter
 implicit none
 
 private
 public :: select_method_auto
-
-!> Orders from this one on go to the expansion of Bogaert when alpha = beta = 0.
-integer, parameter :: legendre_expansion_n = 48
 
 contains
 
@@ -40,7 +36,7 @@ function select_method_auto(npts, alpha, beta) result(method)
     real(dp), intent(in) :: alpha, beta
     character(len=:), allocatable :: method
 
-    if (max(abs(alpha), abs(beta)) <= 0.0_dp .and. npts >= legendre_expansion_n) then
+    if (max(abs(alpha), abs(beta)) <= 0.0_dp .and. npts >= bogaert_min_n) then
         method = "bogaert"
         if (num_images() > 1) method = "bogaert_caf"
     else if (max(alpha, beta) > jacobi_max_parameter) then

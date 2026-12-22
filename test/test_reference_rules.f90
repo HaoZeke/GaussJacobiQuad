@@ -17,8 +17,9 @@
 !>
 !> - gst and rec round a double-double value whose error is far below an ulp, so
 !>   they return one of the two neighbours of the exact value: one spacing.
-!> - auto is gst, or bogaert for the Legendre weight from n = 48 on, whose expansion
-!>   is a sum of a few binary64 terms: a relative error of 1e-15.
+!> - auto is gst, or bogaert for the Legendre weight from n = 21 on. Up to n = 47
+!>   that is the reference itself, and then an expansion, which is a sum of a few
+!>   binary64 terms: a relative error of 1e-15.
 !> - glr is gst up to n = 256. Above, a step has an error of a few eps of its
 !>   length and the steps sum to at most 1, so a node is within 4 eps. A weight
 !>   takes one factor per step, each with an error of a few eps: 8 n eps.
@@ -31,6 +32,7 @@
 program test_reference_rules
 use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
 use gjp_common, only: jacobi_zeroeth_moment
+use gjp_legendre_table, only: legendre_table_last
 use gjp_types, only: dp
 use reference_data, only: sample_t, load_samples, last_of_rule
 implicit none
@@ -86,7 +88,7 @@ logical function applies(method, ref)
     character(len=*), intent(in) :: method
     type(sample_t), intent(in) :: ref
     applies = ref%ends == "none" .and. (named .or. ref%n <= largest(method))
-    if (index(method, "bogaert") == 1) applies = applies .and. expansion(ref)
+    if (index(method, "bogaert") == 1) applies = applies .and. legendre_rule(ref)
 end function applies
 
 pure integer function largest(method)
@@ -101,11 +103,11 @@ pure integer function largest(method)
     end select
 end function largest
 
-!> Rules that auto takes from the expansion of Bogaert.
-logical function expansion(ref)
+!> Rules that auto takes from bogaert.
+logical function legendre_rule(ref)
     type(sample_t), intent(in) :: ref
-    expansion = index(select_method_auto(ref%n, ref%alpha, ref%beta), "bogaert") == 1
-end function expansion
+    legendre_rule = index(select_method_auto(ref%n, ref%alpha, ref%beta), "bogaert") == 1
+end function legendre_rule
 
 !> Largest error over its bound among the nodes and weights of one rule.
 real(dp) function error_ratio(method, refs) result(worst)
@@ -153,9 +155,9 @@ subroutine bounds(method, ref, x, tol_x, tol_w)
     case ("gst", "rec")
         return
     case ("auto", "bogaert")
-        if (expansion(ref)) then
-            tol_x = 1.0e-15_dp * abs(ref%x)
-            tol_w = 1.0e-15_dp * ref%weight
+        if (legendre_rule(ref)) then
+            tol_x = merge(tiny(tol_x), 1.0e-15_dp * abs(ref%x), ref%n <= legendre_table_last)
+            tol_w = merge(tiny(tol_w), 1.0e-15_dp * ref%weight, ref%n <= legendre_table_last)
         end if
     case ("glr")
         if (ref%n > 256) then

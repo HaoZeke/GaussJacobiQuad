@@ -40,9 +40,9 @@ GJP_ERR_BOUNDS = _gjq.GJP_ERR_BOUNDS
 
 
 def test_auto_legendre_matches_bogaert():
-    x_a, w_a = gauss_jacobi(48, 0.0, 0.0, method=None)
-    x_b, w_b = gauss_jacobi(48, 0.0, 0.0, method="bogaert")
-    assert x_a.shape == (48,)
+    x_a, w_a = gauss_jacobi(32, 0.0, 0.0, method=None)
+    x_b, w_b = gauss_jacobi(32, 0.0, 0.0, method="bogaert")
+    assert x_a.shape == (32,)
     assert np.array_equal(x_a, x_b)
     assert np.array_equal(w_a, w_b)
     assert np.all(w_a > 0)
