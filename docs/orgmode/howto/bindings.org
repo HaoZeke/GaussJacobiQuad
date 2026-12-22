@@ -111,4 +111,43 @@ export LD_LIBRARY_PATH=$(dirname "$GJP_CINTERP"):$LD_LIBRARY_PATH
 pytest pytests/test_c_py_bindings.py
 #+end_src
 
+* Python (f2py)
+
+=interfaces/PyInterface/gjquadpy.pyf= is an f2py signature file for the C interface,
+for projects that build their extension modules with f2py. The module =gjquadpy=
+links =libgjp_cinterp=, installed or in the build tree. It needs NumPy 1.26 or later,
+Meson, and a C and a Fortran compiler.
+
+#+begin_src bash
+# An installed library does not need the PKG_CONFIG_PATH of the build tree.
+PKG_CONFIG_PATH=$PWD/bbdir/meson-uninstalled:$PKG_CONFIG_PATH \
+  python -m numpy.f2py -c interfaces/PyInterface/gjquadpy.pyf --dep gjp_cinterp
+#+end_src
+
+Without pkg-config, give the header, the library, and the directory in which the
+module finds the library at run time. The paths must be absolute:
+
+#+begin_src bash
+LDFLAGS="-Wl,-rpath,$PWD/bbdir" \
+  python -m numpy.f2py -c interfaces/PyInterface/gjquadpy.pyf --backend meson \
+  -I$PWD/interfaces/CInterface -L$PWD/bbdir -lgjp_cinterp
+#+end_src
+
+#+begin_src python
+import gjquadpy
+
+x, w = gjquadpy.gauss_jacobi_rule(32, 0.5, 0.5)            # method="auto"
+x, w = gjquadpy.gauss_lobatto_rule(16)
+t, v = gjquadpy.gauss_jacobi_scale(0.0, 0.0, 0.0, 3.0, x, w)  # copies, on [0, 3]
+x, w, one_minus_x, one_plus_x, log_w, bary = gjquadpy.gauss_jacobi_ends(
+    16, 0.5, 0.0, "left")
+try:
+    gjquadpy.gauss_jacobi_rule(8, -2.0, 0.0)
+except ValueError as error:
+    print(error, error.status)  # alpha must be greater than -1 2
+#+end_src
+
+=pytests/test_f2py_binding.py= builds the module and compares every function with
+closed forms and with the ctypes loader.
+
 Full reference: [[file:../reference/python-api.org][Reference · Python API]].
