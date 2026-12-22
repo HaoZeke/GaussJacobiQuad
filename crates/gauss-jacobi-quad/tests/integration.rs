@@ -9,17 +9,114 @@
 // END_HEADER
 //! Integration tests require a built libgjp_cinterp (set GJP_CINTERP).
 use gauss_jacobi_quad::{
-    gauss_jacobi, gauss_jacobi_method_str, gauss_lobatto, Error, Method, Status,
+    gauss_jacobi, gauss_jacobi_ends, gauss_jacobi_ends_log, gauss_jacobi_method_str, gauss_lobatto,
+    Ends, Error, Method, RuleError, Status,
 };
 
 #[test]
 fn bogaert_and_auto_agree_legendre() {
+    // From n = 48 on the policy takes this method, so the values are the same.
+    let auto = gauss_jacobi(48, 0.0, 0.0, Method::Auto).unwrap();
+    assert_eq!(auto, gauss_jacobi(48, 0.0, 0.0, Method::Bogaert).unwrap());
     let (xa, wa) = gauss_jacobi(32, 0.0, 0.0, Method::Auto).unwrap();
     let (xb, wb) = gauss_jacobi(32, 0.0, 0.0, Method::Bogaert).unwrap();
     for i in 0..32 {
         assert!((xa[i] - xb[i]).abs() < 1e-14);
         assert!((wa[i] - wb[i]).abs() < 1e-14);
     }
+}
+
+#[test]
+fn gst_is_the_policy_for_general_exponents() {
+    let auto = gauss_jacobi(20, -0.3, 4.5, Method::Auto).unwrap();
+    assert_eq!(auto, gauss_jacobi(20, -0.3, 4.5, Method::Gst).unwrap());
+    assert_eq!(auto, gauss_jacobi_method_str(20, -0.3, 4.5, "gst").unwrap());
+}
+
+/// Distance of two values in units of the spacing at the second.
+#[cfg(feature = "spectral")]
+fn spacings(a: f64, b: f64) -> f64 {
+    (a - b).abs() / (b.abs().next_up() - b.abs())
+}
+
+/// Both round the same double-double values, so they differ by one spacing at
+/// most, and by a few in the functions that end with binary64 operations.
+#[cfg(feature = "spectral")]
+#[test]
+fn rust_and_library_rules_agree() {
+    use gauss_jacobi_quad::rules;
+    let exponents = [
+        (0.0, 0.0),
+        (-0.5, 0.3),
+        (20.0, 1.0),
+        (-0.999999, 3.0),
+        (0.0, 300.0),
+    ];
+    for (alpha, beta) in exponents {
+        for ends in [Ends::None, Ends::Left, Ends::Right, Ends::Both] {
+            for npts in [2, 3, 8, 33, 100, 257] {
+                let what = format!("n={npts} alpha={alpha} beta={beta} {ends:?}");
+                let a = gauss_jacobi_ends(npts, alpha, beta, ends).unwrap();
+                let b = rules::gauss_jacobi_ends(npts, alpha, beta, ends).unwrap();
+                let columns = [
+                    (&a.nodes, &b.nodes, 1.0),
+                    (&a.weights, &b.weights, 1.0),
+                    (&a.one_minus_x, &b.one_minus_x, 1.0),
+                    (&a.one_plus_x, &b.one_plus_x, 1.0),
+                    (&a.barycentric_weights, &b.barycentric_weights, 4.0),
+                ];
+                for (p, q, units) in columns {
+                    assert_eq!(p.len(), npts, "{what}");
+                    assert!(
+                        p.iter().zip(q).all(|(p, q)| spacings(*p, *q) <= units),
+                        "{what}"
+                    );
+                }
+                for (p, q) in a.log_weights.iter().zip(&b.log_weights) {
+                    assert!(
+                        (p - q).abs() <= 2.0 * f64::EPSILON * q.abs().max(1.0),
+                        "{what}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn library_rules_with_chosen_ends() {
+    let rule = gauss_jacobi_ends(3, 0.0, 0.0, Ends::Both).unwrap();
+    let third = 1.0 / 3.0;
+    assert_eq!(rule.nodes, [-1.0, 0.0, 1.0]);
+    assert_eq!(rule.weights, [third, 4.0 * third, third]);
+    assert_eq!(rule.one_minus_x, [2.0, 1.0, 0.0]);
+    assert_eq!(rule.one_plus_x, [0.0, 1.0, 2.0]);
+    assert_eq!(rule.barycentric_weights, [0.5, -1.0, 0.5]);
+
+    // The weights sum to 2^3001 / 3001.
+    let (alpha, beta) = (3000.0, 0.0);
+    let bounds = RuleError::Bounds { alpha, beta };
+    assert_eq!(gauss_jacobi_ends(4, alpha, beta, Ends::Left), Err(bounds));
+    let rule = gauss_jacobi_ends_log(4, alpha, beta, Ends::Left).unwrap();
+    assert!(rule.weights.is_empty());
+    assert!(rule.log_weights.iter().all(|w| w.is_finite()));
+
+    let npts = |npts, minimum| Err(RuleError::Npts { npts, minimum });
+    assert_eq!(gauss_jacobi_ends(0, 0.0, 0.0, Ends::None), npts(0, 1));
+    assert_eq!(gauss_jacobi_ends(1, 0.0, 0.0, Ends::Both), npts(1, 2));
+    assert_eq!(
+        gauss_jacobi_ends(usize::MAX, 0.0, 0.0, Ends::Right),
+        npts(usize::MAX, 1)
+    );
+    let alpha = -1.0;
+    assert_eq!(
+        gauss_jacobi_ends(4, alpha, 0.0, Ends::None),
+        Err(RuleError::Alpha { alpha })
+    );
+    assert!(matches!(
+        gauss_jacobi_ends(4, 0.0, f64::NAN, Ends::None),
+        Err(RuleError::Beta { .. })
+    ));
 }
 
 #[test]

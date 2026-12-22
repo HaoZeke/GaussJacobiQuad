@@ -4,13 +4,14 @@ version = "0.5.1"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-description = "Rust bindings for GaussJacobiQuad (Fortran Gauss–Jacobi quadrature via C ABI)"
+description = "Gauss-Jacobi, Gauss-Radau and Gauss-Lobatto quadrature: rules in Rust and bindings to the GaussJacobiQuad Fortran library"
 repository = "https://github.com/HaoZeke/GaussJacobiQuad"
 documentation = "https://docs.rs/gauss-jacobi-quad"
 readme = "README.md"
 keywords = ["quadrature", "gauss-jacobi", "numerical", "fortran", "ffi"]
 categories = ["science", "api-bindings", "mathematics"]
-exclude = ["/target"]
+# tests/rules.rs reads the reference data of the repository.
+exclude = ["/target", "/tests/rules.rs"]
 
 [dependencies]
 dlpk = { version = "0.4", optional = true }

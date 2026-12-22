@@ -7,12 +7,17 @@
 // GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 // -----------------------------------------------------------------------------
 // END_HEADER
-//! Safe Rust bindings to **GaussJacobiQuad** via the C ABI
-//! (`gauss_jacobi_rule_c` and `gauss_lobatto_rule_c` in `libgjp_cinterp`).
+//! Gauss-Jacobi quadrature: safe bindings to the **GaussJacobiQuad** Fortran
+//! library, and rules in Rust.
 //!
-//! The quadrature math stays in Fortran; this crate only marshals arrays and
-//! status codes. Build `libgjp_cinterp` with meson first, then point
-//! `GJP_CINTERP` at the `.so` (or install a `gjp_cinterp.pc`).
+//! - Feature `native` (default) calls the library through its C ABI,
+//!   `libgjp_cinterp`. The functions of this module, such as `gauss_jacobi`,
+//!   marshal arrays and status codes and offer every [`Method`] of the library.
+//!   Build `libgjp_cinterp` with meson first, then point `GJP_CINTERP` at the
+//!   `.so` (or install a `gjp_cinterp.pc`).
+//! - Feature `spectral` needs no other library. Its module `rules` has Gauss,
+//!   Radau and Lobatto rules and barycentric interpolation, and the functions
+//!   next to it are for Clenshaw-Curtis panels and exponential integrals.
 //!
 //! # Example
 //!
@@ -37,6 +42,17 @@ use std::ptr;
 #[cfg(feature = "dlpack")]
 pub use dlpk;
 
+mod rule;
+pub use rule::{Ends, JacobiRule, RuleError};
+
+#[cfg(feature = "spectral")]
+mod dd;
+#[cfg(feature = "spectral")]
+mod gst;
+#[cfg(feature = "spectral")]
+mod jacobi;
+#[cfg(feature = "spectral")]
+pub mod rules;
 #[cfg(feature = "spectral")]
 mod spectral;
 #[cfg(feature = "spectral")]
@@ -92,7 +108,7 @@ impl Status {
             Status::ErrAlpha => "alpha must be greater than -1",
             Status::ErrBeta => "beta must be greater than -1",
             Status::ErrMethod => {
-                "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|bogaert)"
+                "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert)"
             }
             Status::ErrBogaertAb => "bogaert requires alpha=beta=0 (Gauss-Legendre only)",
             Status::ErrBogaertN => "bogaert requires n >= 21",
@@ -134,7 +150,7 @@ pub enum Error {
     Nul(#[from] std::ffi::NulError),
 }
 
-/// Method selection for [`gauss_jacobi`].
+/// Method selection for `gauss_jacobi`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Method {
     /// `select_method_auto` policy (empty / `"auto"`).
@@ -146,6 +162,8 @@ pub enum Method {
     Algo665Dc,
     Sturm,
     Glr,
+    /// Fourth-order globally convergent iteration; every value is rounded once.
+    Gst,
     Bogaert,
 }
 
@@ -159,6 +177,7 @@ impl Method {
             Method::Algo665Dc => Some("algo665_dc"),
             Method::Sturm => Some("sturm"),
             Method::Glr => Some("glr"),
+            Method::Gst => Some("gst"),
             Method::Bogaert => Some("bogaert"),
         }
     }
@@ -181,6 +200,19 @@ extern "C" {
         x: *mut c_double,
         wts: *mut c_double,
         method: *const c_char,
+    ) -> c_int;
+
+    fn gauss_jacobi_ends_c(
+        npts: c_int,
+        alpha: c_double,
+        beta: c_double,
+        ends: c_int,
+        x: *mut c_double,
+        wts: *mut c_double,
+        one_minus_x: *mut c_double,
+        one_plus_x: *mut c_double,
+        log_wts: *mut c_double,
+        bary_wts: *mut c_double,
     ) -> c_int;
 
     fn gauss_jacobi_scale_c(
@@ -294,6 +326,84 @@ pub fn gauss_lobatto(npts: usize, method: Method) -> Result<(Vec<f64>, Vec<f64>)
         });
     }
     Ok((x, w))
+}
+
+/// Rule for the weight `(1-x)^alpha (1+x)^beta` with the chosen ends as nodes,
+/// by `gauss_jacobi_ends_c`.
+///
+/// `npts` counts the fixed nodes. The rule is exact for polynomials of degree
+/// `2 npts - 1`, less one for every fixed node. With the feature `spectral`,
+/// `rules::gauss_jacobi_ends` computes the same rule without the library.
+#[cfg(feature = "native")]
+pub fn gauss_jacobi_ends(
+    npts: usize,
+    alpha: f64,
+    beta: f64,
+    ends: Ends,
+) -> Result<JacobiRule, RuleError> {
+    native_ends(npts, alpha, beta, ends, true)
+}
+
+/// [`gauss_jacobi_ends`] for weights that may leave the range of `f64`:
+/// [`JacobiRule::weights`] is empty and [`JacobiRule::log_weights`] has them.
+#[cfg(feature = "native")]
+pub fn gauss_jacobi_ends_log(
+    npts: usize,
+    alpha: f64,
+    beta: f64,
+    ends: Ends,
+) -> Result<JacobiRule, RuleError> {
+    native_ends(npts, alpha, beta, ends, false)
+}
+
+#[cfg(feature = "native")]
+fn native_ends(
+    npts: usize,
+    alpha: f64,
+    beta: f64,
+    ends: Ends,
+    with_weights: bool,
+) -> Result<JacobiRule, RuleError> {
+    let minimum = ends.minimum();
+    let n = match c_int::try_from(npts) {
+        Ok(n) if npts >= minimum => n,
+        _ => return Err(RuleError::Npts { npts, minimum }),
+    };
+    let mut rule = JacobiRule {
+        nodes: vec![0.0; npts],
+        weights: vec![0.0; if with_weights { npts } else { 0 }],
+        one_minus_x: vec![0.0; npts],
+        one_plus_x: vec![0.0; npts],
+        log_weights: vec![0.0; npts],
+        barycentric_weights: vec![0.0; npts],
+    };
+    let weights = if with_weights {
+        rule.weights.as_mut_ptr()
+    } else {
+        ptr::null_mut()
+    };
+    // SAFETY: every pointer is null or has room for `npts` values.
+    let status = unsafe {
+        gauss_jacobi_ends_c(
+            n,
+            alpha,
+            beta,
+            ends as c_int,
+            rule.nodes.as_mut_ptr(),
+            weights,
+            rule.one_minus_x.as_mut_ptr(),
+            rule.one_plus_x.as_mut_ptr(),
+            rule.log_weights.as_mut_ptr(),
+            rule.barycentric_weights.as_mut_ptr(),
+        )
+    };
+    match Status::from(status) {
+        Status::Ok => Ok(rule),
+        Status::ErrNpts => Err(RuleError::Npts { npts, minimum }),
+        Status::ErrAlpha => Err(RuleError::Alpha { alpha }),
+        Status::ErrBeta => Err(RuleError::Beta { beta }),
+        _ => Err(RuleError::Bounds { alpha, beta }),
+    }
 }
 
 /// Force a method by raw C string (e.g. `"sturm_caf"` is rejected by C surface;
@@ -725,7 +835,7 @@ mod status_messages {
     fn method_and_bogaert_match_c_strings() {
         assert_eq!(
             Status::ErrMethod.message(),
-            "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|bogaert)"
+            "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert)"
         );
         assert_eq!(
             Status::ErrBogaertAb.message(),
