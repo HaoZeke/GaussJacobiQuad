@@ -27,8 +27,8 @@ tol = 1.0e-8_dp
 ! --- Auto policy strings ---
 legendre = "bogaert"
 if (num_images() > 1) legendre = "bogaert_caf"
-call check_policy(100, 0.0_dp, 0.0_dp, "gst")
-call check_policy(101, 0.0_dp, 0.0_dp, legendre)
+call check_policy(47, 0.0_dp, 0.0_dp, "gst")
+call check_policy(48, 0.0_dp, 0.0_dp, legendre)
 call check_policy(16, 0.5_dp, 12.0_dp, "gst")
 call check_policy(200, 0.5_dp, 0.5_dp, "gst")
 call check_policy(200, 0.0_dp, 1.0e-300_dp, "gst")

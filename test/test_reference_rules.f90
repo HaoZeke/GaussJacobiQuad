@@ -17,7 +17,7 @@
 !>
 !> - gst and rec round a double-double value whose error is far below an ulp, so
 !>   they return one of the two neighbours of the exact value: one spacing.
-!> - auto is gst, or bogaert for the Legendre weight above n = 100, whose expansion
+!> - auto is gst, or bogaert for the Legendre weight from n = 48 on, whose expansion
 !>   is a sum of a few binary64 terms: a relative error of 1e-15.
 !> - glr is gst up to n = 256. Above, a step has an error of a few eps of its
 !>   length and the steps sum to at most 1, so a node is within 4 eps. A weight
@@ -27,7 +27,7 @@
 !>   most that. The first component q of its unit eigenvector moves by that over
 !>   the distance to the nearest other node, and the weight is mu0 q**2.
 program test_reference_rules
-use GaussJacobiQuad, only: gauss_jacobi_rule
+use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
 use gjp_common, only: jacobi_zeroeth_moment
 use gjp_types, only: dp
 use reference_data, only: sample_t, load_samples, last_of_rule
@@ -100,9 +100,9 @@ pure integer function largest(method)
 end function largest
 
 !> Rules that auto takes from the expansion of Bogaert.
-pure logical function expansion(ref)
+logical function expansion(ref)
     type(sample_t), intent(in) :: ref
-    expansion = ref%n > 100 .and. max(abs(ref%alpha), abs(ref%beta)) <= 0.0_dp
+    expansion = index(select_method_auto(ref%n, ref%alpha, ref%beta), "bogaert") == 1
 end function expansion
 
 !> Largest error over its bound among the nodes and weights of one rule.
