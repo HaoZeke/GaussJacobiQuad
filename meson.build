@@ -154,6 +154,7 @@ _gjp_eft_sources = files(
 _gjp_kernel_sources = files(
   'src/gjp_images.f90',
   'src/gjp_gst.f90',
+  'src/gjp_ends.f90',
   'src/gjp_refine.f90',
   'src/gjp_rec.f90',
   'src/gjp_glr.f90',
@@ -165,6 +166,7 @@ _gjp_kernel_sources = files(
   'src/gjp_sturm.f90',
   'src/gjp_bogaert.f90',
   'src/gjp_auto.f90',
+  'src/gjp_methods.f90',
   'src/gjp_lobatto.f90',
   'src/gjp_caf.f90',
 )
@@ -419,9 +421,9 @@ if not _py_pkg
   )
   test('dd', test_dd)
 
-  # The rounded 60-digit rules of scripts/make_reference_rules.py.
+  # Both read the rounded 60-digit rules of scripts/make_reference_rules.py.
   _gjp_references = files('test/data/reference_rules.csv')
-  foreach _name, _limit : {'reference_rules': 180}
+  foreach _name, _limit : {'reference_rules': 180, 'rule_family': 60}
     _reference_test = executable('test_' + _name,
       sources: ['test/reference_data.f90', 'test/test_' + _name + '.f90'],
       include_directories: _gjp_mod_inc,

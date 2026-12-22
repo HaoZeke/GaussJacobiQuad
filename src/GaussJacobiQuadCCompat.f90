@@ -11,25 +11,24 @@
 !>
 !> Primary entry: =gauss_jacobi_rule_c= (status codes; empty/"auto" → policy).
 !> Status: 0 ok; 1 bad npts; 2 bad alpha; 3 bad beta; 4 unknown method;
-!>         5 bogaert non-Legendre; 6 bogaert n < 21; 7 bounds.
+!>         5 bogaert non-Legendre; 6 bogaert n < 21; 7 failed method or
+!>         non-finite result; 8 bad ends.
 !> Does not =error stop= on policy failures so C/Python can handle them.
 module GaussJacobiQuadCCompat
 use iso_c_binding, only: c_double, c_int, c_char, c_null_char
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use gjp_rec, only: gauss_jacobi_rec
 use gjp_gw, only: gauss_jacobi_gw
-use gjp_algo665, only: gauss_jacobi_algo665, gauss_jacobi_algo665_dc
-use gjp_sturm, only: gauss_jacobi_sturm
-use gjp_glr, only: gauss_jacobi_glr
-use gjp_bogaert, only: gauss_jacobi_bogaert, bogaert_min_n
-use gjp_auto, only: select_method_auto
+use gjp_algo665, only: gauss_jacobi_algo665
+use gjp_methods, only: run_method, resolve_method, serial_method, finite_status
 use gjp_lobatto, only: gauss_lobatto_rule
+use gjp_ends, only: gauss_jacobi_ends
 use gjp_types, only: dp, GJP_ERR_BOUNDS
 implicit none
 
 private
 public :: gauss_jacobi_rule_c
-public :: gjp_lobatto_f
+public :: gjp_lobatto_f, gjp_ends_f
 public :: gauss_jacobi_rec_c, gauss_jacobi_gw_c, gauss_jacobi_algo665_c
 public :: GJP_ERR_BOUNDS
 
@@ -44,6 +43,8 @@ integer(c_int), parameter, public :: GJP_ERR_BOGAERT_N = 6_c_int
 contains
 
 !> Single C entry. =method_c= is a NUL-terminated C string; empty or "auto" selects policy.
+!>
+!> A C caller has one image, so the *_caf names are unknown here.
 !>
 !> @param npts Number of nodes. Non-positive values return GJP_ERR_NPTS.
 !> @param alpha Jacobi parameter. Non-finite or <= -1 returns GJP_ERR_ALPHA.
@@ -60,9 +61,8 @@ function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status)
     character(kind=c_char), intent(in) :: method_c(*)
     integer(c_int) :: status
     character(len=:), allocatable :: m
-    integer :: i, nlen
+    integer :: st
 
-    status = GJP_OK
     if (npts <= 0) then
         status = GJP_ERR_NPTS
         return
@@ -76,27 +76,15 @@ function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status)
         return
     end if
 
-    nlen = 0
-    do i = 1, 64
-        if (method_c(i) == c_null_char) exit
-        nlen = nlen + 1
-    end do
-    if (nlen == 0) then
-        m = select_method_auto(int(npts), real(alpha, dp), real(beta, dp))
-    else
-        allocate (character(len=nlen) :: m)
-        do i = 1, nlen
-            m(i:i) = method_c(i)
-        end do
-        if (trim(m) == "auto" .or. len_trim(m) == 0) then
-            deallocate (m)
-            m = select_method_auto(int(npts), real(alpha, dp), real(beta, dp))
-        else
-            m = trim(m)
-        end if
+    m = name_from_c(method_c)
+    if (serial_method(m) /= m) then
+        status = GJP_ERR_METHOD
+        return
     end if
-
-    status = dispatch_method(int(npts), real(alpha, dp), real(beta, dp), x, wts, m)
+    m = serial_method(resolve_method(m, int(npts), real(alpha, dp), real(beta, dp)))
+    call run_method(m, int(npts), real(alpha, dp), real(beta, dp), x, wts, st)
+    if (st == 0) st = finite_status(x, wts)
+    status = int(st, c_int)
 end function gauss_jacobi_rule_c
 
 !> Gauss-Lobatto-Legendre C ABI. method_code is a NUL-terminated method name.
@@ -112,70 +100,44 @@ function gjp_lobatto_f(npts, method_code, x, wts) result(status) &
     character(kind=c_char), intent(in) :: method_code(*)
     real(c_double), intent(out) :: x(npts), wts(npts)
     integer(c_int) :: status
-    character(len=:), allocatable :: m
-    integer :: i, nlen, st
+    integer :: st
 
     if (npts < 2_c_int) then
         status = GJP_ERR_NPTS
         return
     end if
-
-    nlen = 0
-    do i = 1, 64
-        if (method_code(i) == c_null_char) exit
-        nlen = nlen + 1
-    end do
-    if (nlen == 0) then
-        call gauss_lobatto_rule(int(npts), x, wts, ierr=st)
-    else
-        allocate (character(len=nlen) :: m)
-        do i = 1, nlen
-            m(i:i) = method_code(i)
-        end do
-        call gauss_lobatto_rule(int(npts), x, wts, method=m, ierr=st)
-    end if
+    call gauss_lobatto_rule(int(npts), x, wts, method=name_from_c(method_code), ierr=st)
     status = int(st, c_int)
 end function gjp_lobatto_f
 
-integer(c_int) function dispatch_method(npts, alpha, beta, x, wts, method) result(status)
-    integer, intent(in) :: npts
-    real(dp), intent(in) :: alpha, beta
-    real(c_double), intent(out) :: x(npts), wts(npts)
-    character(len=*), intent(in) :: method
+!> Fortran string from a NUL-terminated one of at most 64 characters.
+function name_from_c(text) result(name)
+    character(kind=c_char), intent(in) :: text(*)
+    character(len=:), allocatable :: name
+    integer :: i
+    name = ""
+    do i = 1, 64
+        if (text(i) == c_null_char) exit
+        name = name//text(i)
+    end do
+end function name_from_c
 
-    status = GJP_OK
-    select case (trim(method))
-    case ("rec")
-        call gauss_jacobi_rec(npts, alpha, beta, x, wts)
-    case ("gw")
-        call gauss_jacobi_gw(npts, alpha, beta, x, wts)
-    case ("algo665")
-        call gauss_jacobi_algo665(npts, alpha, beta, x, wts)
-    case ("algo665_dc")
-        call gauss_jacobi_algo665_dc(npts, alpha, beta, x, wts, use_caf=.false.)
-    case ("sturm")
-        call gauss_jacobi_sturm(npts, alpha, beta, x, wts)
-    case ("glr")
-        call gauss_jacobi_glr(npts, alpha, beta, x, wts)
-    case ("bogaert")
-        if (abs(alpha) > 0.0_dp .or. abs(beta) > 0.0_dp) then
-            status = GJP_ERR_BOGAERT_AB
-            return
-        end if
-        if (npts < bogaert_min_n) then
-            status = GJP_ERR_BOGAERT_N
-            return
-        end if
-        call gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
-    case default
-        status = GJP_ERR_METHOD
-        return
-    end select
-    if (.not. all(ieee_is_finite(x)) .or. .not. all(ieee_is_finite(wts))) then
-        status = GJP_ERR_BOUNDS
-        return
-    end if
-end function dispatch_method
+!> Rule with chosen fixed ends. An array the C caller passes as NULL is absent
+!> and is not computed. Arguments and status are those of gauss_jacobi_ends.
+function gjp_ends_f(npts, alpha, beta, ends, x, wts, one_minus_x, one_plus_x, log_wts, &
+                    bary_wts) result(status) bind(C, name="gjp_ends_f")
+    integer(c_int), intent(in), value :: npts, ends
+    real(c_double), intent(in), value :: alpha, beta
+    real(c_double), intent(out), optional :: x(npts), wts(npts)
+    real(c_double), intent(out), optional :: one_minus_x(npts), one_plus_x(npts)
+    real(c_double), intent(out), optional :: log_wts(npts), bary_wts(npts)
+    integer(c_int) :: status
+    integer :: st
+
+    call gauss_jacobi_ends(int(npts), real(alpha, dp), real(beta, dp), int(ends), st, x, wts, &
+                           one_minus_x, one_plus_x, log_wts, bary_wts)
+    status = int(st, c_int)
+end function gjp_ends_f
 
 subroutine gauss_jacobi_rec_c(npts, alpha, beta, x, wts) bind(C, name="gauss_jacobi_rec_c")
     integer(c_int), intent(in) :: npts

@@ -17,7 +17,7 @@ implicit none
 integer :: me, n, i
 real(dp) :: alpha, beta, tol, max_dx, max_dw, mu0, wsum
 real(dp), allocatable :: x(:), w(:), xref(:), wref(:)
-character(len=:), allocatable :: mauto, m
+character(len=:), allocatable :: legendre, m
 logical :: ok
 
 me = this_image()
@@ -25,21 +25,16 @@ ok = .true.
 tol = 1.0e-8_dp
 
 ! --- Auto policy strings ---
-mauto = select_method_auto(64, 0.0_dp, 0.0_dp)
-if (mauto /= "bogaert") then
-    if (me == 1) print*,"FAIL auto Legendre large expected bogaert got ", mauto
-    ok = .false.
-end if
-mauto = select_method_auto(16, 0.5_dp, 12.0_dp)
-if (mauto /= "algo665") then
-    if (me == 1) print*,"FAIL auto high-beta small-n expected algo665 got ", mauto
-    ok = .false.
-end if
-mauto = select_method_auto(200, 0.5_dp, 0.5_dp)
-if (mauto /= "rec") then
-    if (me == 1) print*,"FAIL auto large mild expected rec got ", mauto
-    ok = .false.
-end if
+legendre = "bogaert"
+if (num_images() > 1) legendre = "bogaert_caf"
+call check_policy(100, 0.0_dp, 0.0_dp, "gst")
+call check_policy(101, 0.0_dp, 0.0_dp, legendre)
+call check_policy(16, 0.5_dp, 12.0_dp, "gst")
+call check_policy(200, 0.5_dp, 0.5_dp, "gst")
+call check_policy(200, 0.0_dp, 1.0e-300_dp, "gst")
+call check_policy(5, 1.0e60_dp, 0.0_dp, "gst")
+call check_policy(5, 2.0e60_dp, 0.0_dp, "algo665")
+call check_policy(5, 0.0_dp, 2.0e60_dp, "algo665")
 
 ! --- Bogaert vs algo665 (Legendre n=32) ---
 n = 32
@@ -88,10 +83,10 @@ end if
 deallocate (x, w, xref, wref)
 
 ! --- Auto entry (omit method) two regimes ---
-n = 48
+n = 148
 allocate (x(n), w(n), xref(n), wref(n))
-call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, x, w) ! auto -> bogaert
-call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, xref, wref, "bogaert")
+call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, x, w)
+call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, xref, wref, legendre)
 max_dx = maxval(abs(x - xref))
 if (me == 1) print '(A,ES12.5,A,A)', "auto Legendre vs forced bogaert max|dx|=", max_dx, &
     " method=", select_method_auto(n, 0.0_dp, 0.0_dp)
@@ -146,6 +141,19 @@ if (me == 1) print*,"test_auto_glr_bogaert PASSED"
 sync all
 
 contains
+
+subroutine check_policy(npts, a, b, expected)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: a, b
+    character(len=*), intent(in) :: expected
+    character(len=:), allocatable :: got
+    got = select_method_auto(npts, a, b)
+    if (got == expected) return
+    if (me == 1) print '(A,I0,2ES10.2,4A)', "FAIL auto ", npts, a, b, " expected ", expected, &
+        " got ", got
+    ok = .false.
+end subroutine check_policy
+
 logical function finite_dp(z)
     real(dp), intent(in) :: z
     finite_dp = (z == z) .and. (abs(z) < huge(z))

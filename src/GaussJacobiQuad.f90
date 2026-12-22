@@ -9,15 +9,13 @@
 ! END_HEADER
 !> @brief Overall driver for Gauss-Jacobi quadrature with multi-algorithm dispatch.
 module GaussJacobiQuad
-use gjp_rec, only: gauss_jacobi_rec, gauss_jacobi_rec_caf
-use gjp_gw, only: gauss_jacobi_gw
-use gjp_algo665, only: gauss_jacobi_algo665, gauss_jacobi_algo665_dc
-use gjp_sturm, only: gauss_jacobi_sturm, gauss_jacobi_sturm_caf
-use gjp_bogaert, only: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf
-use gjp_glr, only: gauss_jacobi_glr, gauss_jacobi_glr_caf
+use gjp_methods, only: run_method, finite_status, GJP_ERR_METHOD, GJP_ERR_BOGAERT_AB, &
+                       GJP_ERR_BOGAERT_N
 use gjp_caf, only: gauss_jacobi_batch_caf
 use gjp_auto, only: select_method_auto
 use gjp_lobatto, only: gauss_lobatto_rule, gauss_lobatto
+use gjp_ends, only: gauss_jacobi_ends, gauss_radau_rule, GJP_ENDS_NONE, GJP_ENDS_LEFT, &
+                    GJP_ENDS_RIGHT, GJP_ENDS_BOTH, GJP_ERR_ENDS
 use gjp_types, only: dp, GJP_ERR_BOUNDS
 use iso_c_binding, only: c_double, c_int
 use, intrinsic :: iso_fortran_env, only: int64
@@ -29,6 +27,8 @@ private :: gjp_version_string
 public :: gauss_jacobi, gauss_jacobi_rule, gauss_jacobi_batch_caf
 public :: select_method_auto, gauss_jacobi_scale
 public :: gauss_lobatto_rule, gauss_lobatto
+public :: gauss_jacobi_ends, gauss_radau_rule
+public :: GJP_ENDS_NONE, GJP_ENDS_LEFT, GJP_ENDS_RIGHT, GJP_ENDS_BOTH, GJP_ERR_ENDS
 public :: gjp_scale_f
 private :: scale_interval, affine_image, c_fma, eft_two_sum, eft_two_prod, extract_dd_factor
 private :: aff_from_double, aff_uadd, aff_usub, aff_ucmp, aff_sadd, aff_smul
@@ -79,60 +79,60 @@ end subroutine gauss_jacobi
 !> @param beta Jacobi parameter. Must be finite and greater than -1.
 !> @param x Nodes on [-1, 1], length npts.
 !> @param wts Weights, length npts.
-!> @param method Optional. If absent, empty, or "auto", uses select_method_auto
-!>        (CAF names when num_images()>1). Forced names include *_caf variants.
-subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method)
+!> @param method Optional. If absent, empty, or "auto", uses select_method_auto.
+!>        Forced names include *_caf variants.
+!> @param ierr Optional status. 0 on success, 1 for npts, 2 for alpha, 3 for beta,
+!>        4 for an unknown method, 5 for bogaert with a nonzero parameter, 6 for
+!>        bogaert below 21 nodes, 7 when the method fails or a node or weight is
+!>        not finite. If absent, a wrong argument or a failed method stops the
+!>        program, and a weight that overflows is returned as +Inf.
+subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method, ierr)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
     character(len=*), intent(in), optional :: method
+    integer, intent(out), optional :: ierr
     character(len=:), allocatable :: m
+    integer :: st
 
-    if (npts <= 0) error stop "Number of points must be positive"
-    if (.not. ieee_is_finite(alpha) .or. alpha <= -1.0_dp) error stop "alpha must be greater than -1"
-    if (.not. ieee_is_finite(beta) .or. beta <= -1.0_dp) error stop "beta must be greater than -1"
-
-    if (present(method)) then
-        if (len_trim(method) == 0 .or. trim(method) == "auto") then
-            m = select_method_auto(npts, alpha, beta)
-        else
-            m = trim(method)
-        end if
+    m = "auto"
+    if (present(method)) m = trim(method)
+    if (npts <= 0) then
+        st = 1
+    else if (.not. ieee_is_finite(alpha) .or. alpha <= -1.0_dp) then
+        st = 2
+    else if (.not. ieee_is_finite(beta) .or. beta <= -1.0_dp) then
+        st = 3
     else
-        m = select_method_auto(npts, alpha, beta)
+        call run_method(m, npts, alpha, beta, x, wts, st)
+    end if
+    if (present(ierr)) then
+        if (st == 0) st = finite_status(x, wts)
+        ierr = st
+        return
     end if
 
-    select case (m)
-    case ("rec")
-        call gauss_jacobi_rec(npts, alpha, beta, x, wts)
-    case ("rec_caf")
-        call gauss_jacobi_rec_caf(npts, alpha, beta, x, wts)
-    case ("gw", "gw_caf")
-        call gauss_jacobi_gw(npts, alpha, beta, x, wts)
-    case ("algo665", "algo665_caf")
-        call gauss_jacobi_algo665(npts, alpha, beta, x, wts)
-    case ("algo665_dc")
-        call gauss_jacobi_algo665_dc(npts, alpha, beta, x, wts, use_caf=.false.)
-    case ("algo665_dc_caf")
-        call gauss_jacobi_algo665_dc(npts, alpha, beta, x, wts, use_caf=.true.)
-    case ("sturm")
-        call gauss_jacobi_sturm(npts, alpha, beta, x, wts)
-    case ("sturm_caf")
-        call gauss_jacobi_sturm_caf(npts, alpha, beta, x, wts)
-    case ("glr")
-        call gauss_jacobi_glr(npts, alpha, beta, x, wts)
-    case ("glr_caf")
-        call gauss_jacobi_glr_caf(npts, alpha, beta, x, wts)
-    case ("bogaert")
-        call gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
-    case ("bogaert_caf")
-        call gauss_jacobi_bogaert_caf(npts, alpha, beta, x, wts)
-    case default
+    select case (st)
+    case (0)
+        return
+    case (1)
+        error stop "Number of points must be positive"
+    case (2)
+        error stop "alpha must be greater than -1"
+    case (3)
+        error stop "beta must be greater than -1"
+    case (GJP_ERR_METHOD)
         print*,"Error: Unknown method:", m
         print*,"Supported: auto, rec, rec_caf, gw, algo665, algo665_dc, algo665_dc_caf,"
-        print*,"           sturm, sturm_caf, glr, glr_caf, bogaert, bogaert_caf"
+        print*,"           sturm, sturm_caf, glr, glr_caf, gst, bogaert, bogaert_caf"
         error stop
+    case (GJP_ERR_BOGAERT_AB)
+        error stop "bogaert: requires alpha=beta=0 (Gauss-Legendre only)"
+    case (GJP_ERR_BOGAERT_N)
+        error stop "bogaert: requires n >= 21 for double-precision asymptotics"
+    case default
+        error stop "the quadrature method failed"
     end select
 end subroutine gauss_jacobi_rule
 

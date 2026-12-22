@@ -9,85 +9,44 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!> Empirical Pareto-optimal policy calibrated from paired x86_64 timing + 35-digit
-!> mpmath accuracy sweeps (`scripts/bench_dispatch_sweep.py` +
-!> `scripts/pysr_dispatch_fit.py`, 91.8% oracle match, 1.018x mean regret).
-!> When num_images() > 1 the CAF-capable names are preferred so multi-image
-!> runs actually partition work.
+!>  1. alpha = beta = 0 and n > 100       -> bogaert, bogaert_caf on several images
+!>  2. alpha or beta above 1e60           -> algo665
+!>  3. everything else                    -> gst
 !>
-!> Single-image:
-!>  1. alpha=beta=0 and n >= 21                   -> bogaert    (O(n) asymptotic)
-!>  2. abmax >= 12 and n < 25                     -> algo665    (small-n high-ab safety)
-!>  3. n >= max(25, 575 - 26.66 * abmax)          -> glr        (O(n) Taylor march)
-!>  4. n >= 8                                     -> rec        (SIMD Halley)
-!>  5. else (n < 8)                               -> algo665
-!>
-!> Multi-image: same regimes with *_caf where available
-!>  (bogaert_caf, rec_caf, glr_caf, sturm_caf).
+!> gst rounds every node and weight from double-double values at O(n) cost, for
+!> any parameters up to its limit, so no table of crossover points between less
+!> accurate kernels is needed. bogaert has no iteration: it costs less than a
+!> tenth of that and is off by a few ulp. 100 is the order above which its author
+!> uses the expansion (Bogaert, SIAM J. Sci. Comput. 36, 2014, A1008,
+!> doi:10.1137/140954969). Past the limit of the double-double recurrence only the
+!> matrix methods are left.
 module gjp_auto
 use gjp_types, only: dp
-use gjp_bogaert, only: bogaert_min_n
+use gjp_dd, only: jacobi_max_parameter
 implicit none
 
 private
-public :: select_method_auto, method_is_legendre_only
+public :: select_method_auto
 
-real(dp), parameter :: ab_small_n_thresh = 12.0_dp
-real(dp), parameter :: n_glr_base = 575.0_dp
-real(dp), parameter :: n_glr_slope = -26.66_dp
-integer, parameter :: n_glr_min = 25
-integer, parameter :: n_rec_min = 8
+!> Orders above this one go to the expansion of Bogaert when alpha = beta = 0.
+integer, parameter :: legendre_expansion_n = 100
 
 contains
 
-!> Return a deferred-length method string for auto policy.
+!> Name of the method the policy takes for a rule.
 function select_method_auto(npts, alpha, beta) result(method)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     character(len=:), allocatable :: method
-    real(dp) :: abmax, glr_cut
-    logical :: multi
 
-    abmax = max(abs(alpha), abs(beta))
-    multi = (num_images() > 1)
-    glr_cut = max(real(n_glr_min, dp), n_glr_base + n_glr_slope * abmax)
-
-    if (abs(alpha) == 0.0_dp .and. abs(beta) == 0.0_dp .and. npts >= bogaert_min_n) then
-        if (multi) then
-            method = "bogaert_caf"
-        else
-            method = "bogaert"
-        end if
-    else if (abmax >= ab_small_n_thresh .and. npts < n_glr_min) then
-        if (multi) then
-            method = "sturm_caf"
-        else
-            method = "algo665"
-        end if
-    else if (real(npts, dp) >= glr_cut) then
-        if (multi) then
-            method = "glr_caf"
-        else
-            method = "glr"
-        end if
-    else if (npts >= n_rec_min) then
-        if (multi) then
-            method = "rec_caf"
-        else
-            method = "rec"
-        end if
+    if (max(abs(alpha), abs(beta)) <= 0.0_dp .and. npts > legendre_expansion_n) then
+        method = "bogaert"
+        if (num_images() > 1) method = "bogaert_caf"
+    else if (max(alpha, beta) > jacobi_max_parameter) then
+        method = "algo665"
     else
-        if (multi) then
-            method = "sturm_caf"
-        else
-            method = "algo665"
-        end if
+        method = "gst"
     end if
 end function select_method_auto
-
-logical function method_is_legendre_only(method) result(leg)
-    character(len=*), intent(in) :: method
-    leg = (trim(method) == "bogaert" .or. trim(method) == "bogaert_caf")
-end function method_is_legendre_only
 
 end module gjp_auto

@@ -15,14 +15,13 @@
 !>
 !> The bounds, with eps = 2**-52:
 !>
-!> - rec rounds a double-double value whose error is far below an ulp, so it
-!>   returns one of the two neighbours of the exact value: one spacing.
-!> - bogaert is a sum of a few binary64 terms for the Legendre weight: a relative
-!>   error of 1e-15 above n = 100.
-!> - glr refines every node like rec up to n = 256. Above, a step has an error of
-!>   a few eps of its length and the steps sum to at most 1, so a node is within
-!>   4 eps. A weight takes one factor per step, each with an error of a few eps:
-!>   8 n eps.
+!> - gst and rec round a double-double value whose error is far below an ulp, so
+!>   they return one of the two neighbours of the exact value: one spacing.
+!> - auto is gst, or bogaert for the Legendre weight above n = 100, whose expansion
+!>   is a sum of a few binary64 terms: a relative error of 1e-15.
+!> - glr is gst up to n = 256. Above, a step has an error of a few eps of its
+!>   length and the steps sum to at most 1, so a node is within 4 eps. A weight
+!>   takes one factor per step, each with an error of a few eps: 8 n eps.
 !> - gw, algo665, algo665_dc and sturm solve exactly a matrix within n eps norm(T)
 !>   of the Jacobi matrix T, whose norm is the largest abs(x). A node moves by at
 !>   most that. The first component q of its unit eigenvector moves by that over
@@ -49,8 +48,9 @@ if (named) then
         call get_command_argument(i + 1, methods(i))
     end do
 else
-    methods = [character(len=16) :: "rec", "rec_caf", "glr", "glr_caf", "sturm", "sturm_caf", &
-               "algo665", "algo665_dc", "algo665_dc_caf", "gw", "bogaert", "bogaert_caf"]
+    methods = [character(len=16) :: "gst", "auto", "rec", "rec_caf", "glr", "glr_caf", "sturm", &
+               "sturm_caf", "algo665", "algo665_dc", "algo665_dc_caf", "gw", "bogaert", &
+               "bogaert_caf"]
 end if
 
 failed = 0
@@ -90,7 +90,7 @@ end function applies
 pure integer function largest(method)
     character(len=*), intent(in) :: method
     select case (method)
-    case ("glr", "glr_caf", "bogaert", "bogaert_caf")
+    case ("gst", "auto", "glr", "glr_caf", "bogaert", "bogaert_caf")
         largest = huge(largest)
     case ("gw") ! n**3
         largest = 600
@@ -99,7 +99,7 @@ pure integer function largest(method)
     end select
 end function largest
 
-!> Rules for which the expansion of Bogaert is checked.
+!> Rules that auto takes from the expansion of Bogaert.
 pure logical function expansion(ref)
     type(sample_t), intent(in) :: ref
     expansion = ref%n > 100 .and. max(abs(ref%alpha), abs(ref%beta)) <= 0.0_dp
@@ -148,9 +148,9 @@ subroutine bounds(method, ref, x, tol_x, tol_w)
     name = method
     if (index(name, "_caf") > 0) name = name(:index(name, "_caf") - 1)
     select case (name)
-    case ("rec")
+    case ("gst", "rec")
         return
-    case ("bogaert")
+    case ("auto", "bogaert")
         if (expansion(ref)) then
             tol_x = 1.0e-15_dp * abs(ref%x)
             tol_w = 1.0e-15_dp * ref%weight
