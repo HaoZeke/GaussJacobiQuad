@@ -6,6 +6,9 @@ on:
     paths: ["crates/**", "src/**", "interfaces/CInterface/**", "test/data/**", "meson.build", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   spectral:
     runs-on: ubuntu-latest
