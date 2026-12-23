@@ -37,8 +37,6 @@ extern int gjp_scale_f(int npts, double alpha, double beta, double a, double b, 
 int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts,
                         const char *method) {
     const char *m = (method == NULL) ? "" : method;
-    int st;
-    int i;
     if (npts <= 0)
         return GJP_ERR_NPTS;
     /* npts > 0 with a null buffer would segfault inside Fortran. */
@@ -48,14 +46,7 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
         return GJP_ERR_ALPHA;
     if (!isfinite(beta) || beta <= -1.0)
         return GJP_ERR_BETA;
-    st = gjp_rule_f(npts, alpha, beta, x, wts, m);
-    if (st != GJP_OK)
-        return st;
-    for (i = 0; i < npts; ++i) {
-        if (!isfinite(x[i]) || !isfinite(wts[i]))
-            return GJP_ERR_BOUNDS;
-    }
-    return GJP_OK;
+    return gjp_rule_f(npts, alpha, beta, x, wts, m);
 }
 
 /* Names accepted by gauss_jacobi_rule_c. CAF names stay on the Fortran facade. */

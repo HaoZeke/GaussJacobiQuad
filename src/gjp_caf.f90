@@ -14,7 +14,7 @@
 module gjp_caf
 use gjp_types, only: dp
 use gjp_images, only: caf_root_owner, caf_owns_index, caf_share
-use gjp_methods, only: run_method, resolve_method, serial_method, GJP_ERR_METHOD
+use gjp_methods, only: run_method, resolve_method, serial_method, method_len, GJP_ERR_METHOD
 implicit none
 
 private
@@ -38,7 +38,7 @@ subroutine gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, method, 
     real(dp), intent(out) :: xs(npts, nbatch), wts(npts, nbatch)
     character(len=*), intent(in) :: method
     integer, intent(out), optional :: ierr
-    character(len=:), allocatable :: kernel
+    character(len=method_len) :: kernel
     integer :: i, st
     logical :: ok
 

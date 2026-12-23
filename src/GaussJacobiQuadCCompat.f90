@@ -20,7 +20,7 @@ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use gjp_rec, only: gauss_jacobi_rec
 use gjp_gw, only: gauss_jacobi_gw
 use gjp_algo665, only: gauss_jacobi_algo665
-use gjp_methods, only: run_method, resolve_method, serial_method, finite_status
+use gjp_methods, only: run_method, resolve_method, serial_method, finite_status, method_len
 use gjp_lobatto, only: gauss_lobatto_rule
 use gjp_ends, only: gauss_jacobi_ends
 use gjp_types, only: dp, GJP_ERR_BOUNDS
@@ -60,7 +60,7 @@ function gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method_c) result(status)
     real(c_double), intent(out) :: x(npts), wts(npts)
     character(kind=c_char), intent(in) :: method_c(*)
     integer(c_int) :: status
-    character(len=:), allocatable :: m
+    character(len=method_len) :: m
     integer :: st
 
     if (npts <= 0) then
@@ -110,15 +110,21 @@ function gjp_lobatto_f(npts, method_code, x, wts) result(status) &
     status = int(st, c_int)
 end function gjp_lobatto_f
 
-!> Fortran string from a NUL-terminated one of at most 64 characters.
-function name_from_c(text) result(name)
+!> Method name from a NUL-terminated string, of which at most 64 characters are
+!> read. A name that does not fit is no method and becomes "?".
+pure function name_from_c(text) result(name)
     character(kind=c_char), intent(in) :: text(*)
-    character(len=:), allocatable :: name
+    character(len=method_len) :: name
     integer :: i
     name = ""
     do i = 1, 64
         if (text(i) == c_null_char) exit
-        name = name//text(i)
+        if (i <= method_len) then
+            name(i:i) = text(i)
+        else if (text(i) /= " ") then
+            name = "?"
+            exit
+        end if
     end do
 end function name_from_c
 

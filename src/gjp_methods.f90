@@ -20,11 +20,11 @@ use gjp_sturm, only: gauss_jacobi_sturm, gauss_jacobi_sturm_caf
 use gjp_glr, only: gauss_jacobi_glr, gauss_jacobi_glr_caf
 use gjp_gst, only: gauss_jacobi_gst
 use gjp_bogaert, only: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf, bogaert_min_n
-use gjp_auto, only: select_method_auto
+use gjp_auto, only: auto_method, method_len
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 implicit none
 private
-public :: run_method, resolve_method, serial_method, finite_status
+public :: run_method, resolve_method, serial_method, finite_status, method_len
 
 ! Shared with the C enum.
 integer, parameter, public :: GJP_ERR_METHOD = 4
@@ -34,26 +34,35 @@ integer, parameter, public :: GJP_ERR_BOGAERT_N = 6
 contains
 
 !> Name of the method to run: a blank name and "auto" ask the policy.
-function resolve_method(method, npts, alpha, beta) result(name)
+pure function resolve_method(method, npts, alpha, beta) result(name)
     character(len=*), intent(in) :: method
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
-    character(len=:), allocatable :: name
-    name = trim(method)
-    if (name == "" .or. name == "auto") name = select_method_auto(npts, alpha, beta)
+    character(len=method_len) :: name
+    name = short_name(method)
+    if (name == "" .or. name == "auto") name = auto_method(npts, alpha, beta)
 end function resolve_method
 
 !> The name without the suffix that divides a rule between images.
 pure function serial_method(method) result(name)
     character(len=*), intent(in) :: method
-    character(len=:), allocatable :: name
+    character(len=method_len) :: name
     integer :: n
-    name = trim(method)
-    n = len(name)
+    name = short_name(method)
+    n = len_trim(name)
     if (n > 4) then
-        if (name(n - 3:) == "_caf") name = name(:n - 4)
+        if (name(n - 3:n) == "_caf") name(n - 3:n) = ""
     end if
 end function serial_method
+
+!> The name in method_len characters. A name that does not fit is no method and
+!> becomes "?".
+pure function short_name(method) result(name)
+    character(len=*), intent(in) :: method
+    character(len=method_len) :: name
+    name = method
+    if (len_trim(method) > method_len) name = "?"
+end function short_name
 
 !> Nodes and weights by the kernel of that name; blank and "auto" are resolved.
 !>
@@ -69,7 +78,7 @@ subroutine run_method(method, npts, alpha, beta, x, wts, ierr)
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
     integer, intent(out) :: ierr
-    character(len=:), allocatable :: name
+    character(len=method_len) :: name
 
     name = resolve_method(method, npts, alpha, beta)
     ierr = 0

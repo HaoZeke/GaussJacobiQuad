@@ -243,6 +243,8 @@ subroutine check_status()
     call expect(rule_status(20, 0.0_dp, 0.0_dp, "bogaert") == 6, "rule: bogaert below 21")
     call expect(rule_status(2, 0.0_dp, 1.0e9_dp, "gst") == 7, "rule: overflow")
     call expect(rule_status(2, 0.0_dp, 0.0_dp, "") == 0, "rule: blank method")
+    call expect(rule_status(2, 0.0_dp, 0.0_dp, "gst                 ") == 0, "rule: padded name")
+    call expect(rule_status(2, 0.0_dp, 0.0_dp, "gst                 x") == 4, "rule: long name")
 
     call gauss_lobatto_rule(1, x(:1), w(:1), ierr=st)
     call expect(st == 1, "Lobatto: one node")

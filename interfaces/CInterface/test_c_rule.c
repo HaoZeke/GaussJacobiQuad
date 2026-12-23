@@ -338,6 +338,30 @@ int main(void) {
             rc = 1;
         }
     }
+    /* A name behind which only blanks stand is that name. One that is no method,
+       also a long one that begins like a method, leaves the arrays alone. */
+    {
+        static const char *const bad[] = {"no-such-method", "rec_caf", "x",
+                                          "algo665_dc_or_a_longer_name", "auto                x"};
+        double x[5] = {1.0, 2.0, 3.0, 4.0, 5.0}, w[5] = {6.0, 7.0, 8.0, 9.0, 10.0};
+        double xc[5], wc[5];
+        size_t k;
+        memcpy(xc, x, sizeof x);
+        memcpy(wc, w, sizeof w);
+        for (k = 0; k < sizeof bad / sizeof bad[0]; ++k) {
+            int st = gauss_jacobi_rule_c(5, 0.5, 0.0, x, w, bad[k]);
+            if (st != GJP_ERR_METHOD || memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+                fprintf(stderr, "FAIL method \"%s\" st=%d\n", bad[k], st);
+                rc = 1;
+            }
+        }
+        if (gauss_jacobi_rule_c(5, 0.5, 0.0, x, w, "rec") != GJP_OK ||
+            gauss_jacobi_rule_c(5, 0.5, 0.0, xc, wc, "rec                    ") != GJP_OK ||
+            memcmp(x, xc, sizeof x) || memcmp(w, wc, sizeof w)) {
+            fprintf(stderr, "FAIL method padded with blanks\n");
+            rc = 1;
+        }
+    }
     /* scaled rule: ∫_0^3 (3-t) t^2 * t^3 dt = 729/14 */
     {
         enum { n = 8 };

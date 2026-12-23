@@ -26,7 +26,11 @@ use gjp_dd, only: jacobi_max_parameter
 implicit none
 
 private
-public :: select_method_auto
+public :: select_method_auto, auto_method
+
+!> Room for every method name. Names of this length need no allocation, which
+!> would show in the cost of a stored or a small rule.
+integer, parameter, public :: method_len = 16
 
 contains
 
@@ -35,6 +39,14 @@ function select_method_auto(npts, alpha, beta) result(method)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     character(len=:), allocatable :: method
+    method = trim(auto_method(npts, alpha, beta))
+end function select_method_auto
+
+!> The same name, padded with blanks to method_len characters.
+pure function auto_method(npts, alpha, beta) result(method)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta
+    character(len=method_len) :: method
 
     if (max(abs(alpha), abs(beta)) <= 0.0_dp .and. npts >= bogaert_min_n) then
         method = "bogaert"
@@ -44,6 +56,6 @@ function select_method_auto(npts, alpha, beta) result(method)
     else
         method = "gst"
     end if
-end function select_method_auto
+end function auto_method
 
 end module gjp_auto
