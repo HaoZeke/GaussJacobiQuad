@@ -51,8 +51,15 @@ Workflow `.github/workflows/caf_multiimage.yml`:
 3. Builds GaussJacobiQuad with `-fcoarray=lib` + OpenCoarrays link flags
 4. Runs `fpm test` and a short `cafrun -n 2` / `cafrun -n 4` bench correctness pass
 
-Optional GHCR publish (on `main` when `docker/caf/**` changes) uses
-`docker/caf#oci` and `docker push ghcr.io/haozeke/gaussjacobiquad-caf`.
+On `main` the workflow also pushes the image to
+`ghcr.io/haozeke/gaussjacobiquad-caf` under the tag `sha-<commit>`, the first
+seven digits of the commit. The summary of the run has the digest to pull it by:
+
+```bash
+docker pull ghcr.io/haozeke/gaussjacobiquad-caf@sha256:<digest>
+```
+
+No tag follows `main`: `latest` in the registry is the image of 0.5.1.
 
 ## Why this layout
 
