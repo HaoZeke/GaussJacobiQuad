@@ -63,7 +63,8 @@ What the other published methods give, and what is used of them:
   such expansions for large =n= and the iteration elsewhere. Here the iteration covers
   the whole range, because its error does not depend on =n= or the exponents.
 - *Glaser, Liu and Rokhlin (2007)*: =glr= marches in =float64=. A weight takes one
-  rounded factor per step, and the relative error grows with =n=.
+  rounded factor per step, and the relative error grows with =n=. With 50000 nodes or
+  more it also takes longer than =gst=.
 
 The published iteration sums its Taylor series in working precision, and the weights
 lose accuracy slowly as =n= grows. Here the coefficients of the series, the last
