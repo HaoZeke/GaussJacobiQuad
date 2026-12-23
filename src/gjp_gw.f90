@@ -9,13 +9,16 @@
 ! END_HEADER
 !> @brief Module for computing Gauss-Jacobi quadrature nodes and weights using the Golub-Welsch (GW) method
 !> @details The implementation is based on the Golub-Welsch method as used in chebfun (https://chebfun.org) and references:
-!>   [1] G. H. Golub and J. A. Welsch, "Calculation of Gauss quadrature
+!>   [1] G. H. Golub and J. H. Welsch, "Calculation of Gauss quadrature
 !>       rules", Math. Comp. 23:221-230, 1969.
-!>   [2] N. Hale and A. Townsend, "Fast computation of Gauss-Jacobi
-!>       quadrature nodes and weights", SISC, 2012.
+!>       https://doi.org/10.1090/S0025-5718-69-99647-1
+!>   [2] N. Hale and A. Townsend, "Fast and accurate computation of
+!>       Gauss-Legendre and Gauss-Jacobi quadrature nodes and weights",
+!>       SIAM J. Sci. Comput. 35(2):A652-A674, 2013.
+!>       https://doi.org/10.1137/120889873
 !>   [3] Kautsky, J., Elhay, S. Calculation of the weights of interpolatory
-!>   quadratures. Numer. Math. 40, 407-422 (1982).
-!>   https://doi.org/10.1007/BF01396453
+!>       quadratures. Numer. Math. 40, 407-422 (1982).
+!>       https://doi.org/10.1007/BF01396453
 module gjp_gw
 use gjp_types, only: dp, gjp_sparse_matrix, GJP_ERR_BOUNDS
 use gjp_lapack, only: DSTEQR
