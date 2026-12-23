@@ -8,29 +8,44 @@
 # GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 # -----------------------------------------------------------------------------
 # END_HEADER
+"""Write a module and every module it uses into one file under dist/.
+
+Modules that are not in src/, such as rgsafemath, are printed. The exported file
+needs them when it is compiled.
+"""
 # Cannot use ! in statements with this if strip-comments is true
 
 import argparse
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import add_headers
-import fortdepend
+
+ROOT = Path(__file__).resolve().parents[1]
+USE = re.compile(r"^\s*use\b(?:\s*,\s*intrinsic)?(?:\s*::)?\s*(\w+)", re.I | re.M)
 
 
-def get_git_root():
-    try:
-        git_root = (
-            subprocess.check_output(["git", "rev-parse", "--show-toplevel"])
-            .strip()
-            .decode("utf-8")
-        )
-        return Path(git_root)
-    except subprocess.CalledProcessError:
-        print("This directory is not part of a Git repository.")
-        return None
+def files_in_order(modulename):
+    """Files of the module and of those it uses, each after the ones it needs.
+
+    A module is in the file of its name. Returns the files and the names of the
+    modules that have none.
+    """
+    files, external = [], []
+
+    def visit(name):
+        path = ROOT / "src" / f"{name}.f90"
+        if path in files or name in external:
+            return
+        if not path.is_file():
+            external.append(name)
+            return
+        for used in USE.findall(path.read_text()):
+            visit(used)
+        files.append(path)
+
+    visit(modulename)
+    return files, external
 
 
 def process_files(fname, strip_comments=True):
@@ -48,21 +63,16 @@ def export_single(modulename, strip_comments=True, outname=None):
     if outname is None:
         outname = f"{modulename}_single.f90"
 
-    prj_srcs = get_git_root() / "src"
-    os.chdir(prj_srcs)  # Needed for fortdepend
+    files, external = files_in_order(modulename)
+    if not files:
+        raise SystemExit(f"src/ has no module {modulename}")
+    print(f"Concatenating {[f.name for f in files]}")
+    print(f"Modules from elsewhere: {external}")
 
-    gaussjacobiquad = fortdepend.FortranProject()
-    concat_files = gaussjacobiquad.get_all_used_files(modulename)
-    print(f"Concatenating in reverse order {concat_files}")
-
-    exp_dat = []
-
-    for fname in reversed(concat_files):
-        processed_content = process_files(prj_srcs / fname, strip_comments)
-        exp_dat.append(processed_content)
-
-    with Path(get_git_root() / "dist" / outname).open("w") as f_out:
-        f_out.write("".join(exp_dat))
+    dist = ROOT / "dist"
+    dist.mkdir(exist_ok=True)
+    with (dist / outname).open("w") as f_out:
+        f_out.write("".join(process_files(f, strip_comments) for f in files))
 
 
 if __name__ == "__main__":
@@ -89,4 +99,4 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
     export_single(args.modulename, args.strip_comments, args.outname)
-    add_headers.add_headers([get_git_root() / "dist"], ["f90"])
+    add_headers.add_headers([ROOT / "dist"], ["f90"])

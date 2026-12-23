@@ -1,0 +1,1 @@
+The `spectral` feature of the `gauss-jacobi-quad` crate requires `rgsafemath-core` 0.11.0. `clenshaw_curtis_panel`, `direct_cosine_synthesize`, `direct_sine_synthesize`, `piecewise_exponential_panel`, `ChirpMap::forward` and the rates of a `ChirpGrid` can differ from 0.5.1 by rounding, by at most 3.1e-16 of the largest entry of a result in a comparison of 36,000 values.

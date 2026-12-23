@@ -9,37 +9,134 @@
 ! -----------------------------------------------------------------------------
 ! END_HEADER
 ! Note: the context of this file is case sensitive.
+!
+! Signature file of gjquadpy, the f2py binding of GaussJacobiQuadCInterp.h. With a
+! library that pkg-config finds:
+!
+!   python -m numpy.f2py -c gjquadpy.pyf --dep gjp_cinterp
+!
+! The empty fortranname makes f2py declare no external routine, so every call
+! below is compiled against the prototypes of the C header. A status other than 0
+! raises ValueError with the text of gjp_status_string; its attribute status is
+! the number. The arrays have length n = max(npts,0), so that the library and not
+! the allocation rejects npts < 1.
 
 python module gjquadpy ! in
+    usercode '''
+#include <math.h>
+#include <string.h>
+#include "GaussJacobiQuadCInterp.h"
+
+/* Raise ValueError for a status other than GJP_OK. Needs the GIL. */
+static void gjquadpy_check(int status) {
+    PyObject *error, *number;
+    if (status == GJP_OK)
+        return;
+    error = PyObject_CallFunction(PyExc_ValueError, "s", gjp_status_string(status));
+    number = PyLong_FromLong(status);
+    if (error != NULL && number != NULL &&
+        PyObject_SetAttrString(error, "status", number) == 0)
+        PyErr_SetObject(PyExc_ValueError, error);
+    Py_XDECREF(number);
+    Py_XDECREF(error);
+}
+
+/* gjp_ends value of a name. The library rejects -1 with GJP_ERR_ENDS. */
+static int gjquadpy_ends(const char *name) {
+    static const char *const names[] = {"none", "left", "right", "both"};
+    int i;
+    for (i = 0; i < 4; ++i)
+        if (strcmp(name, names[i]) == 0)
+            return i;
+    return -1;
+}
+'''
     interface  ! in :gjquadpy
-        module gaussjacobiquadccompat ! in :gjquadpy:GaussJacobiQuadCCompat.f90
-            use iso_c_binding, only: c_double,c_int
-            use gaussjacobiquad, only: gauss_jacobi_rec,gauss_jacobi_gw
-            subroutine gauss_jacobi_rec_c(npts,alpha,beta,x,wts) ! in :gjquadpy:GaussJacobiQuadCCompat.f90:gaussjacobiquadccompat
-                integer(kind=c_int) intent(in) :: npts
-                real(kind=c_double) intent(in) :: alpha
-                real(kind=c_double) intent(in) :: beta
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: x
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: wts
-            end subroutine gauss_jacobi_rec_c
-            subroutine gauss_jacobi_gw_c(npts,alpha,beta,x,wts) ! in :gjquadpy:GaussJacobiQuadCCompat.f90:gaussjacobiquadccompat
-                integer(kind=c_int) intent(in) :: npts
-                real(kind=c_double) intent(in) :: alpha
-                real(kind=c_double) intent(in) :: beta
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: x
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: wts
-            end subroutine gauss_jacobi_gw_c
-            subroutine gauss_jacobi_algo665_c(npts,alpha,beta,x,wts) ! in :gjquadpy:GaussJacobiQuadCCompat.f90:gaussjacobiquadccompat
-                integer(kind=c_int) intent(in) :: npts
-                real(kind=c_double) intent(in) :: alpha
-                real(kind=c_double) intent(in) :: beta
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: x
-                real(kind=c_double) dimension(npts),intent(out),depend(npts) :: wts
-            end subroutine gauss_jacobi_algo665_c
-        end module gaussjacobiquadccompat
+        subroutine gauss_jacobi_rule(npts,alpha,beta,n,x,wts,method)
+            fortranname
+            callprotoargument int,double,double,int,double*,double*,char*
+            callstatement '''{
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_jacobi_rule_c(npts, alpha, beta, x, wts, method);
+    Py_END_ALLOW_THREADS
+    gjquadpy_check(status);
+}'''
+            integer intent(in) :: npts
+            integer intent(hide),depend(npts) :: n = max(npts,0)
+            double precision intent(in) :: alpha
+            double precision intent(in) :: beta
+            double precision dimension(n),intent(out),depend(n) :: x
+            double precision dimension(n),intent(out),depend(n) :: wts
+            character*(*) optional,intent(in) :: method = "auto"
+        end subroutine gauss_jacobi_rule
+
+        subroutine gauss_lobatto_rule(npts,n,x,wts,method)
+            fortranname
+            callprotoargument int,int,double*,double*,char*
+            callstatement '''{
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_lobatto_rule_c(npts, x, wts, method);
+    Py_END_ALLOW_THREADS
+    gjquadpy_check(status);
+}'''
+            integer intent(in) :: npts
+            integer intent(hide),depend(npts) :: n = max(npts,0)
+            double precision dimension(n),intent(out),depend(n) :: x
+            double precision dimension(n),intent(out),depend(n) :: wts
+            character*(*) optional,intent(in) :: method = "auto"
+        end subroutine gauss_lobatto_rule
+
+        subroutine gauss_jacobi_ends(npts,alpha,beta,ends,weights,n,x,wts,one_minus_x,one_plus_x,log_wts,bary_wts)
+            ! weights=0 does not ask for wts, which are then NaN. It gives the other
+            ! arrays of a rule whose weights overflow.
+            fortranname
+            callprotoargument int,double,double,char*,int,int,double*,double*,double*,double*,double*,double*
+            callstatement '''{
+    int status, i;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_jacobi_ends_c(npts, alpha, beta, gjquadpy_ends(ends), x,
+                                 weights ? wts : NULL, one_minus_x, one_plus_x,
+                                 log_wts, bary_wts);
+    if (!weights)
+        for (i = 0; i < n; ++i)
+            wts[i] = NAN;
+    Py_END_ALLOW_THREADS
+    gjquadpy_check(status);
+}'''
+            integer intent(in) :: npts
+            integer intent(hide),depend(npts) :: n = max(npts,0)
+            double precision intent(in) :: alpha
+            double precision intent(in) :: beta
+            character*(*) optional,intent(in) :: ends = "none"
+            integer optional,intent(in) :: weights = 1
+            double precision dimension(n),intent(out),depend(n) :: x
+            double precision dimension(n),intent(out),depend(n) :: wts
+            double precision dimension(n),intent(out),depend(n) :: one_minus_x
+            double precision dimension(n),intent(out),depend(n) :: one_plus_x
+            double precision dimension(n),intent(out),depend(n) :: log_wts
+            double precision dimension(n),intent(out),depend(n) :: bary_wts
+        end subroutine gauss_jacobi_ends
+
+        subroutine gauss_jacobi_scale(npts,alpha,beta,a,b,x,wts)
+            ! The library writes in place, so x and wts are copies of the arguments.
+            fortranname
+            callprotoargument int,double,double,double,double,double*,double*
+            callstatement '''{
+    int status;
+    Py_BEGIN_ALLOW_THREADS
+    status = gauss_jacobi_scale_c(npts, alpha, beta, a, b, x, wts);
+    Py_END_ALLOW_THREADS
+    gjquadpy_check(status);
+}'''
+            integer intent(hide),depend(x) :: npts = shape(x,0)
+            double precision intent(in) :: alpha
+            double precision intent(in) :: beta
+            double precision intent(in) :: a
+            double precision intent(in) :: b
+            double precision dimension(npts),intent(in,copy,out) :: x
+            double precision dimension(npts),intent(in,copy,out),depend(npts) :: wts
+        end subroutine gauss_jacobi_scale
     end interface
 end python module gjquadpy
-
-! This file was auto-generated with f2py (version:2.0.0.dev0+git20230825.8c078de).
-! See:
-! https://web.archive.org/web/20140822061353/http://cens.ioc.ee/projects/f2py2e

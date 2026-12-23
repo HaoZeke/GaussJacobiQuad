@@ -16,6 +16,7 @@
 html:root {
     --font-sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
 }
+.nobreak { white-space: nowrap }
 @media (max-width: 900px) {
     /* A wide table can scroll inside its wrapper without widening the page. */
     body .grid-contents, body .grid-contents:has(> #side-nav) {

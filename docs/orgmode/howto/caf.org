@@ -13,21 +13,25 @@ GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 
 | Method string | Meaning | Multi-image work |
 |---------------|---------|------------------|
-| =auto= (omit) | =select_method_auto= | Picks =*_caf= when =num_images()>1= |
-| =rec= | Serial recurrence Newton roots | — |
-| =rec_caf= | Same math | *Root indices* partitioned |
+| =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules from =n = 48= on; else the rule on every image |
+| =gst= | Fourth-order iteration, Taylor series in double-double | — |
+| =rec= | Halley steps on the recurrence | — |
+| =rec_caf= | Same math | *Node indices* partitioned |
 | =gw= / =gw_caf= | Golub–Welsch + =dsteqr= | One rule is serial (use batch) |
 | =algo665= / =algo665_caf= | GW + =imtqlx= | One rule is serial (use batch) |
 | =algo665_dc= | Cuppen D&C + =imtqlx= leaves | serial D&C |
 | =algo665_dc_caf= | D&C with CAF hooks | leaf / merge structure |
-| =sturm= / =sturm_caf= | Sturm bisection + inv. iter. | *Eigenvalue index* partitioned |
-| =glr= | Prüfer phase-by-π *chain* + Newton | sequential (true GLR) |
-| =glr_caf= | Independent k-th starters + Newton | *Root indices* partitioned |
+| =sturm= / =sturm_caf= | Sturm bisection + Rayleigh quotient iteration | *Eigenvalue index* partitioned |
+| =glr= | Taylor march from the middle outwards | serial |
+| =glr_caf= | Same march | *Range of nodes* per image, each with its own start |
 | =bogaert= | Legendre asymptotics | serial |
-| =bogaert_caf= | Same math | *Half-node indices* partitioned |
+| =bogaert_caf= | Same math | *Half-node indices* partitioned from =n = 48= on |
 
-=glr= keeps the sequential Prüfer march. =glr_caf= is the parallel path
-(asymptotic starter per index + Newton); it is not a split of the phase chain.
+=gst= has no divided form: every image computes the whole rule, at one to two microseconds
+per node. To divide the work of one rule, name =rec_caf= (the errors of =gst=, O(n^2)) or
+=glr_caf= (O(n), larger errors).
+
+Every image holds the whole rule when a call returns.
 
 Aliases =gw_caf= / =algo665_caf= accept multi-image launch but do *not* split a
 single eigensolve. Use the *batch API* for multi-image speedup on those methods.
@@ -36,7 +40,7 @@ single eigensolve. Use the *batch API* for multi-image speedup on those methods.
 
 #+begin_src fortran
 use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
-! omit / "auto": select_method_auto (CAF names if multi-image)
+! omit / "auto": select_method_auto (only bogaert_caf divides a rule)
 call gauss_jacobi_rule(npts, alpha, beta, x, wts)
 call gauss_jacobi_rule(npts, alpha, beta, x, wts, "glr_caf")
 call gauss_jacobi_rule(npts, 0.0_dp, 0.0_dp, x, wts, "bogaert_caf")
@@ -53,8 +57,10 @@ call gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, "glr")
 call gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, "bogaert")
 #+end_src
 
-Batch kernels (serial math per owned rule): =rec=, =gw=, =algo665=, =algo665_dc=,
-=sturm=, =glr=, =bogaert= (and =*_caf= aliases map to the serial kernel inside a batch).
+Batch kernels (serial math per owned rule): =auto=, =gst=, =rec=, =gw=, =algo665=,
+=algo665_dc=, =sturm=, =glr=, =bogaert= (and =*_caf= aliases map to the serial kernel
+inside a batch). =auto= chooses for every rule on its own. With the optional last argument
+=ierr= every image gets the largest status, and no failure stops the program.
 
 Ownership: round-robin batch index =i= on image =mod(i-1, num_images())+1=.
 
@@ -77,27 +83,35 @@ Reproducible toolchain: [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/d
 ** Timed driver
 
 #+begin_src bash
-# single-rule node partition (rec)
+# one rule by any method name, compared with the serial form of the method
 cafrun -n 4 ./build/*/app/gjp_bench_caf single rec_caf 6144 0.5 0.5 5 2
 
-# multi-rule batch (rec|gw|algo665|…)
+# multi-rule batch, any method name
 cafrun -n 4 ./build/*/app/gjp_bench_caf batch gw 192 48 0.5 0.0 5 2
 #+end_src
 
 ** Correctness
 
-=*_caf= single-rule paths match serial within tight tolerances under
-=-fcoarray=single=. See =test/test_auto_glr_bogaert.f90= (=bogaert_caf=,
-=glr_caf=), =test/test_caf_rec.f90=, =test/test_caf_batch.f90=.
+=rec_caf=, =bogaert_caf=, =algo665_dc_caf= and every batch give the numbers of the serial
+form, bit for bit. =glr_caf= and =sturm_caf= start in other places than the serial form and
+differ from it by rounding: a node by at most \(1.7\cdot 10^{-16}\), a weight by less than
+\(10^{-12}\) of the sum of the weights.
+
+=test/test_reference_rules.f90= compares the =*_caf= methods with 60-digit rules,
+=test/test_caf_rec.f90=, =test/test_caf_batch.f90=, =test/test_sturm.f90= and
+=test/test_glr_caf_large.f90= with their serial forms. =docker/caf/ci-entrypoint.sh= runs
+them on two and three images.
 
 ** Modules
 
 | Module | Role |
 |--------|------|
 | =GaussJacobiQuad= | =gauss_jacobi_rule= / =gauss_jacobi=; re-exports batch |
-| =gjp_auto= | =select_method_auto= (CAF-aware) |
-| =gjp_rec= | =rec= / =rec_caf=, ownership helpers |
-| =gjp_glr= | =glr= (phase march) / =glr_caf= (index partition) |
+| =gjp_auto= | =select_method_auto= |
+| =gjp_images= | How images divide a rule and share it |
+| =gjp_gst= | =gst= |
+| =gjp_rec= | =rec= / =rec_caf= |
+| =gjp_glr= | =glr= / =glr_caf= |
 | =gjp_bogaert= | =bogaert= / =bogaert_caf= |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
 | =gjp_caf= | =gauss_jacobi_batch_caf= |

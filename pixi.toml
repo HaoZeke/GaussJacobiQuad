@@ -5,7 +5,7 @@ platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
 
 # Mirrors environment.yml: gfortran, fpm and meson build the Fortran
 # library and the CPython extension; rust builds the crate that links
-# the C interface (MSRV 1.70, edition 2021).
+# the C interface (MSRV 1.89, edition 2021).
 [dependencies]
 python = "3.12.*"
 c-compiler = "*"

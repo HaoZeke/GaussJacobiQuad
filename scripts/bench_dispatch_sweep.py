@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "interfaces" / "PyInterface"))
 
 METHODS_ALL: Tuple[str, ...] = (
     "bogaert",
+    "gst",
     "rec",
     "glr",
     "gw",
@@ -227,7 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for alpha, beta in DEFAULT_AB:
             is_leg = alpha == 0.0 and beta == 0.0
             for method in METHODS_ALL:
-                if method == "bogaert" and (not is_leg or n < 21):
+                if method == "bogaert" and not is_leg:
                     continue
                 if method == "sturm" and n > 256:
                     continue

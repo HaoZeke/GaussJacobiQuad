@@ -41,17 +41,15 @@ call check_one_weight(500, 0.0_dp, 1400.0_dp, 1, 2.0432609261285385e-221_dp)
 call check_one_weight(500, 0.0_dp, 1400.0_dp, 4, 2.2581320955564203e-192_dp)
 ! Underflow slot. The node allowance is 16 spacings.
 ! The weight allowance is 1e-10 relative to the dps=30 value.
-! Slot 906 stores the same weight as develop.
 call check_class_slot(1000, 1000.0_dp, -0.9989_dp, 906, &
                       0.5075402308824403678_dp, 3.796424064502589812e-311_dp)
 call check_class_slot(1000, 1000.0_dp, -0.9989_dp, 909, &
                       0.5148526611590482856_dp, 1.204154825205550973e-317_dp)
-! Slot 906 stores this weight from gjp_jacobi_weights.
+! The stored number is the subnormal nearest to the dps=30 weight.
 call check_evidenced_slot(1000, 1000.0_dp, -0.9989_dp, 906, &
-                          3.79642406450346466e-311_dp)
-! Regression guard. (129)_512 / 512! is 10**137.68, under 1e142,
-! which sits under exponent 1024, so the unscaled sum at n=512 and
-! parameters 128 is finite. The row checks that these bits stay put.
+                          3.796424064502589812e-311_dp)
+! The end nodes and weights are the 60-digit values rounded to binary64, which
+! are the rows of this rule in test/data/reference_rules.csv.
 call check_box_corner()
 ! Interior abscissae at large parameters, where an envelope-based scale
 ! underflowed. The node is a 200-bit Newton root; mu0 is the closed form.
@@ -198,8 +196,8 @@ end subroutine check_evidenced_slot
 subroutine check_box_corner()
     integer, parameter :: npts = 512
     real(dp), parameter :: alpha = 128.0_dp, beta = 128.0_dp
-    real(dp), parameter :: x_end = 0.97671494088907074_dp
-    real(dp), parameter :: w_end = 2.1069579894850076e-174_dp
+    real(dp), parameter :: x_end = 0.9767149408890713_dp
+    real(dp), parameter :: w_end = 2.1069579894841273e-174_dp
     real(dp), allocatable :: xx(:), ww(:)
     character(len=:), allocatable :: method
     integer :: alloc_stat

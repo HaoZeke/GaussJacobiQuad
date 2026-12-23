@@ -8,7 +8,7 @@
 # GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 # -----------------------------------------------------------------------------
 # END_HEADER
-"""Export readme.org and docs/orgmode/**/*.org into Doxygen Markdown pages.
+"""Export README.org and docs/orgmode/**/*.org into Doxygen Markdown pages.
 
 All narrative and reference documentation renders through Doxygen + doxyYoda
 so the entire site shares one theme, navigation tree, search index, MathJax 3
@@ -30,27 +30,32 @@ ORG = ROOT / "docs" / "orgmode"
 OUT = ROOT / "docs" / "build" / "doxygen"
 DOCS = ROOT / "docs"
 SITE_URL = "https://gjq.rgoswami.me/"
+# Browsers break a line after the hyphen of 1.1e-16; reading.css has the class.
+EXPONENT_RE = re.compile(r"\W*\d+(?:\.\d+)?e-\d+\W*")
 
 TRACKER = (
     '<script defer src="https://antics-api.turtletech.us/antics.js"'
     ' data-token="482cffac762a401db027f91133951573" data-errors="true"></script>'
 )
 
+# A Doxygen header has no variable for the name of the page. build_llms.py puts
+# the address of each finished page in place of @PAGE_URL@.
 HEAD_EXTRA = (
     '<link rel="stylesheet" href="$relpath^reading.css">\n'
+    '<link rel="canonical" href="@PAGE_URL@">\n'
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
     '<link rel="icon" type="image/png" sizes="48x48"'
     ' href="$relpath^favicon-48x48.png">\n'
     '<link rel="apple-touch-icon" sizes="180x180"'
     ' href="$relpath^apple-touch-icon.png">\n'
-    '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi and '
-    "Gauss-Lobatto-Legendre quadrature in modern Fortran, C, Python (DLPack), and Rust "
-    'with certified rgsafemath accuracy.">\n'
+    '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi, '
+    "Gauss-Radau and Gauss-Lobatto quadrature in modern Fortran, C, Python (DLPack), "
+    'and Rust, checked against 60-digit rules.">\n'
     '<meta property="og:title" content="GaussJacobiQuad Documentation">\n'
-    '<meta property="og:description" content="Fast O(n) Gauss-Jacobi and '
-    'Gauss-Lobatto-Legendre quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
+    '<meta property="og:description" content="Fast O(n) Gauss-Jacobi, Gauss-Radau '
+    'and Gauss-Lobatto quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
     '<meta property="og:type" content="website">\n'
-    '<meta property="og:url" content="https://gjq.rgoswami.me/">\n'
+    '<meta property="og:url" content="@PAGE_URL@">\n'
     '<meta property="og:site_name" content="GaussJacobiQuad">\n'
     '<meta property="og:image" content="https://gjq.rgoswami.me/og-card.png">\n'
     '<meta property="og:image:type" content="image/png">\n'
@@ -71,6 +76,7 @@ HEAD_EXTRA = (
 )
 
 TITLE_LINKS = (
+    '<a href="$relpath^guide.html">Guide</a>'
     '<a href="$relpath^bench/">Benchmarks</a>'
     '<a href="https://pypi.org/project/gauss-jacobi-quad/">PyPI</a>'
     '<a href="https://crates.io/crates/gauss-jacobi-quad">crates.io</a>'
@@ -86,11 +92,11 @@ MAINPAGE_HERO = (
     "    </div>\n"
     '    <h1 class="doxyyoda-hero__title">GaussJacobiQuad</h1>\n'
     '    <p class="doxyyoda-hero__lead">'
-    "True O(n) Gauss-Jacobi and Gauss-Lobatto-Legendre rules in Fortran, C11, "
+    "True O(n) Gauss-Jacobi, Gauss-Radau and Gauss-Lobatto rules in Fortran, C11, "
     "Python (DLPack v1.0), and Rust backed by rgsafemath certified SIMD/EFT "
     "primitives.</p>\n"
     '    <div class="doxyyoda-badges">\n'
-    '      <a href="https://doi.org/10.5281/zenodo.8285112">'
+    '      <a href="https://doi.org/10.5281/zenodo.8285111">'
     '<img src="https://zenodo.org/badge/667604312.svg" alt="DOI"></a>\n'
     '      <a href="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
     'workflows/build_test.yml">'
@@ -117,17 +123,17 @@ MAINPAGE_HERO = (
     "</section>\n"
     '<div class="doxyyoda-metrics" aria-label="Headline performance metrics">\n'
     '  <div class="doxyyoda-metric">'
-    '<div class="doxyyoda-metric__value">~112,800x</div>'
+    '<div class="doxyyoda-metric__value">~131,000x</div>'
     '<div class="doxyyoda-metric__label">'
-    "vs SciPy at n = 65,536 (526.6 us vs 59.4 s)</div></div>\n"
+    "vs SciPy at n = 65,536 (0.90 ms vs 118 s)</div></div>\n"
     '  <div class="doxyyoda-metric">'
     '<div class="doxyyoda-metric__value">2.8e-16</div>'
     '<div class="doxyyoda-metric__label">'
     "Weight error vs 40-digit mpmath (n = 64)</div></div>\n"
     '  <div class="doxyyoda-metric">'
-    '<div class="doxyyoda-metric__value">1.80 us</div>'
+    '<div class="doxyyoda-metric__value">6.49 us</div>'
     '<div class="doxyyoda-metric__label">'
-    "Python DLPack n = 64 (0.94 us in C11)</div></div>\n"
+    "Python DLPack n = 64 (4.38 us in C11)</div></div>\n"
     '  <div class="doxyyoda-metric">'
     '<div class="doxyyoda-metric__value">4 ABIs</div>'
     '<div class="doxyyoda-metric__label">'
@@ -412,6 +418,9 @@ def _transform_ast(
                 }
             return {"t": "RawInline", "c": ["markdown", f"\\f${tex_clean}\\f$"]}
 
+        if kind == "Str" and EXPONENT_RE.fullmatch(val):
+            return {"t": "Span", "c": [["", ["nobreak"], []], [node]]}
+
         if kind == "RawBlock":
             fmt, raw = val
             if fmt == "html":
@@ -544,9 +553,9 @@ def main() -> int:
     known_ids = all_page_ids()
     stats = load_stats()
 
-    readme_org = ROOT / "readme.org"
+    readme_org = ROOT / "README.org"
     if readme_org.is_file():
-        print("  org -> doxygen mainpage.md (readme.org)", flush=True)
+        print("  org -> doxygen mainpage.md (README.org)", flush=True)
         export_page(
             readme_org,
             OUT / "mainpage.md",

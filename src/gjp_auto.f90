@@ -9,85 +9,54 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!> Empirical Pareto-optimal policy calibrated from paired x86_64 timing + 35-digit
-!> mpmath accuracy sweeps (`scripts/bench_dispatch_sweep.py` +
-!> `scripts/pysr_dispatch_fit.py`, 91.8% oracle match, 1.018x mean regret).
-!> When num_images() > 1 the CAF-capable names are preferred so multi-image
-!> runs actually partition work.
+!>  1. alpha = beta = 0         -> bogaert; bogaert_caf on several images if
+!>                                 the rule is not a stored one
+!>  2. alpha or beta above 1e60 -> algo665
+!>  3. everything else          -> gst
 !>
-!> Single-image:
-!>  1. alpha=beta=0 and n >= 21                   -> bogaert    (O(n) asymptotic)
-!>  2. abmax >= 12 and n < 25                     -> algo665    (small-n high-ab safety)
-!>  3. n >= max(25, 575 - 26.66 * abmax)          -> glr        (O(n) Taylor march)
-!>  4. n >= 8                                     -> rec        (SIMD Halley)
-!>  5. else (n < 8)                               -> algo665
-!>
-!> Multi-image: same regimes with *_caf where available
-!>  (bogaert_caf, rec_caf, glr_caf, sturm_caf).
+!> gst rounds every node and weight from double-double values at O(n) cost, for
+!> any parameters up to its limit, so no table of crossover points between less
+!> accurate kernels is needed. bogaert has no iteration and costs less than a
+!> tenth of that (Bogaert, SIAM J. Sci. Comput. 36, 2014, A1008,
+!> doi:10.1137/140954969). Its relative errors are at most 7e-16. Past the limit
+!> of the double-double recurrence only the matrix methods are left.
 module gjp_auto
 use gjp_types, only: dp
-use gjp_bogaert, only: bogaert_min_n
+use gjp_dd, only: jacobi_max_parameter
+use gjp_legendre_table, only: legendre_table_last
 implicit none
 
 private
-public :: select_method_auto, method_is_legendre_only
+public :: select_method_auto, auto_method
 
-real(dp), parameter :: ab_small_n_thresh = 12.0_dp
-real(dp), parameter :: n_glr_base = 575.0_dp
-real(dp), parameter :: n_glr_slope = -26.66_dp
-integer, parameter :: n_glr_min = 25
-integer, parameter :: n_rec_min = 8
+!> Room for every method name. Names of this length need no allocation, which
+!> would show in the cost of a stored or a small rule.
+integer, parameter, public :: method_len = 16
 
 contains
 
-!> Return a deferred-length method string for auto policy.
+!> Name of the method the policy takes for a rule.
 function select_method_auto(npts, alpha, beta) result(method)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     character(len=:), allocatable :: method
-    real(dp) :: abmax, glr_cut
-    logical :: multi
-
-    abmax = max(abs(alpha), abs(beta))
-    multi = (num_images() > 1)
-    glr_cut = max(real(n_glr_min, dp), n_glr_base + n_glr_slope * abmax)
-
-    if (abs(alpha) == 0.0_dp .and. abs(beta) == 0.0_dp .and. npts >= bogaert_min_n) then
-        if (multi) then
-            method = "bogaert_caf"
-        else
-            method = "bogaert"
-        end if
-    else if (abmax >= ab_small_n_thresh .and. npts < n_glr_min) then
-        if (multi) then
-            method = "sturm_caf"
-        else
-            method = "algo665"
-        end if
-    else if (real(npts, dp) >= glr_cut) then
-        if (multi) then
-            method = "glr_caf"
-        else
-            method = "glr"
-        end if
-    else if (npts >= n_rec_min) then
-        if (multi) then
-            method = "rec_caf"
-        else
-            method = "rec"
-        end if
-    else
-        if (multi) then
-            method = "sturm_caf"
-        else
-            method = "algo665"
-        end if
-    end if
+    method = trim(auto_method(npts, alpha, beta))
 end function select_method_auto
 
-logical function method_is_legendre_only(method) result(leg)
-    character(len=*), intent(in) :: method
-    leg = (trim(method) == "bogaert" .or. trim(method) == "bogaert_caf")
-end function method_is_legendre_only
+!> The same name, padded with blanks to method_len characters.
+pure function auto_method(npts, alpha, beta) result(method)
+    integer, intent(in) :: npts
+    real(dp), intent(in) :: alpha, beta
+    character(len=method_len) :: method
+
+    if (max(abs(alpha), abs(beta)) <= 0.0_dp) then
+        method = "bogaert"
+        if (npts > legendre_table_last .and. num_images() > 1) method = "bogaert_caf"
+    else if (max(alpha, beta) > jacobi_max_parameter) then
+        method = "algo665"
+    else
+        method = "gst"
+    end if
+end function auto_method
 
 end module gjp_auto

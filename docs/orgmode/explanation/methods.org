@@ -7,6 +7,9 @@
 No. It is a *good mid-scale* solver for the Golub-Welsch eigenproblem with the
 ACM 655 trick (only track first eigenvector components / weight vector). It is
 *not* state of the art for large =n=, and its Givens chase is inherently serial.
+Like =gw= and =algo665_dc= it solves a matrix that is =n eps norm(T)= away from the
+Jacobi matrix \(T\). A node next to 0 and a weight far below the largest one can
+lose every digit that way.
 
 What ACM 655 optimizes vs =gw=:
 - same math (eigenvalues of Jacobi \(T\), weights \(\mu_0 v_1^{2}\))
@@ -16,36 +19,90 @@ What ACM 655 optimizes vs =gw=:
 
 | Method | Idea | Best for | Parallelism |
 |--------+------+----------+-------------|
-| =rec= / =rec_caf= | Precomputed-recurrence SIMD Halley + Sturm guard | small/mid =n=, moderate alpha,beta | excellent (per node) |
-| =gw= | GW + LAPACKE =dsteqr= | robust mid =n=, high alpha,beta | single rule: poor; multi-rule batch: good |
-| =algo665= | GW + sequential =imtqlx= (safe Givens) | small =n=, extreme alpha,beta, faster than =gw= | poor (one QL path) |
-| =algo665_dc= | O(n^2) Cuppen-Gu-Eisenstat D&C + =imtqlx= leaves | parallel tridiagonal solve (moderate alpha,beta) | recursive split + leaf QL |
-| =sturm= / =sturm_caf= | Sturm bisection + Blue-norm inv. iteration | GW-level, *CAF-native* indices | excellent (per eigenvalue) |
-| =glr= | O(n) Jacobi ODE Taylor march + Halley + Sturm guard | large =n= general Jacobi (full alpha,beta) | sequential march from center |
-| =glr_caf= | independent k-th starters + Sturm-verified Halley | multi-image single rule | excellent (per root index) |
-| =bogaert= / =bogaert_caf= | O(n) iteration-free 4-term Bogaert (2014) asymptotics | Legendre only (alpha=beta=0, =n>=21=) | excellent (half-node partition) |
-| =auto= | =select_method_auto= Pareto-optimal policy | default public entry | delegates to above |
+| =gst= | fourth-order iteration that needs no starting values, Taylor series in double-double | any =n=, alpha, beta: every node and weight within one ulp, O(n) | sequential march from the center |
+| =bogaert= / =bogaert_caf= | O(n) iteration-free 4-term Bogaert (2014) asymptotics, a table up to =n = 47= | Legendre only (alpha=beta=0): least time | excellent (half-node partition) |
+| =rec= / =rec_caf= | Halley steps on the recurrence, 64 nodes at a time, then one Newton step or more in double-double | =n= up to about 32, or one rule on several images: errors of =gst=, O(n^2) | excellent (per node) |
+| =glr= / =glr_caf= | O(n) Taylor march of the Jacobi ODE in =float64=, ends refined in double-double | an O(n) rule on several images; loses digits as =n= grows | =glr_caf=: one range per image |
+| =sturm= / =sturm_caf= | Sturm bisection + Rayleigh quotient iteration on \(T\) | a check that uses no polynomial; weights keep relative accuracy | excellent (per eigenvalue) |
+| =algo665= | GW + sequential =imtqlx= | exponents above \(10^{60}\) | poor (one QL path) |
+| =algo665_dc= / =algo665_dc_caf= | O(n^2) Cuppen-Gu-Eisenstat D&C + =imtqlx= leaves | parallel tridiagonal solve | recursive split + leaf QL |
+| =gw= | GW + LAPACKE =dsteqr= | comparison with LAPACK | single rule: poor; multi-rule batch: good |
+| =auto= | =select_method_auto= policy | default public entry | delegates to above |
 
-** Shipped algorithms
+The largest errors of every method against 60-digit rules, for =n= from 1 to
+10000 and exponents from \(-1 + 10^{-10}\) to 512, are in
+[[file:../howto/accuracy.org][Howto: Accuracy]]. Times are in
+[[file:benchmarks.org][Why GaussJacobiQuad? User stories and benchmarks]].
 
-| Algorithm | Status | Notes |
-|-----------+--------+-------|
-| Cuppen D&C | =algo665_dc= / =algo665_dc_caf= | parallel structure around =imtqlx= leaves |
-| Sturm + inv. iter. | =sturm= / =sturm_caf= | best CAF fit for the GW eigenproblem |
-| GLR (serial) | =glr= | O(n) 3-term Jacobi ODE Taylor march from center + Halley/Sturm fallback |
-| GLR (CAF) | =glr_caf= | Independent k-th starters + Sturm-verified Halley (index partition) |
-| Bogaert | =bogaert= / =bogaert_caf= | True O(n) iteration-free 4-term nodes and weights; Gauss-Legendre only; =error stop= if non-Legendre |
+** Why =gst= is the general method
+
+=gst= is the iteration of Segura (2010) in the form Gil, Segura and Temme (2021, 2026)
+give for Gauss-Jacobi rules. In \(z = \operatorname{artanh} x\) the function
+\((1-x)^{\alpha/2}(1+x)^{\beta/2}P_n(x)\) satisfies \(y'' + \Omega y = 0\). The step
+\(-\arctan(\sqrt{\Omega}\,y/y')/\sqrt{\Omega}\), taken outwards from the maximum of
+\(\Omega\), never passes the next zero and has order four. So the method has no
+starting values that can lead to a wrong zero, and no table of regimes.
+
+What the other published methods give, and what is used of them:
+
+- *Golub and Welsch (1969)*: the nodes are eigenvalues of \(T\) with an absolute error
+  of =n eps norm(T)=. =sturm= gets the first component of an eigenvector from the
+  factorizations \(LDL^{T}\) and \(UDU^{T}\) that meet at the largest component (Dhillon
+  and Parlett 2003), as products of ratios, so a small weight keeps its digits. Laudadio,
+  Mastronardi and Van Dooren (2023) treat the same loss.
+- *Hale and Townsend (2013)*: Newton's method from asymptotic values, with the
+  polynomial from asymptotic formulas for =n>=100= or from the recurrence. =rec= is
+  the recurrence form. Each node is finished in double-double, and the sign changes of
+  the recurrence count the zeros, so a node that converged to another zero is found out.
+- *Bogaert (2014)*: Legendre nodes and weights without iteration. =bogaert= costs a
+  tenth of =gst= or less, and =auto= takes every Legendre rule from it. The remainder
+  of the series is visible in the weights up to =n = 41=. The rules with up to 47 nodes
+  are stored for that reason, as the program of the paper stores those up to =n = 100=.
+- *Gil, Segura and Temme (2019)*: expansions for Gauss-Jacobi nodes and weights
+  without iteration, for =n>=100= and exponents up to 5. Their 2026 paper uses
+  such expansions for large =n= and the iteration elsewhere. Here the iteration covers
+  the whole range, because its error does not depend on =n= or the exponents.
+- *Glaser, Liu and Rokhlin (2007)*: =glr= marches in =float64=. A weight takes one
+  rounded factor per step, and the relative error grows with =n=. With 50000 nodes or
+  more it also takes longer than =gst=.
+
+The published iteration sums its Taylor series in working precision, and the weights
+lose accuracy slowly as =n= grows. Here the coefficients of the series, the last
+correction and the node are double-double numbers (Joldes, Muller and Popescu 2017),
+and each result is rounded once. Where \(\Omega < 0\), which happens at most for the
+outermost zero next to an end with a negative exponent, the zero comes from Newton's
+method on the hypergeometric series in \((1-x)/2\), which is monotone from 0.
+
+** Rules with chosen ends
+
+=gauss_jacobi_ends= gives the Gauss rule, the Radau rule with the node \(-1\) or \(1\), or
+the Lobatto rule with both, for any exponents. =gauss_radau_rule= and
+=gauss_lobatto_rule= return their nodes and weights. The free nodes of a rule with a
+fixed end are the Gauss nodes of the weight with that exponent raised by one. Their
+weights are the Gauss weights over \(1-x\) or \(1+x\), and the weight of a fixed node is a
+ratio of gamma functions (Gautschi 2000).
+
+A rule also has:
+
+- \(1-x\) and \(1+x\), which a rounded node close to an end cannot give;
+- the logarithms of the weights, which exist when a weight is outside the =float64= range;
+- the weights of the barycentric interpolation formula (Berrut and Trefethen 2004) at
+  these nodes. They follow from the quadrature weights, without differences of nodes
+  (Wang and Xiang 2011 for Legendre; Wang, Huybrechs and Vandewalle 2014 for the
+  other cases): \(\lambda_k = (-1)^{n-k}\sqrt{c_k w_k}\), where \(c_k\) is \((1-x_k)(1+x_k)\) for a
+  Gauss rule, without the factor of an end that is a node. A node at \(-1\) has the
+  factor \(\beta+1\) and a node at \(1\) the factor \(\alpha+1\) in its place.
 
 ** Certified primitives via =rgsafemath=
 
 =GaussJacobiQuad= links =rgsafemath= (=v0.6.0=, =rgsafemath= + =rgsafemath_f90=,
 resolved via pkg-config or =subprojects/rgsafemath.wrap=) directly from its
-Fortran kernels for batched SIMD =sincospi_certified_slice=,
-=exp_certified_slice=, Blue's overflow-safe =blue_norm2=, Anderson's
-=safe_givens=, and compensated =sum2= / =dot2=. All log-gamma weight ratios use
-the centered Stirling odd-power series through \(M^{-9}\)
-(=gjp_log_gamma_jacobi_ratio= in =gjp_common=) to avoid catastrophic
-cancellation at large =n=.
+Fortran kernels: =sincospi_certified_slice= and =sum2= in =bogaert=, Blue's
+overflow-safe =blue_norm2= in =sturm= and =algo665_dc=, Anderson's =safe_givens= and the
+compensated =dot2= in =algo665_dc=. The weight of the center node of a Legendre rule with
+odd =n= uses the centered Stirling odd-power series through \(M^{-9}\)
+(=gjp_log_gamma_jacobi_ratio= in =gjp_common=). The double-double arithmetic of =gst=,
+=rec=, =glr= and =gauss_jacobi_ends= is the module =gjp_dd=.
 
 See [[file:benchmarks.org][Why GaussJacobiQuad? User stories and benchmarks]]
 for head-to-head timings and accuracy comparisons against SciPy, NumPy, SymPy,
@@ -55,8 +112,7 @@ and LAPACK Golub-Welsch.
 
 Call =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method])=:
 - omit =method=, pass ="auto"=, or pass blank -> =select_method_auto=
-  (uses =*_caf= names when =num_images()>1=)
-- force a name: =rec=, =rec_caf=, =gw=, =algo665=, =algo665_dc=,
+- force a name: =gst=, =rec=, =rec_caf=, =gw=, =algo665=, =algo665_dc=,
   =algo665_dc_caf=, =sturm=, =sturm_caf=, =glr=, =glr_caf=, =bogaert=,
   =bogaert_caf=
 
@@ -65,42 +121,40 @@ forwards to =gauss_jacobi_rule=.
 
 ** Auto policy (=select_method_auto=)
 
-Calibrated from paired timing and 35-digit mpmath accuracy sweeps
-(=scripts/bench_dispatch_sweep.py= + =scripts/pysr_dispatch_fit.py=,
-91.8% oracle match, 1.018x mean regret) with \(\mathrm{abmax} = \max(|\alpha|, |\beta|)\):
-
-| Regime | Single-image | Multi-image (=num_images()>1=) |
+| Rule | One image | Several images (=num_images()>1=) |
 |--------+--------------+--------------------------------|
-| alpha=beta=0 and =n>=21= | =bogaert= | =bogaert_caf= |
-| \(\mathrm{abmax} \ge 12\) and =n<25= | =algo665= | =sturm_caf= |
-| \(n \ge \max(25, 575 - 26.66 \cdot \mathrm{abmax})\) | =glr= | =glr_caf= |
-| =n>=8= | =rec= | =rec_caf= |
-| else (=n<8=) | =algo665= | =sturm_caf= |
+| alpha=beta=0 | =bogaert= | =bogaert= for the stored rules, =bogaert_caf= from =n = 48= on |
+| alpha or beta above \(10^{60}\) | =algo665= | =algo665= |
+| every other rule | =gst= | =gst= on every image |
 
-=auto= selects =*_caf= names when more than one image is present.
+There is no table of crossover points between methods. =gst= has the same error for all
+exponents, so nothing is gained by a change of method except time. For =n<=32= and
+exponents of order 1, =rec= takes about two thirds of the time of =gst=.
 
 ** Practical defaults
 
-| Regime | Prefer |
+| Need | Prefer |
 |--------+--------|
-| Legendre, =n>=21= | =bogaert= (or omit method) |
-| large =n= or high alpha,beta (=n>=25=) | =glr= / =glr_caf= |
-| small/mid =n=, moderate alpha,beta | =rec= / =rec_caf= |
-| small =n<25=, high alpha or beta (\(\ge 12\)) | =algo665= |
-| multi-image, small =n<25= high alpha/beta | =sturm_caf= or =gauss_jacobi_batch_caf= |
-| multi-image, moderate/large =n= | =rec_caf= or =glr_caf= |
+| a rule | omit the method |
+| one rule on several images | =rec_caf=, or =glr_caf= for large =n= |
+| many rules on several images | =gauss_jacobi_batch_caf= |
+| a check of a rule by other means | =sturm= |
+| weights outside the =float64= range | =gauss_jacobi_ends= with =log_wts= |
 
 ** Math note (Sturm)
 
 For tridiagonal \(T\) with diagonal \(a_i\), off-diagonal \(b_i\), the Sturm count
-(number of eigenvalues \(\le \lambda\)) is obtained from the LDL-style recurrence
+(number of eigenvalues \(< \lambda\)) is obtained from the LDL-style recurrence
 
 \[
 d_1 = a_1 - \lambda,\quad d_i = (a_i - \lambda) - \frac{b_{i-1}^{2}}{d_{i-1}},
 \]
 
-counting negative pivots. The \(k\)-th eigenvalue is found by bisection on that
-count. Weights use a few steps of inverse iteration on \((T - \lambda I)\) and
+counting negative pivots. The \(k\)-th eigenvalue is isolated by bisection on that
+count and refined by Rayleigh quotient iteration inside the bracket. Two counts at the
+end certify that it is number \(k\). With the largest component of the eigenvector at
+row \(r\), the components before it are products of \(-b_i/d_i\) from the recurrence above,
+the ones after it products from the same recurrence started at the last row, and
 \(w = \mu_0 u_1^{2}\).
 
 See also =scripts/imtqlx_parallel_math.py= for why a *single* QL sweep cannot
@@ -111,7 +165,7 @@ be reordered, and how Cuppen creates independent leaves.
 High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
 =scripts/sympy_accuracy.py= (and =pytests/test_sympy_accuracy.py=). The harness
 calls the *shipped* library entry (=gauss_jacobi= Python/C ABI → Fortran kernels)
-for each cell of a regime matrix (mild Jacobi, high α/β, Legendre =n≥21=, auto);
+for each cell of a regime matrix (mild Jacobi, high α/β, Legendre, auto);
 it does *not* hard-code golden node tables. Out-of-regime =bogaert= (α≠0 or β≠0)
 is asserted as a policy error, not an accuracy pass.
 
@@ -129,22 +183,43 @@ collection =GaussJacobiQuad=). DOIs validated; keys are Better-BibTeX style from
 
 | Method / topic | Primary refs (BibTeX keys) |
 |----------------+---------------------------|
-| Software cite | =goswamiHaozekegaussjacobiquadGaussjacobiquadI2023= |
-| =gw= Golub–Welsch | =golubCalculationGaussQuadrature1969= |
+| Software, version 0.1.0 (other versions: [[file:citation.org][citation]]) | =goswamiHaozekegaussjacobiquadGaussjacobiquadI2023= |
+| =gst= Segura, Gil–Segura–Temme | =seguraReliableComputationZeros2010=, =gilFastReliableHighaccuracy2021=, =gilFastAccurateComputation2026= |
+| =gw= Golub–Welsch | =golubCalculationGaussQuadrature1969=, =kautskyCalculationWeightsInterpolatory1982= |
 | =algo665= / =imtqlx= | =elhayAlgorithm6551987=, =martinImplicitqlAlgorithm1968= |
 | =algo665_dc= Cuppen | =cuppenDivideConquerMethod1980=, =guDivideandconquerAlgorithmSymmetric1995= |
+| =sturm= | =dhillonOrthogonalEigenvectorsRelative2003=, =laudadioComputingGaussianQuadrature2023= |
 | =rec= Hale–Townsend | =haleFastAccurateComputation2013= |
 | =bogaert= | =bogaertIterationfreeComputationGausslegendre2014= |
-| =glr= Prüfer phase | =glaserFastAlgorithmCalculation2007= |
+| =glr= Glaser–Liu–Rokhlin | =glaserFastAlgorithmCalculation2007= |
+| Expansions without iteration, for comparison | =gilNoniterativeComputationGaussjacobi2019= |
+| Radau and Lobatto rules | =gautschiGaussradauFormulaeJacobi2000=, =gautschiHighorderGausslobattoFormulae2000= |
+| Barycentric weights | =berrutBarycentricLagrangeInterpolation2004=, =highamNumericalStabilityBarycentric2004=, =wangConvergenceRatesLegendre2011=, =wangExplicitBarycentricWeights2014= |
+| Double-double arithmetic | =joldesTightRigorousError2017=, =lefevreAccurateCalculationEuclidean2023= |
 
 Bibliography (APA, from ookcite):
 
-1. Bogaert, I. (2014). Iteration-Free Computation of Gauss--Legendre Quadrature Nodes and Weights. /SIAM Journal on Scientific Computing/, /36/(3), A1008–A1026. https://doi.org/10.1137/140954969
-2. Cuppen, J. J. M. (1980). A divide and conquer method for the symmetric tridiagonal eigenproblem. /Numerische Mathematik/, /36/(2), 177–195. https://doi.org/10.1007/bf01396757
-3. Elhay, S., & Kautsky, J. (1987). Algorithm 655. /ACM Transactions on Mathematical Software/, /13/(4), 399–415. https://doi.org/10.1145/35078.214351
-4. Glaser, A., Liu, X., & Rokhlin, V. (2007). A Fast Algorithm for the Calculation of the Roots of Special Functions. /SIAM Journal on Scientific Computing/, /29/(4), 1420–1438. https://doi.org/10.1137/06067016x
-5. Golub, G. H., & Welsch, J. H. (1969). Calculation of Gauss quadrature rules. /Mathematics of Computation/, /23/(106), 221–230. https://doi.org/10.1090/s0025-5718-69-99647-1
-6. Goswami, R. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I. Zenodo. https://doi.org/10.5281/zenodo.8285112
-7. Gu, M., & Eisenstat, S. C. (1995). A Divide-and-Conquer Algorithm for the Symmetric Tridiagonal Eigenproblem. /SIAM Journal on Matrix Analysis and Applications/, /16/(1), 172–191. https://doi.org/10.1137/s0895479892241287
-8. Hale, N., & Townsend, A. (2013). Fast and Accurate Computation of Gauss--Legendre and Gauss--Jacobi Quadrature Nodes and Weights. /SIAM Journal on Scientific Computing/, /35/(2), A652–A674. https://doi.org/10.1137/120889873
-9. Martin, R. S., & Wilkinson, J. H. (1968). The implicit QL algorithm. /Numerische Mathematik/, /12/(5), 377–383. https://doi.org/10.1007/bf02161360
+1. Berrut, J.-P., & Trefethen, L. N. (2004). Barycentric Lagrange Interpolation. /SIAM Review/, /46/(3), 501–517. https://doi.org/10.1137/s0036144502417715
+2. Bogaert, I. (2014). Iteration-Free Computation of Gauss--Legendre Quadrature Nodes and Weights. /SIAM Journal on Scientific Computing/, /36/(3), A1008–A1026. https://doi.org/10.1137/140954969
+3. Cuppen, J. J. M. (1980). A divide and conquer method for the symmetric tridiagonal eigenproblem. /Numerische Mathematik/, /36/(2), 177–195. https://doi.org/10.1007/bf01396757
+4. Dhillon, I. S., & Parlett, B. N. (2003). Orthogonal Eigenvectors and Relative Gaps. /SIAM Journal on Matrix Analysis and Applications/, /25/(3), 858–899. https://doi.org/10.1137/s0895479800370111
+5. Elhay, S., & Kautsky, J. (1987). Algorithm 655. /ACM Transactions on Mathematical Software/, /13/(4), 399–415. https://doi.org/10.1145/35078.214351
+6. Gautschi, W. (2000). Gauss--Radau formulae for Jacobi and Laguerre weight functions. /Mathematics and Computers in Simulation/, /54/(4-5), 403–412. https://doi.org/10.1016/s0378-4754(00)00179-8
+7. Gautschi, W. (2000). High-order Gauss--Lobatto formulae. /Numerical Algorithms/, /25/(1-4), 213–222. https://doi.org/10.1023/a:1016689830453
+8. Gil, A., Segura, J., & Temme, N. M. (2019). Noniterative Computation of Gauss--Jacobi Quadrature. /SIAM Journal on Scientific Computing/, /41/(1), A668–A693. https://doi.org/10.1137/18m1179006
+9. Gil, A., Segura, J., & Temme, N. M. (2021). Fast and reliable high-accuracy computation of Gauss--Jacobi quadrature. /Numerical Algorithms/, /87/(4), 1391–1419. https://doi.org/10.1007/s11075-020-01012-6
+10. Gil, A., Segura, J., & Temme, N. M. (2026). Fast and Accurate Computation of Classical Gaussian Quadratures. /SIAM Journal on Scientific Computing/, /48/(3), B289–B316. https://doi.org/10.1137/25m1755448
+11. Glaser, A., Liu, X., & Rokhlin, V. (2007). A Fast Algorithm for the Calculation of the Roots of Special Functions. /SIAM Journal on Scientific Computing/, /29/(4), 1420–1438. https://doi.org/10.1137/06067016x
+12. Golub, G. H., & Welsch, J. H. (1969). Calculation of Gauss quadrature rules. /Mathematics of Computation/, /23/(106), 221–230. https://doi.org/10.1090/s0025-5718-69-99647-1
+13. Goswami, R. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I. Zenodo. https://doi.org/10.5281/zenodo.8285112
+14. Gu, M., & Eisenstat, S. C. (1995). A Divide-and-Conquer Algorithm for the Symmetric Tridiagonal Eigenproblem. /SIAM Journal on Matrix Analysis and Applications/, /16/(1), 172–191. https://doi.org/10.1137/s0895479892241287
+15. Hale, N., & Townsend, A. (2013). Fast and Accurate Computation of Gauss--Legendre and Gauss--Jacobi Quadrature Nodes and Weights. /SIAM Journal on Scientific Computing/, /35/(2), A652–A674. https://doi.org/10.1137/120889873
+16. Higham, N. J. (2004). The numerical stability of barycentric Lagrange interpolation. /IMA Journal of Numerical Analysis/, /24/(4), 547–556. https://doi.org/10.1093/imanum/24.4.547
+17. Joldes, M., Muller, J.-M., & Popescu, V. (2017). Tight and Rigorous Error Bounds for Basic Building Blocks of Double-Word Arithmetic. /ACM Transactions on Mathematical Software/, /44/(2), 1–27. https://doi.org/10.1145/3121432
+18. Kautsky, J., & Elhay, S. (1982). Calculation of the weights of interpolatory quadratures. /Numerische Mathematik/, /40/(3), 407–422. https://doi.org/10.1007/bf01396453
+19. Laudadio, T., Mastronardi, N., & Van Dooren, P. (2023). Computing Gaussian quadrature rules with high relative accuracy. /Numerical Algorithms/, /92/(1), 767–793. https://doi.org/10.1007/s11075-022-01297-9
+20. Lefèvre, V., Louvet, N., Muller, J.-M., Picot, J., & Rideau, L. (2023). Accurate Calculation of Euclidean Norms Using Double-word Arithmetic. /ACM Transactions on Mathematical Software/, /49/(1), 1–34. https://doi.org/10.1145/3568672
+21. Martin, R. S., & Wilkinson, J. H. (1968). The implicit QL algorithm. /Numerische Mathematik/, /12/(5), 377–383. https://doi.org/10.1007/bf02161360
+22. Segura, J. (2010). Reliable Computation of the Zeros of Solutions of Second Order Linear ODEs Using a Fourth Order Method. /SIAM Journal on Numerical Analysis/, /48/(2), 452–469. https://doi.org/10.1137/090747762
+23. Wang, H., Huybrechs, D., & Vandewalle, S. (2014). Explicit barycentric weights for polynomial interpolation in the roots or extrema of classical orthogonal polynomials. /Mathematics of Computation/, /83/(290), 2893–2914. https://doi.org/10.1090/s0025-5718-2014-02821-4
+24. Wang, H., & Xiang, S. (2011). On the convergence rates of Legendre approximation. /Mathematics of Computation/, /81/(278), 861–877. https://doi.org/10.1090/s0025-5718-2011-02549-4

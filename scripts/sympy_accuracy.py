@@ -19,8 +19,8 @@ a fresh SymPy reference for that (n, α, β).
 
 Regimes (see docs/orgmode/explanation/methods.org auto policy + practical defaults):
   mild    — mid-n moderate α,β
-  high_ab — elevated α or β (GW/algo665/sturm regime)
-  legendre — α=β=0, n≥21 (bogaert + general methods)
+  high_ab — elevated α or β
+  legendre — α=β=0 (bogaert + general methods)
   auto    — method=None / "auto" selection
 
 Out-of-regime (not accuracy-claimed):
@@ -69,6 +69,7 @@ class Case:
 
 # All required single-image methods that produce a full rule
 ALL_METHODS = (
+    "gst",
     "rec",
     "gw",
     "algo665",
@@ -86,16 +87,16 @@ MATRIX: Tuple[Case, ...] = (
         n=40,
         alpha=0.5,
         beta=0.5,
-        methods=("rec", "gw", "algo665", "algo665_dc", "sturm", "glr"),
+        methods=("gst", "rec", "gw", "algo665", "algo665_dc", "sturm", "glr"),
     ),
-    # High-β mid-n — rec is known-weak at extreme β; include only robust GW stack
+    # High-β mid-n
     Case(
         name="high_beta_n24",
         regime="high_ab",
         n=24,
         alpha=0.5,
         beta=12.0,
-        methods=("gw", "algo665", "algo665_dc", "sturm"),
+        methods=("gst", "rec", "gw", "algo665", "algo665_dc", "sturm", "glr"),
         node_tol=5e-12,
         weight_tol_abs=1e-10,
         weight_tol_rel=1e-9,
@@ -107,19 +108,19 @@ MATRIX: Tuple[Case, ...] = (
         n=24,
         alpha=10.0,
         beta=0.5,
-        methods=("gw", "algo665", "algo665_dc", "sturm"),
+        methods=("gst", "rec", "gw", "algo665", "algo665_dc", "sturm", "glr"),
         node_tol=5e-12,
         weight_tol_abs=1e-10,
         weight_tol_rel=1e-9,
     ),
-    # Legendre n≥21 — includes bogaert
+    # Legendre — includes bogaert
     Case(
         name="legendre_n32",
         regime="legendre",
         n=32,
         alpha=0.0,
         beta=0.0,
-        methods=("rec", "gw", "algo665", "algo665_dc", "sturm", "glr", "bogaert"),
+        methods=ALL_METHODS,
     ),
     # Auto Legendre → bogaert
     Case(
@@ -131,7 +132,7 @@ MATRIX: Tuple[Case, ...] = (
         methods=("auto",),
         use_auto=True,
     ),
-    # Auto high-β small-n → algo665
+    # Auto away from Legendre → gst
     Case(
         name="auto_high_beta_n16",
         regime="auto",
@@ -144,14 +145,14 @@ MATRIX: Tuple[Case, ...] = (
         weight_tol_abs=1e-10,
         weight_tol_rel=1e-9,
     ),
-    # Mild larger n for glr-relevant auto path (n=64 mild → glr policy if not Legendre)
+    # Mild, larger n
     Case(
         name="mild_jacobi_n64",
         regime="mild",
         n=64,
         alpha=0.5,
         beta=0.5,
-        methods=("rec", "glr", "algo665", "sturm"),
+        methods=("gst", "rec", "glr", "algo665", "sturm"),
         node_tol=2e-12,
         weight_tol_abs=2e-11,
     ),

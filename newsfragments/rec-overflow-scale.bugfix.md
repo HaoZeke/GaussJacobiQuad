@@ -1,1 +1,0 @@
-`rec` and `rec_caf` no longer return misplaced nodes when the Jacobi three-term recurrence overflows binary64 (such as `n = 1000, alpha = -0.9504, beta = 500`); those rows are repaired with a per-node power-of-two scaled evaluation.

@@ -21,6 +21,9 @@ on:
       - ".github/workflows/caf_multiimage.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: caf-multiimage-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -100,7 +103,8 @@ jobs:
           # dockerTools image is already named ghcr.io/haozeke/gaussjacobiquad-caf:latest
           SRC=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i 'gaussjacobiquad-caf' | head -1)
           test -n "$SRC"
-          docker tag "$SRC" "$REGISTRY/$IMAGE_NAME:latest"
-          docker tag "$SRC" "$REGISTRY/$IMAGE_NAME:sha-${GITHUB_SHA::7}"
-          docker push "$REGISTRY/$IMAGE_NAME:latest"
-          docker push "$REGISTRY/$IMAGE_NAME:sha-${GITHUB_SHA::7}"
+          IMAGE="$REGISTRY/$IMAGE_NAME:sha-${GITHUB_SHA::7}"
+          docker tag "$SRC" "$IMAGE"
+          docker push "$IMAGE"
+          # The digest names this image for good, a tag can move.
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

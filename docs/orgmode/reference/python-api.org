@@ -27,11 +27,15 @@ Features:
 #+begin_src python
 from gauss_jacobi_quad import (
     DLPackBuffer,
+    JacobiRule,
     gauss_jacobi,
     gauss_jacobi_dlpack,
+    gauss_jacobi_ends,
     gauss_jacobi_into,
     gauss_jacobi_scale,
     gauss_jacobi_scale_dlpack,
+    gauss_lobatto,
+    gauss_radau,
     GaussJacobiError,
     GJP_OK,
     GJP_ERR_BOGAERT_AB,
@@ -41,6 +45,11 @@ x, w = gauss_jacobi(n, alpha, beta)                 # method=None -> auto (DLPac
 x, w = gauss_jacobi(n, alpha, beta, method="glr")
 x, w = gauss_jacobi(n, alpha, beta, method="bogaert")
 x, w = gauss_jacobi_scale(x, w, alpha, beta, a, b)  # [-1, 1] -> [a, b]
+
+x, w = gauss_radau(n, alpha, beta, end="left")      # -1 is a node; "right" for 1
+x, w = gauss_lobatto(n)                             # both ends; exponents default to 0
+rule = gauss_jacobi_ends(n, alpha, beta, "both")    # JacobiRule with more data
+rule.log_weights, rule.barycentric_weights
 
 # Zero-copy DLPack v1.0 buffers (no NumPy required) and GPU placement / pinned DMA
 xb, wb = gauss_jacobi_dlpack(1024, 0.0, 0.0)        # (DLPackBuffer, DLPackBuffer)
@@ -55,7 +64,8 @@ xb, wb = gauss_jacobi_dlpack(1024, 0.0, 0.0)        # (DLPackBuffer, DLPackBuffe
 =gauss_jacobi_scale= maps nodes by one ties-to-even binary64 rounding of
 =(b-a)/2 * x + (a+b)/2=. Weights are one ties-to-even binary64 rounding of
 =w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)=. A half-width that flushes to zero is treated as =2**-1075=.
+=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms.
+A half-width that flushes to zero is treated as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Raises =GaussJacobiError= on an invalid interval or when the scaled node or
@@ -65,6 +75,29 @@ its own is not an error when the product with the weight is finite.
 - Returns: two =numpy.ndarray= of shape =(n,)= (nodes, weights).
 - Raises: =GaussJacobiError= (message includes =status=N= matching C =GJP_ERR_*=).
 
+** Radau and Lobatto rules, and more data of a rule
+
+| Function | Returns |
+|----------+---------|
+| ~gauss_radau(npts, alpha=0.0, beta=0.0, *, end="left", xp=None, device=None)~ | nodes, weights |
+| ~gauss_lobatto(npts, alpha=0.0, beta=0.0, *, method=None, xp=None, device=None)~ | nodes, weights |
+| ~gauss_jacobi_ends(npts, alpha, beta, ends="none", *, weights=True, xp=None, device=None)~ | =JacobiRule= |
+
+=ends= is "none" (Gauss), "left" or "right" (Radau), or "both" (Lobatto). =JacobiRule= is a
+named tuple of 1-D =float64= arrays:
+
+| Field | Content |
+|-------+---------|
+| =nodes= | nodes in ascending order, the fixed ends included |
+| =weights= | weights, or =None= with ~weights=False~ |
+| =one_minus_x=, =one_plus_x= | \(1-x\) and \(1+x\) to full relative accuracy, also where the node rounds to an end |
+| =log_weights= | natural logarithm of the weights, also where a weight overflows or underflows |
+| =barycentric_weights= | weights of the barycentric interpolation formula. Signs alternate, the last is positive, the largest magnitude is 1 |
+
+A rule with a weight above the =float64= range raises =GaussJacobiError=. With
+~weights=False~ it has all other fields. Exponents above \(10^{60}\) and a zeroth moment
+above \(2^{2^{30}}\) raise it in both cases.
+
 CLI entry point: =gauss-jacobi-quad= (or =python -m= package CLI).
 
 Sources: =python/src/gauss_jacobi_quad/=. Tests: =python/tests/=.
@@ -73,5 +106,24 @@ Sources: =python/src/gauss_jacobi_quad/=. Tests: =python/tests/=.
 
 Path: =interfaces/PyInterface/gauss_jacobi_quad.py= (ctypes → =libgjp_cinterp=).
 Set =GJP_CINTERP= if auto-discovery fails. Tests: =pytests/test_c_py_bindings.py=.
+
+* f2py module =gjquadpy=
+
+Signature file: =interfaces/PyInterface/gjquadpy.pyf=, over the C interface. Tests:
+=pytests/test_f2py_binding.py=.
+
+| Function                                                       | Returns                                              |
+|----------------------------------------------------------------+------------------------------------------------------|
+| ~gauss_jacobi_rule(npts, alpha, beta, method="auto")~          | =x, wts=                                             |
+| ~gauss_lobatto_rule(npts, method="auto")~                      | =x, wts=                                             |
+| ~gauss_jacobi_ends(npts, alpha, beta, ends="none", weights=1)~ | =x, wts, one_minus_x, one_plus_x, log_wts, bary_wts= |
+| ~gauss_jacobi_scale(alpha, beta, a, b, x, wts)~                | =x, wts= on [a, b], in new arrays                    |
+
+- =ends= is "none", "left", "right" or "both".
+- ~weights=0~ does not compute the weights, which are then NaN. It gives the other
+  arrays of a rule whose weights are above the =float64= range.
+- A status other than 0 raises =ValueError= with the text of =gjp_status_string= and
+  the attribute =status=.
+- The GIL is released during the computation.
 
 Howto: [[file:../howto/bindings.org][Howto · Bindings]].

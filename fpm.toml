@@ -12,8 +12,8 @@ copyright = "Copyright 2023--present, GaussJacobiQuad developers"
 # (OpenMPI is rejected by OpenCoarrays for that toolchain). Timed driver:
 #   fpm build --flag "-fcoarray=lib" \
 #     --link-flag "-L$OC/lib -lcaf_mpi -L$MPICH/lib -lmpifort -lmpi"
-#   cafrun -n 4 ./build/*/app/gjp_bench_caf 6144 0.5 0.5 7 3
-# Confirmed on rg.terra: npts=6144, 1→4 images ≈1.94× on rec_caf compute.
+#   cafrun -n 4 ./build/*/app/gjp_bench_caf single rec_caf 6144 0.5 0.5 7 3
+# Measured with this driver: npts=6144, 1→4 images ≈1.94× on rec_caf compute.
 homepage = "https://github.com/HaoZeke/GaussJacobiQuad"
 description = "Modern Fortran Gauss-Jacobi quadrature (nodes and weights on [-1, 1]) with C and Python interfaces"
 
