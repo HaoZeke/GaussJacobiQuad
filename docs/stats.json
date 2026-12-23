@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-14T23:36:56Z",
+  "updated_utc": "2026-12-21T13:37:26Z",
   "project": {
     "name": "GaussJacobiQuad",
     "slug": "gjq",
@@ -10,27 +10,27 @@
   "crates": {
     "gauss-jacobi-quad": {
       "name": "gauss-jacobi-quad",
-      "latest_version": "0.2.0",
-      "downloads": 28,
-      "recent_downloads": 7,
-      "versions": 1,
+      "latest_version": "0.5.1",
+      "downloads": 44,
+      "recent_downloads": 23,
+      "versions": 5,
       "url": "https://crates.io/crates/gauss-jacobi-quad",
       "status": "ok",
-      "fetched_at": "2026-12-14T23:36:56Z"
+      "fetched_at": "2026-12-21T13:37:26Z"
     }
   },
   "pypi": {
     "gauss-jacobi-quad": {
       "name": "gauss-jacobi-quad",
       "url": "https://pypi.org/project/gauss-jacobi-quad/",
-      "latest_version": "0.2.10",
-      "releases": 7,
-      "last_day": 2,
-      "last_week": 159,
-      "last_month": 218,
-      "downloads": 1566,
+      "latest_version": "0.5.1",
+      "releases": 13,
+      "last_day": 56,
+      "last_week": 908,
+      "last_month": 1101,
+      "downloads": 2474,
       "status": "ok",
-      "fetched_at": "2026-12-14T23:36:56Z"
+      "fetched_at": "2026-12-21T13:37:26Z"
     }
   },
   "conda_forge": {},
@@ -42,13 +42,13 @@
     "stars": 5,
     "forks": 0,
     "watchers": 2,
-    "open_issues": 8,
-    "release_count": 12,
-    "latest_tag": "v0.2.10",
+    "open_issues": 6,
+    "release_count": 19,
+    "latest_tag": "v0.5.1",
     "release_downloads": 0,
-    "contributors": 1,
+    "contributors": 2,
     "status": "ok",
-    "fetched_at": "2026-12-14T23:36:56Z"
+    "fetched_at": "2026-12-21T13:37:26Z"
   },
   "scholarly": {
     "works": [
@@ -61,7 +61,7 @@
         "openalex_citations": 0,
         "citations": 0,
         "status": "ok",
-        "fetched_at": "2026-12-14T23:36:56Z"
+        "fetched_at": "2026-12-21T13:37:26Z"
       }
     ],
     "zenodo": [
@@ -70,27 +70,27 @@
         "doi": "10.5281/zenodo.8285112",
         "label": "GaussJacobiQuad I (Zenodo)",
         "note": "",
-        "unique_downloads": 32,
-        "unique_views": 159,
+        "unique_downloads": 39,
+        "unique_views": 208,
         "status": "ok",
-        "fetched_at": "2026-12-14T23:36:56Z"
+        "fetched_at": "2026-12-21T13:37:26Z"
       }
     ],
     "total_citations": 0,
-    "zenodo_downloads": 32,
-    "zenodo_views": 159,
+    "zenodo_downloads": 39,
+    "zenodo_views": 208,
     "status": "ok",
-    "fetched_at": "2026-12-14T23:36:56Z"
+    "fetched_at": "2026-12-21T13:37:26Z"
   },
   "antics": {},
   "ecosystems": [],
   "totals": {
-    "all_downloads": 1626,
-    "crates_downloads": 28,
-    "pypi_downloads": 1566,
+    "all_downloads": 2557,
+    "crates_downloads": 44,
+    "pypi_downloads": 2474,
     "conda_forge_downloads": 0,
     "github_release_downloads": 0,
-    "zenodo_downloads": 32,
+    "zenodo_downloads": 39,
     "citations": 0
   },
   "history": [
@@ -99,6 +99,16 @@
       "all_downloads": 1626,
       "crates_downloads": 28,
       "pypi_downloads": 1566,
+      "conda_forge_downloads": 0,
+      "github_releases": 0,
+      "github_stars": 5,
+      "citations": 0
+    },
+    {
+      "date": "2026-12-21",
+      "all_downloads": 2557,
+      "crates_downloads": 44,
+      "pypi_downloads": 2474,
       "conda_forge_downloads": 0,
       "github_releases": 0,
       "github_stars": 5,
