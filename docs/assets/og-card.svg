@@ -138,9 +138,7 @@
     <circle cx="67.59" cy="47.61" r="0.6" fill="#fff4d5"/>
   </g>
   <text x="196" y="118" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="52" font-weight="800" letter-spacing="-0.8"><tspan fill="#f59e0b">Gauss</tspan><tspan fill="#f4f7f2">JacobiQuad</tspan></text>
-  <rect x="647.28" y="94" width="84.25" height="32" rx="16" fill="#132219" stroke="#f59e0b" stroke-width="1.25"/>
-  <text x="661.28" y="115" font-family="'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="16" font-weight="700" fill="#fde68a">v0.5.0</text>
-  <text x="196" y="162" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="22" font-weight="600" fill="#d5e6da">O(n) Gauss-Jacobi and Gauss-Lobatto-Legendre rules</text>
+  <text x="196" y="162" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="22" font-weight="600" fill="#d5e6da">O(n) Gauss-Jacobi, Radau and Lobatto rules</text>
   <text x="72" y="214" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="22" fill="#e8f0e6">Nodes and weights on [-1, 1] for weight (1-x)^a (1+x)^b.</text>
   <text x="72" y="250" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="22" fill="#e8f0e6">Fortran, C, Python (DLPack), and Rust.</text>
   <text x="72" y="292" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="18" font-weight="600" fill="#fbbf24">Backed by rgsafemath v0.6.0</text>
@@ -259,22 +257,22 @@
     <circle cx="1101.84" cy="250.85" r="1.79" fill="#fff4d5"/>
   <text x="970" y="366" text-anchor="middle" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="14" font-weight="600" letter-spacing="0.4" fill="#b7cfc2">n = 5 Gauss-Legendre nodes on [-1, 1]</text>
   <rect x="73" y="400" width="250" height="112" rx="14" fill="#14241c" stroke="#3a5a4c" stroke-width="1.5"/>
-  <text x="91" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">1,209x</text>
+  <text x="91" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">1,316x</text>
   <text x="91" y="472" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" font-weight="600" fill="#f3f6f1">Legendre n=1024</text>
   <text x="91" y="494" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="13" fill="#b7cfc2">versus SciPy</text>
 <rect x="341" y="400" width="250" height="112" rx="14" fill="#14241c" stroke="#3a5a4c" stroke-width="1.5"/>
-  <text x="359" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">112,789x</text>
+  <text x="359" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">131,000x</text>
   <text x="359" y="472" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" font-weight="600" fill="#f3f6f1">Legendre n=65536</text>
   <text x="359" y="494" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="13" fill="#b7cfc2">versus SciPy</text>
 <rect x="609" y="400" width="250" height="112" rx="14" fill="#14241c" stroke="#3a5a4c" stroke-width="1.5"/>
-  <text x="627" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">3,750x</text>
+  <text x="627" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">3,800x</text>
   <text x="627" y="472" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" font-weight="600" fill="#f3f6f1">Tighter weights</text>
   <text x="627" y="494" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="13" fill="#b7cfc2">n=64 versus SciPy</text>
 <rect x="877" y="400" width="250" height="112" rx="14" fill="#14241c" stroke="#3a5a4c" stroke-width="1.5"/>
   <text x="895" y="446" font-family="'Atkinson Hyperlegible Next ExBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="34" font-weight="800" fill="#f59e0b">O(n)</text>
   <text x="895" y="472" font-family="'Atkinson Hyperlegible Next SmBd', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" font-weight="600" fill="#f3f6f1">Four languages</text>
   <text x="895" y="494" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="13" fill="#b7cfc2">Fortran, C, Python, Rust</text>
-  <text x="72" y="540" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" fill="#8fafa0">Benchmarked on a Ryzen 9 9950X against SciPy 1.18.1</text>
+  <text x="72" y="540" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="15" fill="#8fafa0">Benchmarked on a Xeon Platinum 8358 against SciPy 1.18.1</text>
   <text x="72" y="582" font-family="'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="18" font-weight="600" fill="#fbbf24">https://gjq.rgoswami.me</text>
   <text x="1128" y="582" text-anchor="end" font-family="'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Segoe UI', 'DejaVu Sans', sans-serif" font-size="16" fill="#9db5a8">HaoZeke / MIT License</text>
 </svg>
