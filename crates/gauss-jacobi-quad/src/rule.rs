@@ -84,6 +84,8 @@ pub enum RuleError {
     Bounds { alpha: f64, beta: f64 },
     #[error("interpolation needs at least one node")]
     NoNodes,
+    #[error("{weights} barycentric weights for {nodes} nodes")]
+    WeightCount { nodes: usize, weights: usize },
     #[error("node {index} is not finite: {value:?}")]
     NonFiniteNode { index: usize, value: f64 },
     #[error("nodes {first} and {second} coincide")]

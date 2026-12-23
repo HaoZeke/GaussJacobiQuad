@@ -27,7 +27,7 @@ let lobatto = gauss_lobatto(9, 0.0, 0.0)?;
 let integral: f64 = lobatto.nodes.iter().zip(&lobatto.weights).map(|(x, w)| w * x.exp()).sum();
 
 // Interpolation from the nodes of the rule to x = 0.3.
-let c = lagrange_cardinals(&lobatto.nodes, &lobatto.barycentric_weights, 0.3);
+let c = lagrange_cardinals(&lobatto.nodes, &lobatto.barycentric_weights, 0.3)?;
 ```
 
 - `gauss_legendre`, `gauss_jacobi`, `gauss_radau`, `gauss_lobatto`, and

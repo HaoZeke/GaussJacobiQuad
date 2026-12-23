@@ -24,7 +24,7 @@
 //! assert!((integral - 2.0 * 1.0_f64.sinh()).abs() < 1.0e-14);
 //!
 //! // The same nodes interpolate, with weights that come with the rule.
-//! let c = lagrange_cardinals(&rule.nodes, &rule.barycentric_weights, 0.3);
+//! let c = lagrange_cardinals(&rule.nodes, &rule.barycentric_weights, 0.3)?;
 //! let value: f64 = rule.nodes.iter().zip(&c).map(|(x, c)| c * x.exp()).sum();
 //! assert!((value - 0.3_f64.exp()).abs() < 1.0e-8);
 //! # Ok::<(), gauss_jacobi_quad::rules::RuleError>(())
@@ -327,15 +327,24 @@ pub fn barycentric_weights(nodes: &[f64]) -> Result<Vec<f64>, RuleError> {
 /// Lebesgue constant (Higham, IMA J. Numer. Anal. 24, 2004,
 /// doi:10.1093/imanum/24.4.547), which the nodes of all rules here have.
 ///
-/// # Panics
+/// # Errors
 ///
-/// When `nodes` and `weights` differ in length.
-pub fn lagrange_cardinals(nodes: &[f64], weights: &[f64], at: f64) -> Vec<f64> {
-    assert_eq!(nodes.len(), weights.len(), "one weight for every node");
+/// [`RuleError::NoNodes`] without nodes, and [`RuleError::WeightCount`] when
+/// `nodes` and `weights` differ in length.
+pub fn lagrange_cardinals(nodes: &[f64], weights: &[f64], at: f64) -> Result<Vec<f64>, RuleError> {
+    if nodes.is_empty() {
+        return Err(RuleError::NoNodes);
+    }
+    if nodes.len() != weights.len() {
+        return Err(RuleError::WeightCount {
+            nodes: nodes.len(),
+            weights: weights.len(),
+        });
+    }
     if let Some(hit) = nodes.iter().position(|&x| x == at) {
         let mut cardinals = vec![0.0; nodes.len()];
         cardinals[hit] = 1.0;
-        return cardinals;
+        return Ok(cardinals);
     }
     // The least gap over each gap is at most 1, so no quotient overflows.
     let gaps: Vec<Dd> = nodes.iter().map(|&x| Dd::sum(at, -x)).collect();
@@ -346,7 +355,7 @@ pub fn lagrange_cardinals(nodes: &[f64], weights: &[f64], at: f64) -> Vec<f64> {
         .map(|(&gap, &w)| Dd::from(least) / gap * w)
         .collect();
     let total = terms.iter().fold(Dd::ZERO, |sum, &t| sum + t);
-    terms.into_iter().map(|t| (t / total).hi).collect()
+    Ok(terms.into_iter().map(|t| (t / total).hi).collect())
 }
 
 #[cfg(test)]
@@ -499,7 +508,7 @@ mod tests {
         for nodes in [vec![0.3], chebyshev, gauss_legendre(11).unwrap().nodes] {
             let weights = barycentric_weights(&nodes).unwrap();
             for at in [nodes[0], 0.1, 0.37, 0.72, 0.95] {
-                let c = lagrange_cardinals(&nodes, &weights, at);
+                let c = lagrange_cardinals(&nodes, &weights, at).unwrap();
                 for degree in 0..nodes.len() {
                     let power = i32::try_from(degree).unwrap();
                     let sum: f64 = c.iter().zip(&nodes).map(|(c, x)| c * x.powi(power)).sum();
@@ -515,9 +524,9 @@ mod tests {
         let weights = barycentric_weights(&nodes).unwrap();
         assert_eq!(
             lagrange_cardinals(&nodes, &weights, 0.0),
-            [0.0, 1.0, 0.0, 0.0]
+            Ok(vec![0.0, 1.0, 0.0, 0.0])
         );
-        let c = lagrange_cardinals(&nodes, &weights, f64::MIN_POSITIVE);
+        let c = lagrange_cardinals(&nodes, &weights, f64::MIN_POSITIVE).unwrap();
         assert!((c.iter().sum::<f64>() - 1.0).abs() < 1.0e-15);
         assert!((c[1] - 1.0).abs() < 1.0e-7, "{c:?}");
     }
@@ -568,5 +577,20 @@ mod tests {
             Err(RuleError::NodeSpan)
         );
         assert_eq!(barycentric_weights(&[f64::MAX]), Ok(vec![1.0]));
+    }
+
+    #[test]
+    fn cardinals_need_one_weight_for_every_node() {
+        assert_eq!(lagrange_cardinals(&[], &[], 0.0), Err(RuleError::NoNodes));
+        // Also where `at` is a node and the weights are not used.
+        for at in [0.0, 0.5] {
+            assert_eq!(
+                lagrange_cardinals(&[0.0, 1.0], &[1.0], at),
+                Err(RuleError::WeightCount {
+                    nodes: 2,
+                    weights: 1
+                })
+            );
+        }
     }
 }
