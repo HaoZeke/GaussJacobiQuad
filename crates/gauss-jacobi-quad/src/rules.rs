@@ -126,7 +126,7 @@ fn nodes_and_weights(
     ends: Ends,
 ) -> Result<Vec<Node>, RuleError> {
     let minimum = ends.minimum();
-    if npts < minimum {
+    if npts < minimum || i32::try_from(npts).is_err() {
         return Err(RuleError::Npts { npts, minimum });
     }
     if !(alpha.is_finite() && alpha > -1.0) {
@@ -485,6 +485,13 @@ mod tests {
                 matches!(npts(ends), Err(RuleError::Npts { .. })),
                 "{ends:?}"
             );
+        }
+        for many in [i32::MAX as usize + 1, usize::MAX] {
+            let refused = RuleError::Npts {
+                npts: many,
+                minimum: 1,
+            };
+            assert_eq!(gauss_legendre(many), Err(refused));
         }
         assert_eq!(
             gauss_jacobi(3, -1.0, 0.0),

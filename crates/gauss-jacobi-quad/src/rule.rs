@@ -71,7 +71,12 @@ pub struct JacobiRule {
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RuleError {
-    #[error("npts={npts} is out of range, the rule needs at least {minimum}")]
+    /// The library counts the nodes in a C `int`, and the rules in Rust have the
+    /// same limit.
+    #[error(
+        "npts={npts} is out of range, the rule has {minimum} to {} nodes",
+        i32::MAX
+    )]
     Npts { npts: usize, minimum: usize },
     #[error("alpha={alpha:?} must be finite and greater than -1")]
     Alpha { alpha: f64 },
