@@ -29,7 +29,7 @@ if (command_argument_count() /= 3) then
 end if
 
 call get_command_argument(1, arg)
-read (arg, '(i4)') n_points
+read (arg, *) n_points
 allocate (x(n_points), w(n_points))
 
 call get_command_argument(2, arg)

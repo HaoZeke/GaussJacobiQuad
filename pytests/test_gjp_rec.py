@@ -68,18 +68,8 @@ def _rgsafemath_fpm_args():
     return args
 
 
-def run_fortran(n, alpha, beta, method):
-    cmd = [
-        "fpm",
-        "run",
-        "gjp_quad",
-        *_rgsafemath_fpm_args(),
-        "--",
-        str(n),
-        "{:.1f}".format(alpha),
-        "{:.1f}".format(beta),
-        method,
-    ]
+def run_driver(program, *args):
+    cmd = ["fpm", "run", program, *_rgsafemath_fpm_args(), "--", *args]
     result = subprocess.run(
         cmd,
         stdout=subprocess.PIPE,
@@ -90,6 +80,12 @@ def run_fortran(n, alpha, beta, method):
     if result.returncode != 0:
         raise RuntimeError(f"fpm run failed ({result.returncode}):\n{out[-3000:]}")
     return extract_values(out)
+
+
+def run_fortran(n, alpha, beta, method):
+    return run_driver(
+        "gjp_quad", str(n), "{:.1f}".format(alpha), "{:.1f}".format(beta), method
+    )
 
 
 def run_python(n, alpha, beta):
@@ -126,3 +122,17 @@ def test_gjp_quad_rec(n, alpha, beta, method):
 
     assert np.allclose(fortran_roots, python_roots, atol=1e-14)
     assert np.allclose(fortran_weights, python_weights, atol=1e-14)
+
+
+def test_more_than_four_digits():
+    roots, weights = run_driver("gjp_quad", "10000", "0.0", "0.0", "auto")
+    assert len(roots) == 10000
+    assert np.isclose(weights.sum(), 2.0, rtol=1e-13, atol=0.0)
+
+
+@pytest.mark.parametrize("program", ["gjp_quad_rec", "gjp_quad_gw", "gjp_quad_algo665"])
+def test_every_digit_of_the_number_of_nodes_counts(program):
+    # Two nodes, written with five digits: the zeros of P_2(x) = (3 x^2 - 1)/2.
+    roots, weights = run_driver(program, "00002", "0.0", "0.0")
+    assert np.allclose(roots, [-(3.0**-0.5), 3.0**-0.5], rtol=0.0, atol=1e-15)
+    assert np.allclose(weights, 1.0, rtol=0.0, atol=2e-15)
