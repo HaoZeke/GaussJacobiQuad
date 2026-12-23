@@ -47,7 +47,8 @@ Live charts: [[https://gjq.rgoswami.me/bench/][interactive ASV dashboard]].
   Stable ABI =cp39-abi3= + free-threaded ~cp313t~ / ~cp314t~ wheels); Rust:
   [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] =gauss-jacobi-quad= (=native=, =dlpack= via =dlpk=, and pure-Rust
   =spectral= with the same rules)
-- Certified SIMD/EFT math via =rgsafemath= (=v0.6.0=) across Fortran and Rust
+- Certified SIMD/EFT math via =rgsafemath= (=v0.6.0=) in Fortran and
+  =rgsafemath-core= in Rust
 - SymPy accuracy harness for regime checks
 - Measured-range sweep (=scripts/accuracy_ranges.py=) over =npts= and =(alpha, beta)=
 - Bibliography managed via ookcite collection =GaussJacobiQuad= → =docs/refs.bib=
