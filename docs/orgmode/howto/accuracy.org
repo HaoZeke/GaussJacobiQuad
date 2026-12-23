@@ -113,6 +113,22 @@ How to read the numbers:
 - An error of =log(weight)= is divided by its magnitude, or by 1 if that is
   larger. Barycentric weights are compared up to \(n = 128\).
 
+** Other processors
+
+The tables are from an x86-64 build with GCC 15.2.0 and the default options. GCC
+forms fused multiply-adds where the target has them: always on arm64, and on
+x86-64 with =-march=x86-64-v3=. Both builds were compared with the tables for up
+to 2048 nodes (=gw=, =algo665= and =algo665_dc= for up to 512), the one for arm64
+under QEMU:
+
+- =gst=, =auto=, =rec=, =bogaert= and the rules with chosen ends have the same
+  errors, to the two digits of =docs/error_table.csv=, in all 2268 rules.
+- The largest errors of =glr= differ by less than 10 percent.
+- Those of =sturm=, =algo665= and =algo665_dc= move in both directions. They grow by
+  at most a factor of 2.1, except for the relative error of a node next to 0:
+  1.8e-10 in place of 3.2e-11 in =algo665= and =algo665_dc= for n = 1 to 10.
+- The errors of =gw= also change with the LAPACK library.
+
 * Regime matrix (SymPy)
 
 High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
