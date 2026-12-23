@@ -30,6 +30,8 @@ ORG = ROOT / "docs" / "orgmode"
 OUT = ROOT / "docs" / "build" / "doxygen"
 DOCS = ROOT / "docs"
 SITE_URL = "https://gjq.rgoswami.me/"
+# Browsers break a line after the hyphen of 1.1e-16; reading.css has the class.
+EXPONENT_RE = re.compile(r"\W*\d+(?:\.\d+)?e-\d+\W*")
 
 TRACKER = (
     '<script defer src="https://antics-api.turtletech.us/antics.js"'
@@ -415,6 +417,9 @@ def _transform_ast(
                     "c": ["markdown", f"\n\\f[\n{tex_clean}\n\\f]\n"],
                 }
             return {"t": "RawInline", "c": ["markdown", f"\\f${tex_clean}\\f$"]}
+
+        if kind == "Str" and EXPONENT_RE.fullmatch(val):
+            return {"t": "Span", "c": [["", ["nobreak"], []], [node]]}
 
         if kind == "RawBlock":
             fmt, raw = val
