@@ -5,7 +5,8 @@
 
 Cite *GaussJacobiQuad* by Rohit Goswami and Ondřej Čertík. The
 [[file:../../../CITATION.cff][citation file for this build]] gives the release date, version and author
-identifiers. The [[https://doi.org/10.5281/zenodo.8285112][Zenodo record]] links to the archived software.
+identifiers. The DOI of the [[https://doi.org/10.5281/zenodo.8285111][Zenodo record]] covers every
+archived version and leads to the newest one.
 
 Report the rule, its order and the method you selected. For a Jacobi
 rule include the two exponents. Use the table below to identify the

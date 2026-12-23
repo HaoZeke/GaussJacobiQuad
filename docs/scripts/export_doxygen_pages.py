@@ -96,7 +96,7 @@ MAINPAGE_HERO = (
     "Python (DLPack v1.0), and Rust backed by rgsafemath certified SIMD/EFT "
     "primitives.</p>\n"
     '    <div class="doxyyoda-badges">\n'
-    '      <a href="https://doi.org/10.5281/zenodo.8285112">'
+    '      <a href="https://doi.org/10.5281/zenodo.8285111">'
     '<img src="https://zenodo.org/badge/667604312.svg" alt="DOI"></a>\n'
     '      <a href="https://github.com/HaoZeke/GaussJacobiQuad/actions/'
     'workflows/build_test.yml">'

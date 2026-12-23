@@ -183,7 +183,7 @@ collection =GaussJacobiQuad=). DOIs validated; keys are Better-BibTeX style from
 
 | Method / topic | Primary refs (BibTeX keys) |
 |----------------+---------------------------|
-| Software cite | =goswamiHaozekegaussjacobiquadGaussjacobiquadI2023= |
+| Software, version 0.1.0 (other versions: [[file:citation.org][citation]]) | =goswamiHaozekegaussjacobiquadGaussjacobiquadI2023= |
 | =gst= Segura, Gil–Segura–Temme | =seguraReliableComputationZeros2010=, =gilFastReliableHighaccuracy2021=, =gilFastAccurateComputation2026= |
 | =gw= Golub–Welsch | =golubCalculationGaussQuadrature1969=, =kautskyCalculationWeightsInterpolatory1982= |
 | =algo665= / =imtqlx= | =elhayAlgorithm6551987=, =martinImplicitqlAlgorithm1968= |

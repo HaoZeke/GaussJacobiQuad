@@ -1,4 +1,4 @@
-* GaussJacobiQuad [[https://doi.org/10.5281/zenodo.8285112][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
+* GaussJacobiQuad [[https://doi.org/10.5281/zenodo.8285111][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
 
 ** About
 A permissively licensed modern *Fortran* implementation of Gauss-Jacobi quadrature:
@@ -134,22 +134,23 @@ Trusted publishing: =.github/workflows/publish-pypi.yml= (OIDC + cibuildwheel, i
 
 If you use this library (including the interfaces), please cite:
 
-Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.4.0). Zenodo.
-https://doi.org/10.5281/zenodo.8285112
+Rohit Goswami and Ondřej Čertík. (2026). GaussJacobiQuad. Zenodo.
+https://doi.org/10.5281/zenodo.8285111
+
+This DOI covers every archived version and leads to the newest one. Name the
+version that you used; =CITATION.cff= gives the one of a checkout.
 
 Method literature is tracked in ookcite collection =GaussJacobiQuad= and exported to
 [[https://gjq.rgoswami.me/refs.bib][docs/refs.bib]] (see [[https://gjq.rgoswami.me/explanation_citation.html][citation]]).
 
 #+begin_src bibtex
-@software{goswami_2023_8285112,
-  author       = {Goswami, Rohit},
-  title        = {HaoZeke/GaussJacobiQuad: GaussJacobiQuad I},
-  month        = aug,
-  year         = 2023,
+@software{goswami_gaussjacobiquad,
+  author       = {Goswami, Rohit and {\v{C}}ert{\'i}k, Ond{\v{r}}ej},
+  title        = {{GaussJacobiQuad}},
+  year         = 2026,
   publisher    = {Zenodo},
-  version      = {v0.4.0},
-  doi          = {10.5281/zenodo.8285112},
-  url          = {https://doi.org/10.5281/zenodo.8285112}
+  doi          = {10.5281/zenodo.8285111},
+  url          = {https://doi.org/10.5281/zenodo.8285111}
 }
 #+end_src
 
