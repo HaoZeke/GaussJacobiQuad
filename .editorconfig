@@ -1,0 +1,33 @@
+# Editor settings that agree with the formatters of the pre-commit hooks and of CI.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{f90,pyf}]
+indent_size = 4
+max_line_length = 132
+
+[*.rs]
+indent_size = 4
+max_line_length = 100
+
+[*.py]
+indent_size = 4
+max_line_length = 88
+
+[*.{c,h,css}]
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
+
+# The pattern for the folder icons of macOS ends in a carriage return.
+[.gitignore]
+end_of_line = unset
+trim_trailing_whitespace = unset
