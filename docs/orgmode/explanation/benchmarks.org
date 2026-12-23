@@ -17,7 +17,7 @@ sits inside a solver loop or spans general Jacobi weights \((1-x)^{\alpha}(1+x)^
   (*131,000x faster*). On the 75-cell accuracy sweep
   (~n = 8, 32, 64~; \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), SciPy fails
   the \(10^{-13}\) relative-accuracy check against 40-digit =mpmath= on *47 of
-  75 cells* and loses 2 to 4 digits on weights at moderate/large \(n\).
+  75 cells* and loses 2 to 7 digits on weights in the table below.
 - =sympy.integrals.quadrature.gauss_jacobi= is an arbitrary-precision symbolic
   oracle, not a runtime generator (*634x to 593,000x slower* at \(n = 16..32\)).
 - Classical Golub-Welsch via LAPACK =dsteqr= (~method="gw"~) scales as
@@ -212,6 +212,10 @@ shootouts (=benchmarks/bench_vs_baselines.py=: vs SciPy, NumPy, LAPACK GW, and
 * Measured accuracy and interval-scaling safety
 
 ** Relative error against 40-digit =mpmath=
+
+Largest relative error over every node of a rule with up to 32 nodes, and over twelve
+nodes of a larger one. A weight below \(10^{-12}\) of the largest is compared on that
+scale.
 
 | =n= | \(\alpha\) | \(\beta\) | GJQ max node err | GJQ max wt err | SciPy max node err | SciPy max wt err | Weight gain |
 |---:|---:|---:|---:|---:|---:|---:|---:|

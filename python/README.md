@@ -15,23 +15,24 @@ Drop-in speed and accuracy upgrade over `scipy.special.roots_legendre`,
 `scipy.special.roots_jacobi`, and `numpy.polynomial.legendre.leggauss` backed
 by modern Fortran O(n) kernels and `rgsafemath` v0.6.0 certified SIMD/EFT math:
 
-- **O(n) scaling**: 52.5x faster than SciPy at `n = 64` (1.8 us), 1,209x at
-  `n = 1024` (13.3 us vs 16.0 ms; 4,229x vs NumPy `leggauss`), and **112,789x**
-  at `n = 65536` (0.53 ms vs 59.4 s). General Jacobi is **5.5x to 191x** faster
-  than `roots_jacobi` across the measured grid, and **34x to 191x** when
-  `alpha=beta=0.5`.
+- **O(n) scaling**: 39x faster than SciPy at `n = 64` (6.5 us), 1,316x at
+  `n = 1024` (30.9 us vs 40.7 ms; 4,537x vs NumPy `leggauss`), and **131,000x**
+  at `n = 65536` (0.90 ms vs 118 s) on an Intel Xeon Platinum 8358. General Jacobi
+  is **2.6x to 78x** faster than `roots_jacobi` across the measured grid.
 - **DLPack v1.0 + explicit GPU placement + GIL release**: CPU consumers are a
   zero-copy view of writable `float64` NumPy, PyTorch, or JAX memory. Pinned
   CUDA and ROCm host buffers (`kDLCUDAHost`, `kDLROCMHost`, `kDLCUDAManaged`)
   are filled in place. `device="cuda"` and CuPy perform one explicit
   host-to-device copy. Fortran solves on the CPU and does not silently copy
   device memory back to the host. The GIL is released across the solve
-  (**143x faster** than 8-thread SciPy on 64-rule `n = 1024` batches; native
+  (**97x faster** than 8-thread SciPy on 64-rule `n = 1024` batches; native
   free-threaded `cp313t` / `cp314t` wheels).
-- **Tighter weights & safe interval scaling**: up to 3,750x tighter weights vs
-  40-digit `mpmath` on Legendre and 316x tighter at `(256, 80, 1)`, plus
-  `gauss_jacobi_scale` that stays finite where naive float64 scaling underflows
-  to zero or overflows to `Inf`.
+- **Tighter weights & safe interval scaling**: weights 3,800x closer to 40-digit
+  `mpmath` than SciPy's for Legendre at `n = 64` and 4,800,000x at `(256, 80, 1)`,
+  plus `gauss_jacobi_scale` that stays finite where naive float64 scaling
+  underflows to zero or overflows to `Inf`.
+- **Radau and Lobatto rules** for every weight, with `1 - x` and `1 + x` free of
+  cancellation, the logarithms of the weights and barycentric weights.
 
 Full tables, interactive ASV dashboard, and reproduction script:
 [Why GaussJacobiQuad?](https://gjq.rgoswami.me/explanation_benchmarks.html) |
@@ -50,9 +51,13 @@ Building from source requires `gfortran`, `openblas`/`lapack`, `meson`, `ninja`.
 
 ```python
 from gauss_jacobi_quad import gauss_jacobi, gauss_jacobi_dlpack, gauss_jacobi_into
+from gauss_jacobi_quad import gauss_jacobi_ends, gauss_lobatto, gauss_radau
 
 x, w = gauss_jacobi(32, 0.0, 0.0)                 # auto (zero-copy DLPack v1.0 -> NumPy)
 x, w = gauss_jacobi(40, 0.5, 0.5, method="glr")
+x, w = gauss_radau(8, end="right")                # +1 is a node
+x, w = gauss_lobatto(9, 0.5, 0.5)                 # -1 and +1 are nodes
+r = gauss_jacobi_ends(16, 300.0, 0.0, "left")     # r.log_weights, r.one_minus_x, ...
 xb, wb = gauss_jacobi_dlpack(1024, 0.0, 0.0)      # raw 64-byte aligned DLPackBuffer pair
 # import torch
 # xt, wt = gauss_jacobi(1024, 0.5, 0.5, xp=torch, device="cuda")  # explicit host-to-device

@@ -22,30 +22,39 @@
 
 - C ABI (`GaussJacobiQuadCInterp.h`, `GaussJacobiQuadDLPack.h`):
   - `int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts, const char *method)`
+  - `int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method)` (Legendre weight)
+  - `int gauss_jacobi_ends_c(int npts, double alpha, double beta, int ends, double *x, double *wts, double *one_minus_x, double *one_plus_x, double *log_wts, double *bary_wts)` (Gauss, Radau or Lobatto by `ends`; a NULL array is not computed)
   - `int gauss_jacobi_scale_c(int npts, double alpha, double beta, double a, double b, double *x, double *wts)`
   - `int gauss_jacobi_rule_dlpack_c(...)`, `int gauss_jacobi_rule_into_dlpack_c(...)`, `int gauss_jacobi_scale_dlpack_c(...)`
   - `const char *gjp_status_string(int status)`
 - Python (`gauss_jacobi_quad`):
   - `gauss_jacobi(npts, alpha, beta, method=None, *, xp=None, device=None) -> (nodes, weights)`
+  - `gauss_radau(npts, alpha=0.0, beta=0.0, *, end="left", xp=None, device=None) -> (nodes, weights)`
+  - `gauss_lobatto(npts, alpha=0.0, beta=0.0, *, method=None, xp=None, device=None) -> (nodes, weights)`
+  - `gauss_jacobi_ends(npts, alpha, beta, ends="none", *, weights=True, xp=None, device=None) -> JacobiRule` (nodes, weights, `1 - x`, `1 + x`, logarithms of the weights, barycentric weights)
   - `gauss_jacobi_dlpack(npts, alpha, beta, method=None) -> (DLPackBuffer, DLPackBuffer)`
   - `gauss_jacobi_into(npts, alpha, beta, x_out, w_out, method=None) -> None` (zero-allocation write into host/pinned DLPack buffers)
   - `gauss_jacobi_scale(nodes, weights, alpha, beta, a, b, *, xp=None, device=None) -> (nodes, weights)`
   - `gauss_jacobi_scale_dlpack(nodes, weights, alpha, beta, a, b) -> (DLPackBuffer, DLPackBuffer)`
   - `status_string(status) -> str`
 - Rust (`gauss_jacobi_quad`):
-  - `gauss_jacobi(npts, alpha, beta, Method)`
+  - `gauss_jacobi(npts, alpha, beta, Method)`, `gauss_lobatto(npts, Method)`
+  - `gauss_jacobi_ends(npts, alpha, beta, Ends)`, `gauss_jacobi_ends_log(npts, alpha, beta, Ends)`
   - `gauss_jacobi_scale(nodes, weights, alpha, beta, a, b)`
+  - `spectral` feature, module `rules` (pure Rust): `gauss_legendre`, `gauss_jacobi`, `gauss_radau`, `gauss_lobatto`, `gauss_jacobi_ends`, `gauss_jacobi_ends_log`, `barycentric_weights`, `lagrange_cardinals`
   - `dlpack` feature (`dlpk::DLPackTensor`): `vec_to_dlpack`, `gauss_jacobi_dlpack`, `gauss_jacobi_into_dlpack`, `gauss_jacobi_scale_dlpack`
   - `spectral` module (`ChirpGrid`, `ChirpMap`, `ClenshawCurtisPanel`, `HalfPeriodGrid`, `MonotoneExponentialEnclosure`)
-- `gauss_lobatto`: O(n) Gauss-Lobatto-Legendre nodes and weights on [-1, 1] for spectral elements (featom), in Fortran, the C ABI, Python (including DLPack), and Rust.
-- Methods: `auto`, `rec`, `gw`, `algo665`, `algo665_dc`, `sturm`, `glr`, `bogaert` (Legendre `n >= 21`), plus Coarray Fortran (`CAF`) in Fortran.
+- Fortran (module `GaussJacobiQuad`): `gauss_jacobi_rule`, `gauss_jacobi_ends`, `gauss_radau_rule`, `gauss_lobatto_rule`, `gauss_lobatto`, `gauss_jacobi_scale`, `gauss_jacobi_batch_caf`.
+- f2py (`interfaces/PyInterface/gjquadpy.pyf`): `gauss_jacobi_rule`, `gauss_lobatto_rule`, `gauss_jacobi_ends`, `gauss_jacobi_scale` over the C ABI.
+- Methods: `auto` (`bogaert` for Legendre rules with 21 nodes or more, else `gst`), `gst`, `rec`, `glr`, `bogaert` (Legendre `n >= 21`), `sturm`, `algo665_dc`, `algo665`, `gw`, plus Coarray Fortran (`CAF`) in Fortran.
 
 ## Why GaussJacobiQuad?
 
-- O(n) Gauss-Legendre (Bogaert 2014) and general Gauss-Jacobi (GLR ODE Taylor marching + SIMD Halley recurrence), backed by `rgsafemath` v0.6.0 certified SIMD/EFT primitives.
-- Measured speedups (AMD Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5): 52.5x faster than `scipy.special.roots_legendre` at n=64, 1,209x at n=1024 (4,229x vs NumPy `leggauss`, 37,974x vs LAPACK `dsteqr`), and 112,789x at n=65536 (0.53 ms vs 59.4 s); 5.5x to 191x faster than `scipy.special.roots_jacobi` across general Jacobi (34x to 191x for alpha=beta=0.5); 143x faster on 8-thread Python batches via GIL release and zero-boxing buffer transfer.
+- O(n) Gauss-Legendre (Bogaert 2014) and general Gauss-Jacobi (fourth-order iteration of Gil, Segura and Temme in double-double), backed by `rgsafemath` v0.6.0 certified SIMD/EFT primitives.
+- Relative errors against 60-digit rules for up to 10,000 nodes: at most 6.3e-16 for Legendre and 1.2e-16 for the other weights.
+- Measured speedups (Intel Xeon Platinum 8358, SciPy 1.18.1, NumPy 2.5.5): 39x faster than `scipy.special.roots_legendre` at n=64, 1,316x at n=1024 (4,537x vs NumPy `leggauss`, 37,400x vs LAPACK `dsteqr`), and 131,000x at n=65536 (0.90 ms vs 118 s); 2.6x to 78x faster than `scipy.special.roots_jacobi` across general Jacobi (3.7x to 78x for alpha=beta=0.5); 97x faster on 8-thread Python batches via GIL release and zero-boxing buffer transfer.
 - DLPack v1.0: zero-copy on CPU into writable float64 NumPy, PyTorch, and JAX; in-place fills of pinned `kDLCUDAHost` / `kDLROCMHost` / `kDLCUDAManaged` buffers; explicit single-hop host-to-device placement with `device="cuda"` or CuPy. Fortran solves on the CPU and does not silently copy device memory back to the host. Free-threaded wheels: `cp313t` / `cp314t`.
-- Higher weight accuracy vs 40-digit mpmath (up to 3,750x tighter on Legendre, 316x tighter at `(256, 80, 1)`) plus overflow/underflow-safe `gauss_jacobi_scale`.
+- Higher weight accuracy than SciPy vs 40-digit mpmath (3,800x tighter for Legendre at n=64, 4,800,000x at `(256, 80, 1)`) plus overflow/underflow-safe `gauss_jacobi_scale`.
 
 ## Documentation pages
 
