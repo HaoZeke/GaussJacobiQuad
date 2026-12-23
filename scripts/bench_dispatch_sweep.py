@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "interfaces" / "PyInterface"))
 
 METHODS_ALL: Tuple[str, ...] = (
     "bogaert",
+    "gst",
     "rec",
     "glr",
     "gw",

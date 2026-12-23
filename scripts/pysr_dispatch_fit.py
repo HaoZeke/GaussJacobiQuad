@@ -8,7 +8,12 @@
 # GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 # -----------------------------------------------------------------------------
 # END_HEADER
-"""Pareto-front symbolic regression fitter for GaussJacobiQuad auto-dispatch.
+"""Pareto-front symbolic regression fitter for a dispatch between methods.
+
+The policy of the library (`src/gjp_auto.f90`) is not a fit: `gst` and `bogaert`
+meet the accuracy criteria for every rule. This script shows which of the other
+methods a fitted policy would take, and what that costs against the fastest
+method of the input.
 
 Pure Python/NumPy deterministic evolutionary + grammar-guided Pareto frontier
 search (zero Julia dependency), with optional `--backend pysr` when PySR is
