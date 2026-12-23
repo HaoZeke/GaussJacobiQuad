@@ -8,7 +8,7 @@
 # GitHub Repository: https://github.com/HaoZeke/GaussJacobiQuad
 # -----------------------------------------------------------------------------
 # END_HEADER
-"""Export readme.org and docs/orgmode/**/*.org into Doxygen Markdown pages.
+"""Export README.org and docs/orgmode/**/*.org into Doxygen Markdown pages.
 
 All narrative and reference documentation renders through Doxygen + doxyYoda
 so the entire site shares one theme, navigation tree, search index, MathJax 3
@@ -553,9 +553,9 @@ def main() -> int:
     known_ids = all_page_ids()
     stats = load_stats()
 
-    readme_org = ROOT / "readme.org"
+    readme_org = ROOT / "README.org"
     if readme_org.is_file():
-        print("  org -> doxygen mainpage.md (readme.org)", flush=True)
+        print("  org -> doxygen mainpage.md (README.org)", flush=True)
         export_page(
             readme_org,
             OUT / "mainpage.md",

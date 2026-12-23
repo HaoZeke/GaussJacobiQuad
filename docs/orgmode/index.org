@@ -84,4 +84,4 @@ All guides and API pages render into one Doxygen (=doxyYoda=) site at
   wheels: one Stable ABI (=cp39-abi3=) for 3.9+ GIL, plus free-threaded (~cp313t~ / ~cp314t~)
 - *GitHub*: tags =vX.Y.Z=; Fortran via fpm/meson as usual
 
-See repository =readme.org= and =crates/gauss-jacobi-quad/README.md= / =python/README.md=.
+See repository =README.org= and =crates/gauss-jacobi-quad/README.md= / =python/README.md=.

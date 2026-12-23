@@ -29,10 +29,10 @@ PAGE_URL_MARK = "@PAGE_URL@"  # from HEAD_EXTRA in export_doxygen_pages.py
 def build_llms_full() -> str:
     parts: list[str] = []
     parts.append((DOCS / "llms.txt").read_text(encoding="utf-8").strip())
-    readme_org = ROOT / "readme.org"
+    readme_org = ROOT / "README.org"
     if readme_org.is_file():
         parts.append(
-            "## Source: readme.org\n\n" + readme_org.read_text(encoding="utf-8").strip()
+            "## Source: README.org\n\n" + readme_org.read_text(encoding="utf-8").strip()
         )
     for org in sorted(ORG.rglob("*.org")):
         rel = org.relative_to(ROOT).as_posix()
