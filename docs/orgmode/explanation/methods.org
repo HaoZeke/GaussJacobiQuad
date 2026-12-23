@@ -123,7 +123,7 @@ forwards to =gauss_jacobi_rule=.
 
 | Rule | One image | Several images (=num_images()>1=) |
 |--------+--------------+--------------------------------|
-| alpha=beta=0 | =bogaert= | =bogaert_caf= |
+| alpha=beta=0 | =bogaert= | =bogaert= for the stored rules, =bogaert_caf= from =n = 48= on |
 | alpha or beta above \(10^{60}\) | =algo665= | =algo665= |
 | every other rule | =gst= | =gst= on every image |
 

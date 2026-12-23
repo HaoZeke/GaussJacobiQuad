@@ -9,7 +9,8 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!>  1. alpha = beta = 0         -> bogaert, bogaert_caf on several images
+!>  1. alpha = beta = 0         -> bogaert; bogaert_caf on several images if
+!>                                 the rule is not a stored one
 !>  2. alpha or beta above 1e60 -> algo665
 !>  3. everything else          -> gst
 !>
@@ -22,6 +23,7 @@
 module gjp_auto
 use gjp_types, only: dp
 use gjp_dd, only: jacobi_max_parameter
+use gjp_legendre_table, only: legendre_table_last
 implicit none
 
 private
@@ -49,7 +51,7 @@ pure function auto_method(npts, alpha, beta) result(method)
 
     if (max(abs(alpha), abs(beta)) <= 0.0_dp) then
         method = "bogaert"
-        if (num_images() > 1) method = "bogaert_caf"
+        if (npts > legendre_table_last .and. num_images() > 1) method = "bogaert_caf"
     else if (max(alpha, beta) > jacobi_max_parameter) then
         method = "algo665"
     else

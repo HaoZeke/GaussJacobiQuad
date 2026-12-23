@@ -13,7 +13,7 @@ GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 
 | Method string | Meaning | Multi-image work |
 |---------------|---------|------------------|
-| =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules; else =gst= on every image |
+| =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules from =n = 48= on; else the rule on every image |
 | =gst= | Fourth-order iteration, Taylor series in double-double | — |
 | =rec= | Halley steps on the recurrence | — |
 | =rec_caf= | Same math | *Node indices* partitioned |
