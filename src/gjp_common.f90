@@ -153,6 +153,11 @@ end subroutine golub_welsch_weights
 !> M = n + (a + b + 1)/2 through M^(-9) for large n (where naive 4-term
 !> log_gamma loses > 10 digits to cancellation) and rgsafemath sum2 of
 !> log_gamma terms for small n.
+!>
+!> The expansion of a ratio of gamma functions is due to Tricomi and Erdelyi
+!> (Pacific J. Math. 1, 1951, doi:10.2140/pjm.1951.1.133). About the right
+!> centre, which is M for this ratio, every second power drops out (Fields,
+!> Proc. Edinburgh Math. Soc. 15, 1966, doi:10.1017/S0013091500013171).
 real(dp) function gjp_log_gamma_jacobi_ratio(npts, alpha, beta) result(lr)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta

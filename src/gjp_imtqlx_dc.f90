@@ -17,9 +17,12 @@
 !> eigenvalue, has converged.
 !>
 !> References:
-!>   - Cuppen (1981), Numer. Math. 36, 177-195
-!>   - Gu & Eisenstat (1994), SIAM J. Matrix Anal. Appl. 15(4), 1266-1276
-!>   - Li (1994), LAPACK Working Note 73 (dlaed4 shifted secular solver)
+!>   - Cuppen (1980), Numer. Math. 36, 177-195, doi:10.1007/BF01396757
+!>   - Gu & Eisenstat (1994), SIAM J. Matrix Anal. Appl. 15(4), 1266-1276,
+!>     doi:10.1137/S089547989223924X (modified weights of the rank-one update)
+!>   - Gu & Eisenstat (1995), SIAM J. Matrix Anal. Appl. 16(1), 172-191,
+!>     doi:10.1137/S0895479892241287 (divide and conquer)
+!>   - Li (1994), LAPACK Working Note 89 (dlaed4 shifted secular solver)
 module gjp_imtqlx_dc
 use gjp_types, only: dp
 use gjp_imtqlx, only: imtqlx
