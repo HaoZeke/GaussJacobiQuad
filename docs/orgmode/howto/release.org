@@ -225,12 +225,15 @@ pkg-config --modversion gjp_cinterp
 
 ** Single-file export (vendoring)
 
-Unaffected by semver tooling; still:
+Unaffected by semver tooling. A module and all it uses go into one file under =dist/=:
 
 #+begin_src bash
-python scripts/export_single.py --modulename gjp_algo665
-python scripts/export_single.py --modulename gjp_gw --keep-comments
+python scripts/export_single.py --modulename gjp_gst
+python scripts/export_single.py --modulename gjp_algo665 --keep-comments
 #+end_src
+
+=gjp_gst= compiles on its own. The matrix methods need the module =rgsafemath= too, which
+the script prints.
 
 Run header refresh (or a full =cog bump=) before vendoring into other projects.
 
