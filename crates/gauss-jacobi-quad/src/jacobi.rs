@@ -72,10 +72,13 @@ const STIRLING_HIGH: [f64; 11] = [
 /// Sum of `head[0] + head[1] x + ... + high[0] x^head.len() + ...`.
 fn polynomial(head: &[Dd], high: &[f64], x: Dd) -> Dd {
     let tail = high.iter().rev().fold(0.0, |tail, &c| tail * x.hi + c);
-    let (&last, rest) = head.split_last().expect("a leading coefficient");
-    rest.iter()
-        .rev()
-        .fold(last + tail * x.hi, |y, &c| muladd(y, x, c))
+    match head.split_last() {
+        Some((&last, rest)) => rest
+            .iter()
+            .rev()
+            .fold(last + tail * x.hi, |y, &c| muladd(y, x, c)),
+        None => Dd::from(tail),
+    }
 }
 
 /// Remainder of the Stirling series, `log G(z) - (z-1/2) log(z) + z -
