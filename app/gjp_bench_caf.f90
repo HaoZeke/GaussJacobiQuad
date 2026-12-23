@@ -10,17 +10,19 @@
 !> Timed multi-image CAF driver for all quadrature methods.
 !>
 !> Modes:
-!>   single  - one rule; method=rec_caf uses node partition (speedup for rec).
+!>   single  - one rule; a name in _caf divides the nodes between the images and is
+!>             compared with the same method on one image.
 !>   batch   - nbatch independent rules (alpha fixed, beta varies); partitions rules
-!>             across images for rec / gw / algo665 (speedup for all).
+!>             across images (speedup for all methods).
 !>
 !> Usage:
 !>   gjp_bench_caf single `<method>` `<npts>` `<alpha>` `<beta>` [ntrials] [nwarm]
 !>   gjp_bench_caf batch  `<method>` `<npts>` `<nbatch>` `<alpha>` `<beta0>` [ntrials] [nwarm]
 !>
-!> method: rec_caf | rec | gw | algo665
+!> method: a name that gauss_jacobi_rule accepts
 program gjp_bench_caf
 use GaussJacobiQuad, only: gauss_jacobi, gauss_jacobi_batch_caf
+use gjp_methods, only: serial_method
 use gjp_types, only: dp
 implicit none
 
@@ -104,28 +106,16 @@ subroutine print_usage()
     print*,"Usage:"
     print*,"  gjp_bench_caf single <method> <npts> <alpha> <beta> [ntrials] [nwarm]"
     print*,"  gjp_bench_caf batch  <method> <npts> <nbatch> <alpha> <beta0> [ntrials] [nwarm]"
-    print*,"method: rec_caf|rec|gw|algo665"
-    print*,"single: rec_caf node-partition; batch: multi-rule CAF for all methods"
+    print*,"method: a name that gauss_jacobi_rule accepts"
+    print*,"single: a name in _caf divides the nodes; batch: rules divided for all methods"
 end subroutine print_usage
 
 subroutine run_single()
     character(len=:), allocatable :: method_ref
     allocate (x(npts), w(npts), x_ref(npts), w_ref(npts))
 
-    ! Serial reference method (deferred-length for gauss_jacobi dummy)
-    select case (trim(method))
-    case ("rec_caf")
-        method_ref = "rec"
-    case ("gw")
-        method_ref = "gw"
-    case ("algo665")
-        method_ref = "algo665"
-    case ("rec")
-        method_ref = "rec"
-    case default
-        error stop "single: unsupported method"
-    end select
-
+    ! The same method on one image (deferred length for the gauss_jacobi dummy).
+    method_ref = serial_method(method)
     call gauss_jacobi(npts, alpha, beta, x_ref, w_ref, method_ref)
     call gauss_jacobi(npts, alpha, beta, x, w, method)
     max_dx = maxval(abs(x - x_ref))
@@ -135,7 +125,9 @@ subroutine run_single()
             "CORRECT mode=single method=", trim(method), " nimg=", nimg, &
             " npts=", npts, " max|dx|=", max_dx, " max|dw|=", max_dw
     end if
-    if (max_dx > 1.0e-12_dp .or. max_dw > 1.0e-12_dp) then
+    ! The nodes of a divided rule are iterated from other starting intervals, so the
+    ! last bits differ. Weights are proportional to their sum, and so is this limit.
+    if (max_dx > 1.0e-12_dp .or. max_dw > 1.0e-12_dp * sum(w_ref)) then
         if (me == 1) print*,"FAIL single correctness"
         error stop "single correctness failed"
     end if

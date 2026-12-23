@@ -1,35 +1,38 @@
-* GaussJacobiQuad [[https://doi.org/10.5281/zenodo.8285112][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
+* GaussJacobiQuad [[https://doi.org/10.5281/zenodo.8285111][file:https://zenodo.org/badge/667604312.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_test.yml/badge.svg]] [[https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml][file:https://github.com/HaoZeke/GaussJacobiQuad/actions/workflows/build_docs.yml/badge.svg]]
 
 ** About
 A permissively licensed modern *Fortran* implementation of Gauss-Jacobi quadrature:
-nodes and weights on =[-1, 1]= for weight =(1-x)^a (1+x)^b= (a, b > -1), backed
-by =rgsafemath= (=v0.6.0=) certified SIMD/EFT primitives, auto method selection,
-Coarray Fortran, and C / Python / Rust bindings.
+nodes and weights on =[-1, 1]= for weight =(1-x)^a (1+x)^b= (a, b > -1), with
+Radau and Lobatto rules for the same weight, backed by =rgsafemath= (=v0.6.0=)
+certified SIMD/EFT primitives, auto method selection, Coarray Fortran, and
+C / Python / Rust bindings.
 
 ** Why GaussJacobiQuad?
 
 Standard quadrature helpers (=numpy.polynomial.legendre.leggauss=,
 =scipy.special.roots_legendre= / =roots_jacobi=, LAPACK =dsteqr=) rely on
-\(O(n^{2})\) to \(O(n^{3})\) eigensolvers, lose 2 to 4 digits on weights at
+\(O(n^{2})\) to \(O(n^{3})\) eigensolvers, lose 2 to 7 digits on weights at
 moderate/high \(n\) or \((\alpha, \beta)\), and hold Python's GIL.
 =GaussJacobiQuad= delivers \(O(n)\) rules (iteration-free Bogaert for Legendre,
-GLR Taylor marching for general Jacobi, SIMD Halley recurrence, and
-overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust:
+the fourth-order Gil-Segura-Temme iteration for every other weight, and
+overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust. The
+relative errors against 60-digit rules stay within \(6.3 \cdot 10^{-16}\) for Legendre
+and \(1.2 \cdot 10^{-16}\) for the other weights ([[https://gjq.rgoswami.me/howto_accuracy.html][measured up to n = 10,000]]):
 
-| Benchmark (Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5, =rgsafemath v0.6.0=) | =GaussJacobiQuad= | Baseline | Speedup / accuracy gain |
-|---------------------------------------------------------------------------+-------------------+----------+-------------------------|
-| Legendre ~n = 64~ | =1.80 us= (=0.94 us= C) | SciPy =94.7 us= / NumPy =510 us= | *52.5x* vs SciPy / *283x* vs NumPy |
-| Legendre ~n = 1024~ | =13.3 us= (=12.1 us= C) | SciPy =16.0 ms= / NumPy =56.1 ms= / GW =503 ms= | *1,209x* vs SciPy / *4,229x* vs NumPy |
-| Legendre ~n = 65536~ | =0.53 ms= | SciPy =59.4 s= | *112,789x* vs SciPy |
-| Jacobi ~n = 1024~, \(\alpha = \beta = 0.5\) | =167 us= | SciPy =16.9 ms= / GW =495 ms= | *101x* vs SciPy / *2,962x* vs GW |
-| Jacobi ~n = 2048~, \(\alpha = \beta = 0.5\) | =327 us= | SciPy =62.6 ms= | *191x* vs SciPy |
-| 8-thread Python batch (64 rules, ~n = 1024~) | =4.28 ms= (4.9x scaling) | SciPy =612.2 ms= | *143x* faster (GIL released) |
-| Accuracy vs 40-digit =mpmath= (=(64, 0, 0)= / =(256, 80, 1)=) | wt err =2.8e-16= / =6.1e-13= | SciPy =1.1e-12= / =1.9e-10= | *3,750x* / *316x* tighter weights |
+| Benchmark (Xeon Platinum 8358, SciPy 1.18.1, NumPy 2.5.5, =rgsafemath v0.6.0=) | =GaussJacobiQuad= | Baseline | Speedup / accuracy gain |
+|--------------------------------------------------------------------------------+-------------------+----------+-------------------------|
+| Legendre ~n = 64~ | =6.49 us= (=4.38 us= C) | SciPy =253 us= / NumPy =1.37 ms= | *39x* vs SciPy / *212x* vs NumPy |
+| Legendre ~n = 1024~ | =30.9 us= (=23.8 us= C) | SciPy =40.7 ms= / NumPy =140 ms= / GW =1.16 s= | *1,316x* vs SciPy / *4,537x* vs NumPy |
+| Legendre ~n = 65536~ | =0.90 ms= | SciPy =118 s= | *131,000x* vs SciPy |
+| Jacobi ~n = 1024~, \(\alpha = \beta = 0.5\) | =0.80 ms= | SciPy =31.5 ms= / GW =898 ms= | *39x* vs SciPy / *1,125x* vs GW |
+| Jacobi ~n = 2048~, \(\alpha = \beta = 0.5\) | =1.58 ms= | SciPy =124 ms= | *78x* vs SciPy |
+| 8-thread Python batch (64 rules, ~n = 1024~) | =25.3 ms= (3.8x scaling on 4 cores) | SciPy =2.45 s= | *97x* faster (GIL released) |
+| Accuracy vs 40-digit =mpmath= (=(64, 0, 0)= / =(256, 80, 1)=) | wt err =2.8e-16= / =4.1e-17= | SciPy =1.1e-12= / =1.9e-10= | *3,800x* / *4,800,000x* tighter weights |
 
 Who uses it:
-- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=). =gauss_lobatto= is an \(O(n)\) Gauss-Lobatto-Legendre rule on =[-1, 1]= for spectral elements (=featom=).
+- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=). =gauss_lobatto= gives the Lobatto rules of spectral elements (=featom=), and =gauss_radau_rule= and =gauss_jacobi_ends= give rules with one or both ends among the nodes, for every weight.
 - *Python & GPU scientific pipelines* ([[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]): drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no silent device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
-- *Rust libraries* ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]]): C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core v0.6.0=).
+- *Rust libraries* ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]]): C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Gauss, Radau and Lobatto rules for every weight, barycentric interpolation, Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core=).
 
 Full tables, accuracy comparisons, interval-scaling stress tests, and honest
 tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]], reproduce via =python scripts/bench_compare.py=).
@@ -76,9 +79,10 @@ call gauss_jacobi_rule(npts, alpha, beta, x, wts)           ! auto
 call gauss_jacobi_rule(npts, alpha, beta, x, wts, "glr")  ! forced
 #+end_src
 
-Methods: =auto= (picks =*_caf= when multi-image), =rec= / =rec_caf=, =gw=,
-=algo665= / =algo665_dc= / =algo665_dc_caf=, =sturm= / =sturm_caf=, =glr= / =glr_caf=,
-=bogaert= / =bogaert_caf= (Legendre only, =n≥21=). Details:
+Methods: =auto= (=bogaert= for every Legendre rule, else =gst=), =gst=,
+=rec= / =rec_caf=, =glr= / =glr_caf=, =bogaert= / =bogaert_caf= (Legendre only),
+=sturm= / =sturm_caf=, =algo665_dc= / =algo665_dc_caf=, =algo665=, =gw=. On several
+images =auto= divides the Legendre rules. Details:
 [[https://gjq.rgoswami.me/explanation_methods.html][methods]] · [[https://gjq.rgoswami.me/reference_method_names.html][name list]].
 
 ** Meson (library + C CLI)
@@ -98,13 +102,13 @@ for certified SIMD/EFT primitives.
 
 *** Rust ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]])
 
-#+begin_src toml
-# Cargo.toml
-[dependencies]
-gauss-jacobi-quad = "0.4"
+#+begin_src bash
+cargo add gauss-jacobi-quad                                            # bindings
+cargo add gauss-jacobi-quad --no-default-features --features spectral  # pure Rust
 #+end_src
 
-Build =libgjp_cinterp= (meson) and set =GJP_CINTERP= to the =.so= path. See
+The bindings need =libgjp_cinterp= (meson) with =GJP_CINTERP= set to the =.so= path. The
+module =rules= of the pure-Rust mode needs no library. See
 =crates/gauss-jacobi-quad/README.md=.
 
 #+begin_src rust
@@ -130,22 +134,23 @@ Trusted publishing: =.github/workflows/publish-pypi.yml= (OIDC + cibuildwheel, i
 
 If you use this library (including the interfaces), please cite:
 
-Rohit Goswami. (2023). HaoZeke/GaussJacobiQuad: GaussJacobiQuad I (v0.4.0). Zenodo.
-https://doi.org/10.5281/zenodo.8285112
+Rohit Goswami and Ondřej Čertík. (2026). GaussJacobiQuad. Zenodo.
+https://doi.org/10.5281/zenodo.8285111
+
+This DOI covers every archived version and leads to the newest one. Name the
+version that you used; =CITATION.cff= gives the one of a checkout.
 
 Method literature is tracked in ookcite collection =GaussJacobiQuad= and exported to
 [[https://gjq.rgoswami.me/refs.bib][docs/refs.bib]] (see [[https://gjq.rgoswami.me/explanation_citation.html][citation]]).
 
 #+begin_src bibtex
-@software{goswami_2023_8285112,
-  author       = {Goswami, Rohit},
-  title        = {HaoZeke/GaussJacobiQuad: GaussJacobiQuad I},
-  month        = aug,
-  year         = 2023,
+@software{goswami_gaussjacobiquad,
+  author       = {Goswami, Rohit and {\v{C}}ert{\'i}k, Ond{\v{r}}ej},
+  title        = {{GaussJacobiQuad}},
+  year         = 2026,
   publisher    = {Zenodo},
-  version      = {v0.4.0},
-  doi          = {10.5281/zenodo.8285112},
-  url          = {https://doi.org/10.5281/zenodo.8285112}
+  doi          = {10.5281/zenodo.8285111},
+  url          = {https://doi.org/10.5281/zenodo.8285111}
 }
 #+end_src
 

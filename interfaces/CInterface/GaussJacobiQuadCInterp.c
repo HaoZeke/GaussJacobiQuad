@@ -25,6 +25,11 @@ extern int gjp_rule_f(int npts, double alpha, double beta, double *x, double *wt
 /* Fortran bind(C, name="gjp_lobatto_f"). method_code is a NUL-terminated name. */
 extern int gjp_lobatto_f(int npts, const char *method_code, double *x, double *wts);
 
+/* Fortran bind(C, name="gjp_ends_f"). The arrays are OPTIONAL: NULL is absent. */
+extern int gjp_ends_f(int npts, double alpha, double beta, int ends, double *x, double *wts,
+                      double *one_minus_x, double *one_plus_x, double *log_wts,
+                      double *bary_wts);
+
 /* Fortran bind(C, name="gjp_scale_f") */
 extern int gjp_scale_f(int npts, double alpha, double beta, double a, double b, double *x,
                        double *wts);
@@ -32,8 +37,6 @@ extern int gjp_scale_f(int npts, double alpha, double beta, double a, double b, 
 int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *wts,
                         const char *method) {
     const char *m = (method == NULL) ? "" : method;
-    int st;
-    int i;
     if (npts <= 0)
         return GJP_ERR_NPTS;
     /* npts > 0 with a null buffer would segfault inside Fortran. */
@@ -43,21 +46,15 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
         return GJP_ERR_ALPHA;
     if (!isfinite(beta) || beta <= -1.0)
         return GJP_ERR_BETA;
-    st = gjp_rule_f(npts, alpha, beta, x, wts, m);
-    if (st != GJP_OK)
-        return st;
-    for (i = 0; i < npts; ++i) {
-        if (!isfinite(x[i]) || !isfinite(wts[i]))
-            return GJP_ERR_BOUNDS;
-    }
-    return GJP_OK;
+    return gjp_rule_f(npts, alpha, beta, x, wts, m);
 }
 
 /* Names accepted by gauss_jacobi_rule_c. CAF names stay on the Fortran facade. */
 static int lobatto_c_method_ok(const char *m) {
     return m[0] == '\0' || strcmp(m, "auto") == 0 || strcmp(m, "rec") == 0 ||
            strcmp(m, "gw") == 0 || strcmp(m, "algo665") == 0 || strcmp(m, "algo665_dc") == 0 ||
-           strcmp(m, "sturm") == 0 || strcmp(m, "glr") == 0 || strcmp(m, "bogaert") == 0;
+           strcmp(m, "sturm") == 0 || strcmp(m, "glr") == 0 || strcmp(m, "gst") == 0 ||
+           strcmp(m, "bogaert") == 0;
 }
 
 int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method) {
@@ -79,6 +76,13 @@ int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method) {
             return GJP_ERR_BOUNDS;
     }
     return GJP_OK;
+}
+
+int gauss_jacobi_ends_c(int npts, double alpha, double beta, int ends, double *x, double *wts,
+                        double *one_minus_x, double *one_plus_x, double *log_wts,
+                        double *bary_wts) {
+    return gjp_ends_f(npts, alpha, beta, ends, x, wts, one_minus_x, one_plus_x, log_wts,
+                      bary_wts);
 }
 
 int gauss_jacobi_scale_c(int npts, double alpha, double beta, double a, double b, double *x,
@@ -108,13 +112,15 @@ const char *gjp_status_string(int status) {
     case GJP_ERR_BETA:
         return "beta must be greater than -1";
     case GJP_ERR_METHOD:
-        return "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|bogaert)";
+        return "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert)";
     case GJP_ERR_BOGAERT_AB:
         return "bogaert requires alpha=beta=0 (Gauss-Legendre only)";
     case GJP_ERR_BOGAERT_N:
-        return "bogaert requires n >= 21";
+        return "not used: bogaert takes every npts";
     case GJP_ERR_BOUNDS:
         return "invalid interval or non-finite scaled node or weight";
+    case GJP_ERR_ENDS:
+        return "ends must be none, left, right or both";
     default:
         return "unknown status";
     }

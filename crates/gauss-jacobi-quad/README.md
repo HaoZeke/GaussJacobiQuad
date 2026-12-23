@@ -1,17 +1,53 @@
 # gauss-jacobi-quad
 
-Rust bindings for [GaussJacobiQuad](https://github.com/HaoZeke/GaussJacobiQuad):
-Gauss-Jacobi quadrature nodes and weights via the **C ABI** of `libgjp_cinterp`
-(Fortran kernels). This crate does **not** reimplement the math.
+Quadrature rules for the weight `(1-x)^alpha (1+x)^beta` on `[-1, 1]`, from
+[GaussJacobiQuad](https://github.com/HaoZeke/GaussJacobiQuad). The crate has two
+independent parts:
 
-## Install
+| Feature | Needs | Contents |
+|---|---|---|
+| `spectral` | nothing but Rust | Module `rules`: Gauss, Radau and Lobatto rules, barycentric interpolation. Clenshaw-Curtis panels, DCT-I and DST-I, certified exponential integrals |
+| `native` (default) | `libgjp_cinterp` | Every method of the Fortran library by name, rules with chosen ends, interval scaling |
+| `dlpack` | | Nodes and weights as DLPack v1.0 tensors, on top of either part |
 
-```toml
-[dependencies]
-gauss-jacobi-quad = "0.4"
+## Rules in Rust
+
+```bash
+cargo add gauss-jacobi-quad --no-default-features --features spectral
 ```
 
-Build the native library first (from the GaussJacobiQuad repo):
+```rust
+use gauss_jacobi_quad::rules::{
+    gauss_jacobi, gauss_lobatto, gauss_radau, lagrange_cardinals, RadauEnd,
+};
+
+let gauss = gauss_jacobi(32, 0.5, -0.5)?;
+let radau = gauss_radau(8, 0.0, 0.0, RadauEnd::Left)?;
+let lobatto = gauss_lobatto(9, 0.0, 0.0)?;
+let integral: f64 = lobatto.nodes.iter().zip(&lobatto.weights).map(|(x, w)| w * x.exp()).sum();
+
+// Interpolation from the nodes of the rule to x = 0.3.
+let c = lagrange_cardinals(&lobatto.nodes, &lobatto.barycentric_weights, 0.3)?;
+```
+
+- `gauss_legendre`, `gauss_jacobi`, `gauss_radau`, `gauss_lobatto`, and
+  `gauss_jacobi_ends` for a choice of the fixed ends at run time.
+- A `JacobiRule` has the nodes and weights, the distances `1 - x` and `1 + x`
+  without cancellation, the logarithms of the weights and the barycentric weights.
+- `gauss_jacobi_ends_log` gives the logarithms alone, for exponents whose weights
+  leave the range of `f64`.
+- `barycentric_weights` and `lagrange_cardinals` interpolate from any nodes.
+
+Every node, weight and distance is a double-double value that is rounded once. The
+tests compare them with 60-digit references.
+
+## Bindings to the library
+
+```bash
+cargo add gauss-jacobi-quad
+```
+
+Build the library first, in a checkout of GaussJacobiQuad:
 
 ```bash
 meson setup bbdir -Dfcoarray=single
@@ -20,49 +56,32 @@ export GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so
 export LD_LIBRARY_PATH=$PWD/bbdir:$LD_LIBRARY_PATH
 ```
 
-## Usage
-
 ```rust
-use gauss_jacobi_quad::{gauss_jacobi, Method};
+use gauss_jacobi_quad::{gauss_jacobi, gauss_jacobi_ends, Ends, Method};
 
-let (x, w) = gauss_jacobi(32, 0.0, 0.0, Method::Auto)?;
+let (x, w) = gauss_jacobi(1000, 0.0, 0.0, Method::Auto)?;
 let (x, w) = gauss_jacobi(40, 0.5, 0.5, Method::Glr)?;
+let radau = gauss_jacobi_ends(8, 0.0, 0.0, Ends::Left)?;
 ```
 
-## Zero-copy `dlpack` feature (`dlpk`)
+`gauss_jacobi_scale` maps a rule to another interval, and `gauss_lobatto` takes a
+method name for the Legendre weight.
 
-Enable `--features dlpack` to export nodes and weights as zero-copy DLPack v1.0
-CPU tensors (`dlpk::DLPackTensor`) via `gauss_jacobi_dlpack`,
-`gauss_jacobi_into_dlpack` (zero-allocation direct write into caller-owned
-`kDLCPU`/`kDLCUDAHost`/`kDLROCMHost`/`kDLCUDAManaged` buffers),
-`gauss_jacobi_scale_dlpack`, and pure-Rust `vec_to_dlpack` (interoperates with
-PyTorch, JAX, CuPy, NumPy, and C/C++ consumers without copying).
+## DLPack
 
-## Pure-Rust `spectral` feature
+`vec_to_dlpack` turns a vector into a tensor without a copy, with or without the
+library. With `native`, `gauss_jacobi_dlpack`, `gauss_lobatto_dlpack` and
+`gauss_jacobi_scale_dlpack` return tensors, and `gauss_jacobi_into_dlpack` writes
+into a tensor of the caller on the host (`kDLCPU`, `kDLCUDAHost`, `kDLROCMHost`,
+`kDLCUDAManaged`).
 
-Enable `--no-default-features --features spectral` for pure-Rust Clenshaw-Curtis,
-DCT-I/DST-I, compensated Clenshaw (`comp_clenshaw`), and certified exponential
-enclosure/panel integrators backed by `rgsafemath-core` v0.6.0 (no native
-Fortran library required).
+## More
 
-## Why `gauss-jacobi-quad`?
-
-- Recorded `scripts/bench_compare.py` medians are for the Python extension over
-  this C ABI (AMD Ryzen 9 9950X, SciPy 1.18.1, NumPy 2.5.5). The script does
-  not print a separate C-ABI timer. Gauss-Legendre `GJQ(auto)`: 1.80 us at
-  `n = 64`, 13.26 us at `n = 1024`, and 526.60 us at `n = 65536`, against SciPy
-  `roots_legendre` 94.65 us, 16026.94 us, and 59394066.72 us. NumPy `leggauss`
-  and Golub-Welsch `dsteqr` are timed through `n = 1024` (509.61 us and
-  56054.16 us; 206.53 us and 503344.78 us). General Jacobi
-  (`alpha = beta = 0.5`): 1.29 us vs SciPy 44.16 us at `n = 32`, and 327.42 us
-  vs 62568.35 us at `n = 2048`. The script prints `baseline/GJQ` on each row.
-  It does not time general Jacobi at `n = 65536`.
-- Overflow/underflow-safe interval scaling (`gauss_jacobi_scale`) and certified
-  primitives via `rgsafemath` v0.6.0.
-- Benchmarks, user stories, and live ASV dashboard:
-  [gjq.rgoswami.me/explanation_benchmarks.html](https://gjq.rgoswami.me/explanation_benchmarks.html)
-  and
-  [gjq.rgoswami.me/bench/](https://gjq.rgoswami.me/bench/).
+- [Methods](https://gjq.rgoswami.me/explanation_methods.html) and the policy of
+  `Method::Auto`
+- [Accuracy](https://gjq.rgoswami.me/howto_accuracy.html): measured errors for up to
+  10,000 nodes
+- [Timings](https://gjq.rgoswami.me/explanation_benchmarks.html)
 
 ## License
 

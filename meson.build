@@ -25,11 +25,14 @@ endif
 
 # Safe per-TU HPC flags: never use -ffast-math or -ffinite-math-only because
 # ieee_is_finite and EFT rounding rely on strict IEEE-754 semantics.
+# The objects are position independent, and without -fno-semantic-interposition
+# gfortran does not inline a public procedure of the same module.
 _hpc_args = []
 if get_option('buildtype') != 'debug'
   _hpc_args = _fc.get_supported_arguments([
     '-fno-math-errno',
     '-fno-trapping-math',
+    '-fno-semantic-interposition',
     '-ftree-vectorize',
     '-fvect-cost-model=dynamic',
   ])
@@ -74,12 +77,11 @@ else
   endif
 endif
 
-# gjp_lapack.f90 and gjp_imtqlx_dc.f90 call LAPACKE_dsteqr and
-# LAPACKE_dsyev unconditionally, so this is not optional. Probing it
-# with required: false moved the failure from configure to link, and
-# only where the link forbids undefined symbols: a toolchain without
-# -Wl,--no-undefined produced a library with LAPACKE_* left dangling,
-# which fails at load in whatever program picks it up. Some FlexiBLAS
+# gjp_lapack.f90 calls LAPACKE_dsteqr unconditionally, so this is not
+# optional. Probing it with required: false moved the failure from
+# configure to link, and only where the link forbids undefined symbols: a
+# toolchain without -Wl,--no-undefined produced a library with LAPACKE_*
+# left dangling, which fails at load in whatever program picks it up. Some FlexiBLAS
 # builds wrap Fortran BLAS/LAPACK + CBLAS without LAPACKE, so probe
 # LAPACKE_dsteqr unconditionally and fall back to lapacke or openblas.
 if not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
@@ -139,29 +141,36 @@ summary({
   'rgsafemath': _rg_dep.version(),
 }, section: 'Dependencies')
 
-# Base constants, types, and double-double EFT helpers (compiled with
-# -ffp-contract=off). TwoSum has no multiplies. TwoProd and the dd_mul
-# cross term call C fma, so fpm (no -ffp-contract=off) matches this
-# translation unit. The flag still blocks contraction of the binary64
-# Newton update ode*P' - lam*P/(1-x^2) in the weight routine.
+# Constants, types and double-double arithmetic, compiled with
+# -ffp-contract=off. TwoSum has no multiplies and TwoProd calls C fma, so
+# the error terms are also exact in an fpm build, which has no such flag.
+# With it the remaining binary64 sums of products give the same bits in
+# every build.
 _gjp_eft_sources = files(
   'src/gjp_constants.f90',
   'src/gjp_types.f90',
+  'src/gjp_dd.f90',
   'src/gjp_common.f90',
 )
 
 # Fortran compute kernels (compiled with safe vectorization flags)
 _gjp_kernel_sources = files(
+  'src/gjp_images.f90',
+  'src/gjp_gst.f90',
+  'src/gjp_ends.f90',
+  'src/gjp_refine.f90',
   'src/gjp_rec.f90',
+  'src/gjp_glr.f90',
   'src/gjp_lapack.f90',
   'src/gjp_imtqlx.f90',
   'src/gjp_imtqlx_dc.f90',
   'src/gjp_gw.f90',
   'src/gjp_algo665.f90',
   'src/gjp_sturm.f90',
+  'src/gjp_legendre_table.f90',
   'src/gjp_bogaert.f90',
-  'src/gjp_glr.f90',
   'src/gjp_auto.f90',
+  'src/gjp_methods.f90',
   'src/gjp_lobatto.f90',
   'src/gjp_caf.f90',
 )
@@ -404,6 +413,32 @@ if not _py_pkg
     install: false,
   )
   test('dd_weights', test_dd_weights, timeout: 180)
+
+  test_dd = executable('test_dd',
+    sources: ['test/test_dd.f90'],
+    include_directories: _gjp_mod_inc,
+    fortran_args: _args,
+    link_with: [gjplib],
+    dependencies: _deps,
+    link_language: 'fortran',
+    install: false,
+  )
+  test('dd', test_dd)
+
+  # Both read the rounded 60-digit rules of scripts/make_reference_rules.py.
+  _gjp_references = files('test/data/reference_rules.csv')
+  foreach _name, _limit : {'reference_rules': 180, 'rule_family': 60}
+    _reference_test = executable('test_' + _name,
+      sources: ['test/reference_data.f90', 'test/test_' + _name + '.f90'],
+      include_directories: _gjp_mod_inc,
+      fortran_args: _args,
+      link_with: [gjplib],
+      dependencies: _deps,
+      link_language: 'fortran',
+      install: false,
+    )
+    test(_name, _reference_test, args: _gjp_references, timeout: _limit)
+  endforeach
 
   test_glr_caf_large = executable('test_glr_caf_large',
     sources: ['test/test_glr_caf_large.f90'],

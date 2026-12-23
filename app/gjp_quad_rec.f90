@@ -18,7 +18,7 @@ real(dp) :: alpha, beta
 real(dp), dimension(:), allocatable :: x, w
 character(len=128) :: arg
 character(len=:), allocatable :: method
-integer :: idx, ierr
+integer :: idx
 
 if (command_argument_count() /= 3) then
     print*,"Usage: ./gjp_quad_rec <n_points> <alpha> <beta>"
@@ -29,7 +29,7 @@ if (command_argument_count() /= 3) then
 end if
 
 call get_command_argument(1, arg)
-read (arg, '(i4)') n_points
+read (arg, *) n_points
 allocate (x(n_points), w(n_points))
 
 call get_command_argument(2, arg)

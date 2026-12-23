@@ -11,11 +11,13 @@
  * GaussJacobiQuad - C/C++ interface
  *
  * Preferred entries: gauss_jacobi_rule_c and gauss_lobatto_rule_c
- * (by-value scalars, optional method, status).
+ * (by-value scalars, optional method, status), and gauss_jacobi_ends_c for
+ * Gauss, Radau and Lobatto rules with 1-x, 1+x, the logarithm of the weights and
+ * barycentric weights.
  * Legacy per-method wrappers remain for ABI stability.
  *
- * Methods: auto (NULL / "" / "auto"), rec, gw, algo665, algo665_dc, sturm, glr, bogaert
- * (bogaert: alpha=beta=0 and n>=21). Multi-image CAF is not exposed here.
+ * Methods: auto (NULL / "" / "auto"), gst, rec, gw, algo665, algo665_dc, sturm, glr,
+ * bogaert (alpha=beta=0 only). Multi-image CAF is not exposed here.
  */
 #ifndef GAUSSJACOBIQUADCINTERP_H
 #define GAUSSJACOBIQUADCINTERP_H
@@ -31,8 +33,17 @@ enum gjp_status {
     GJP_ERR_BETA = 3,
     GJP_ERR_METHOD = 4,
     GJP_ERR_BOGAERT_AB = 5,
-    GJP_ERR_BOGAERT_N = 6,
-    GJP_ERR_BOUNDS = 7
+    GJP_ERR_BOGAERT_N = 6, /**< not used: bogaert takes every npts */
+    GJP_ERR_BOUNDS = 7,
+    GJP_ERR_ENDS = 8
+};
+
+/** Which ends of [-1, 1] are nodes of a rule from gauss_jacobi_ends_c. */
+enum gjp_ends {
+    GJP_ENDS_NONE = 0,  /**< Gauss */
+    GJP_ENDS_LEFT = 1,  /**< Radau with the node -1 */
+    GJP_ENDS_RIGHT = 2, /**< Radau with the node +1 */
+    GJP_ENDS_BOTH = 3   /**< Lobatto */
 };
 
 /**
@@ -60,12 +71,37 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
  *        GJP_ERR_NPTS and does not write.
  * @param wts Weight buffer of length npts. NULL with npts >= 2 returns
  *        GJP_ERR_NPTS and does not write.
- * @param method NULL, "", or "auto" selects the interior Jacobi policy.
- *        Same names as gauss_jacobi_rule_c.
+ * @param method NULL, "", "auto" or "gst" takes the kernel of gauss_jacobi_ends_c.
+ *        Another name of gauss_jacobi_rule_c computes the interior nodes.
  * @return GJP_OK, or GJP_ERR_NPTS / GJP_ERR_METHOD (and the Jacobi status
  *         for a rejected interior method, including GJP_ERR_BOGAERT_AB).
  */
 int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method);
+
+/**
+ * Gauss, Radau or Lobatto rule for the weight (1-x)^alpha (1+x)^beta.
+ * Exact for polynomials of degree 2*npts - 1 less the number of fixed ends.
+ * Every array has length npts. An array that is NULL is not computed.
+ * @param npts Number of nodes, the fixed ends included. Below 1, or below 2 for
+ *        GJP_ENDS_BOTH, returns GJP_ERR_NPTS.
+ * @param alpha Exponent of 1-x. Non-finite or <= -1 returns GJP_ERR_ALPHA.
+ * @param beta Exponent of 1+x. Non-finite or <= -1 returns GJP_ERR_BETA.
+ * @param ends A gjp_ends value. Any other returns GJP_ERR_ENDS.
+ * @param x Nodes in ascending order.
+ * @param wts Weights.
+ * @param one_minus_x 1 - x to full relative accuracy, also where x rounds to 1.
+ * @param one_plus_x 1 + x to full relative accuracy.
+ * @param log_wts Natural logarithm of the weights, also where wts overflows or
+ *        underflows.
+ * @param bary_wts Weights of the barycentric interpolation formula at the
+ *        nodes. Signs alternate, the last is positive, the largest magnitude is 1.
+ * @return GJP_OK or GJP_ERR_*. GJP_ERR_BOUNDS when a parameter is above 1e60,
+ *         when the zeroth moment is above 2**(2**30), or when wts is not NULL and
+ *         a weight overflows. The arrays are then undefined.
+ */
+int gauss_jacobi_ends_c(int npts, double alpha, double beta, int ends, double *x, double *wts,
+                        double *one_minus_x, double *one_plus_x, double *log_wts,
+                        double *bary_wts);
 
 /**
  * Map nodes and weights from [-1, 1] to [a, b] in place.

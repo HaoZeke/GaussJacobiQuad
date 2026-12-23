@@ -1,0 +1,1 @@
+`gauss_jacobi_rule` and `gauss_jacobi_batch_caf` take an optional `ierr`. With it a failure is a status and does not stop the program. A method whose iteration does not converge gives status 7 in Fortran, C, Python and Rust; before, `gw`, `algo665` and `algo665_dc` stopped the calling program.

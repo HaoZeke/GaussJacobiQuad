@@ -85,6 +85,29 @@ class TimeLargeNLegendre:
         gauss_jacobi(self.n, 0.0, 0.0, method=self.method)
 
 
+class TimeEnds:
+    """Gauss, Radau and Lobatto rules with logarithms and barycentric weights."""
+
+    timeout = 60
+    repeat = (3, 10, 10.0)
+    warmup_time = 0.2
+    params = [
+        [16, 256, 4096],
+        ["none", "left", "right", "both"],
+        [(0.0, 0.0), (-0.5, 5.0)],
+    ]
+    param_names = ["n", "ends", "ab"]
+
+    def setup(self, n, ends, ab):
+        _skip_if_missing()
+        if not hasattr(_gjq, "gauss_jacobi_ends"):
+            raise NotImplementedError("gauss_jacobi_ends unavailable on this commit")
+        self.alpha, self.beta = ab
+
+    def time_ends(self, n, ends, ab):
+        _gjq.gauss_jacobi_ends(n, self.alpha, self.beta, ends)
+
+
 class TimeTransferPath:
     """Compare CPython return paths: DLPack into/v1.0, NumPy, bytearray, list."""
 

@@ -3,27 +3,30 @@
 
 * Dispatch names
 
-These strings are accepted by =gauss_jacobi_rule= (Fortran). C and Python
+These strings are accepted by =gauss_jacobi_rule= (Fortran). C, Python and Rust
 expose the *single-image* set via =gauss_jacobi_rule_c= / the extension
-(=rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=, =auto=).
+(=auto=, =gst=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=).
 Use Fortran + =cafrun= for multi-image =*_caf=.
 
 | String | Meaning | Multi-image |
 |--------|---------|-------------|
-| =(omit)= / =""= / ="auto"= | =select_method_auto= | Picks =*_caf= if =num_images()>1= |
-| =rec= | Hale–Townsend-style Newton | — |
-| =rec_caf= | Same; CAF over root index | yes |
+| =(omit)= / =""= / ="auto"= | =select_method_auto=: =bogaert= for α=β=0, =algo665= for an exponent above \(10^{60}\), else =gst= | =bogaert_caf= in place of =bogaert= from =n = 48= on if =num_images()>1= |
+| =gst= | Fourth-order iteration (Segura; Gil, Segura and Temme), Taylor series in double-double | — |
+| =rec= | Halley steps on the recurrence (Hale and Townsend), last step in double-double | — |
+| =rec_caf= | Same; CAF over node index | yes |
 | =gw= / =gw_caf= | Golub–Welsch + =dsteqr= | one rule serial |
 | =algo665= / =algo665_caf= | GW + =imtqlx= | one rule serial |
 | =algo665_dc= | Cuppen D&C + =imtqlx= leaves | — |
 | =algo665_dc_caf= | D&C with CAF hooks | yes |
-| =sturm= / =sturm_caf= | Sturm bisection + inv. iter. | eig index (CAF) |
-| =glr= | Prüfer phase-by-π + Newton | sequential |
-| =glr_caf= | Independent k-th starters + Newton | root index (CAF) |
-| =bogaert= | Legendre asymptotics | — |
+| =sturm= | Sturm bisection + Rayleigh quotient iteration | — |
+| =sturm_caf= | Same; CAF over eigenvalue index | yes |
+| =glr= | Taylor march in =float64= (Glaser, Liu and Rokhlin), nodes next to the ends in double-double | — |
+| =glr_caf= | Same; every image marches over its own range | yes |
+| =bogaert= | Legendre asymptotics, stored rules for =n≤47= | — |
 | =bogaert_caf= | Same; CAF over half-node index | yes |
 
-=bogaert= / =bogaert_caf=: α=β=0 and =n≥21= only.
+=bogaert= / =bogaert_caf=: α=β=0 only. Blanks after a name do not count. Any other
+string is status 4 (=GJP_ERR_METHOD=).
 
-Source of truth: =src/GaussJacobiQuad.f90= =select case=, =src/gjp_auto.f90=,
+Source of truth: =src/gjp_methods.f90= =select case=, =src/gjp_auto.f90=,
 and =interfaces/CInterface/GaussJacobiQuadCInterp.h= (C subset).

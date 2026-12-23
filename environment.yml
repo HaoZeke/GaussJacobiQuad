@@ -26,6 +26,7 @@ dependencies:
   - numpy
   - scipy
   - mpmath
+  - gmpy2 # references of scripts/error_table.py
   - jupytext
   - papermill
   - ipykernel

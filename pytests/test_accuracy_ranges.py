@@ -35,15 +35,15 @@ pytest.importorskip("scipy")
 pytest.importorskip("mpmath")
 
 from accuracy_ranges import (  # noqa: E402
-    REF_REL_TOL,
     REL_FLOOR,
+    SCIPY_REL_TOL,
     WEIGHT_TAU,
     format_report,
     library_rule,
     max_rel_err,
     mpmath_reference,
-    reference,
     run_sweep,
+    scipy_agrees,
     scipy_reliable,
     write_csv,
 )
@@ -56,18 +56,27 @@ def test_scipy_reliable_rejects_bad_nodes():
 
 
 def test_mpmath_matches_scipy_on_legendre():
-    x_s, w_s, kind = reference(8, 0.0, 0.0)
-    assert kind == "scipy"
     x_m, w_m = mpmath_reference(8, 0.0, 0.0)
-    assert np.max(np.abs(x_s - x_m)) < 1e-12
-    assert np.max(np.abs(w_s - w_m)) < 1e-12
+    assert scipy_agrees(8, 0.0, 0.0, x_m, w_m)
+    assert not scipy_agrees(8, 0.0, 0.0, x_m * (1.0 + 1e-12), w_m)
+    assert not scipy_agrees(8, 0.0, 0.0, x_m, w_m * (1.0 + 1e-12))
+
+
+def test_gst_is_within_one_ulp_on_the_grid():
+    # Both sides are float64, so two neighbours differ by at most 2^-52.
+    rows = run_sweep(npts=(8,), methods=("gst",))
+    assert len(rows) == 25
+    for row in rows:
+        assert row.status == "ok"
+        assert row.max_rel_node <= 2.0**-52
+        assert row.max_rel_weight <= 2.0**-52
 
 
 def test_algo665_legendre_is_accurate():
     rows = run_sweep(npts=(8,), alphas=(0.0,), betas=(0.0,), methods=("algo665",))
     assert len(rows) == 1
     assert rows[0].status == "ok"
-    assert rows[0].ref == "scipy"
+    assert rows[0].scipy == "agrees"
     assert rows[0].max_rel_node < 1e-12
     assert rows[0].max_rel_weight < 1e-12
 
@@ -83,7 +92,7 @@ def test_bogaert_nonlegendre_is_policy():
     rows = run_sweep(npts=(8,), alphas=(1.0,), betas=(0.0,), methods=("bogaert",))
     assert rows[0].status == "policy"
     assert math.isnan(rows[0].max_rel_node)
-    assert rows[0].ref == ""
+    assert rows[0].scipy == ""
 
 
 def test_report_and_csv(tmp_path):
@@ -98,7 +107,7 @@ def test_report_and_csv(tmp_path):
     path = tmp_path / "accuracy.csv"
     write_csv(rows, path)
     lines = path.read_text().splitlines()
-    assert lines[0] == ("method,n,alpha,beta,max_rel_node,max_rel_weight,ref,status")
+    assert lines[0] == ("method,n,alpha,beta,max_rel_node,max_rel_weight,scipy,status")
     assert any(
         line.startswith("bogaert,8,1,0,") and line.endswith(",policy") for line in lines
     )
@@ -112,17 +121,17 @@ def test_weight_metric_floors_at_tau_times_max():
     assert scored < 1e-6
 
 
-def test_scipy_gap_cells_use_mpmath():
+def test_scipy_differs_on_gap_cells():
     # SciPy weights sit ~5.6e-11 and ~2.3e-11 off mpmath on these cells.
     for alpha, beta in ((1.0, -0.9), (-0.9, 20.0)):
-        _, _, kind = reference(64, alpha, beta)
-        assert kind == "mpmath"
+        x_m, w_m = mpmath_reference(64, alpha, beta)
+        assert not scipy_agrees(64, alpha, beta, x_m, w_m)
 
 
 def test_gw_tiny_weight_does_not_set_the_score():
     rows = run_sweep(npts=(64,), alphas=(20.0,), betas=(-0.9,), methods=("gw",))
     assert rows[0].status == "ok"
-    assert rows[0].ref == "mpmath"
+    assert rows[0].scipy == "differs"
     _x_m, w_m = mpmath_reference(64, 20.0, -0.9, dps=40)
     _x, w, status = library_rule(64, 20.0, -0.9, "gw")
     assert status == "ok"
@@ -152,7 +161,7 @@ def test_gw_tiny_weight_does_not_set_the_score():
 def test_beta20_weights_against_mpmath():
     rows = run_sweep(npts=(64,), alphas=(-0.9,), betas=(20.0,), methods=("algo665_dc",))
     assert rows[0].status == "ok"
-    assert rows[0].ref == "mpmath"
+    assert rows[0].scipy == "differs"
     _x_m, w_m = mpmath_reference(64, -0.9, 20.0)
     _x, w, status = library_rule(64, -0.9, 20.0, "algo665_dc")
     assert status == "ok"
@@ -171,29 +180,30 @@ def test_beta20_weights_against_mpmath():
 def test_bogaert_n64_weight_within_rtol():
     rows = run_sweep(npts=(64,), alphas=(0.0,), betas=(0.0,), methods=("bogaert",))
     assert rows[0].status == "ok"
-    assert rows[0].ref == "mpmath"
+    assert rows[0].scipy == "differs"
     _x_m, w_m = mpmath_reference(64, 0.0, 0.0, dps=40)
     _x, w, status = library_rule(64, 0.0, 0.0, "bogaert")
     assert status == "ok"
     scored = max_rel_err(w, w_m, weight=True)
     assert scored == pytest.approx(rows[0].max_rel_weight, rel=1e-6, abs=0.0)
     # Legendre n=64 with 4-term iteration-free Bogaert (2014) achieves ~2 ULP
-    # (~4.3e-16) against 40-digit mpmath, well inside REF_REL_TOL. A 2e-15
+    # (~4.3e-16) against 40-digit mpmath, well inside SCIPY_REL_TOL. A 2e-15
     # ceiling stays tight enough that a 10x regression fails while allowing
     # small libm / SIMD rounding variance across platforms.
     worst = 1.0e-15
     bound = 2.0 * worst
     assert 10.0 * scored > bound
-    assert bound < REF_REL_TOL
+    assert bound < SCIPY_REL_TOL
     assert scored < bound
     assert rows[0].max_rel_weight < bound
 
 
 def test_bogaert_legendre_domain():
-    rows = run_sweep(npts=(32,), alphas=(1.0, 0.0), betas=(0.0,), methods=("bogaert",))
-    by_alpha = {row.alpha: row for row in rows}
-    assert by_alpha[1.0].status == "policy"
-    assert by_alpha[0.0].status == "ok"
+    rows = run_sweep(
+        npts=(8, 32), alphas=(1.0, 0.0), betas=(0.0,), methods=("bogaert",)
+    )
+    for row in rows:
+        assert row.status == ("ok" if row.alpha == 0.0 else "policy")
 
 
 def test_unknown_method_and_bad_alpha_are_fail():

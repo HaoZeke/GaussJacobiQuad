@@ -25,15 +25,15 @@ if (command_argument_count() /= 4) then
     print*,"  n_points: Number of quadrature points (integer)"
     print*,"  alpha: Parameter alpha for Gauss-Jacobi quadrature (must be > -1)"
     print*,"  beta: Parameter beta for Gauss-Jacobi quadrature (must be > -1)"
-    print*,"  method: auto|rec|rec_caf|gw|algo665|algo665_dc|sturm|glr|bogaert|..."
+    print*,"  method: auto|gst|rec|glr|bogaert|gw|algo665|algo665_dc|sturm"
     print*," "
-    print*,"For Gauss-Jacobi quadrature, the weight function is (b-x)^alpha*(x-a)^beta."
-    print*,"rec_caf uses Coarray Fortran to partition recurrence Newton nodes;"
-    print*,"build with -fcoarray=single (or multi-image CAF runtime)."
+    print*,"The weight function is (1-x)^alpha*(1+x)^beta on [-1, 1]."
+    print*,"rec_caf, glr_caf, bogaert_caf, algo665_dc_caf and sturm_caf divide the rule"
+    print*,"between the images of a program built with a multi-image coarray library."
     error stop "Must supply 4 arguments"
 end if
 call get_command_argument(1, arg)
-read (arg, '(i4)') n_points
+read (arg, *) n_points
 allocate (x(n_points), w(n_points))
 
 call get_command_argument(2, arg)

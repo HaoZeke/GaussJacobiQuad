@@ -3,20 +3,65 @@
 
 * Module =GaussJacobiQuad=
 
-Public symbols:
+Public symbols. Arguments in brackets are optional.
 
-- =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method])= — *preferred*
-- =gauss_jacobi(...)= — legacy required method string; forwards to the rule entry
-- =gauss_jacobi_batch_caf= — multi-rule batch (CAF)
-- =select_method_auto(npts, alpha, beta)= -- deferred-length method string
-  (CAF names when =num_images()>1=)
+- =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method, ierr])= -- Gauss rule. *Preferred*
+- =gauss_radau_rule(npts, alpha, beta, fixed_end, x, wts [, ierr])= -- one end is a node: \(-1\) when
+  =fixed_end= is negative, \(1\) when it is positive
+- =gauss_lobatto_rule(npts, x, wts [, method, ierr, alpha, beta])= -- both ends are nodes. The
+  exponents default to 0. =gauss_lobatto= is the same routine
+- =gauss_jacobi_ends(npts, alpha, beta, ends, ierr [, x, wts, one_minus_x, one_plus_x, log_wts, bary_wts])= --
+  any of these rules, with \(1-x\), \(1+x\), the logarithms of the weights and the weights of the
+  barycentric interpolation formula. An array that is absent is not computed
+- =GJP_ENDS_NONE=, =GJP_ENDS_LEFT=, =GJP_ENDS_RIGHT=, =GJP_ENDS_BOTH= -- the values of =ends=
 - =gauss_jacobi_scale(npts, alpha, beta, a, b, x, wts)= -- in-place map of a
   =[-1, 1]= rule onto =[a, b]=
+- =gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, method [, ierr])= -- many rules, divided
+  between images
+- =select_method_auto(npts, alpha, beta)= -- name of the method that =auto= takes
+- =gauss_jacobi(npts, alpha, beta, x, wts, method)= -- legacy, with a required deferred-length
+  method string. Forwards to =gauss_jacobi_rule=
+
+#+begin_src fortran
+use GaussJacobiQuad, only: gauss_jacobi_rule, gauss_radau_rule, gauss_lobatto_rule, &
+                           gauss_jacobi_ends, GJP_ENDS_BOTH
+use gjp_types, only: dp
+real(dp) :: x(n), w(n), lw(n), bw(n)
+integer :: ierr
+call gauss_jacobi_rule(n, alpha, beta, x, w)              ! auto
+call gauss_jacobi_rule(n, alpha, beta, x, w, "sturm")
+call gauss_jacobi_rule(n, alpha, beta, x, w, "rec_caf")
+call gauss_jacobi_rule(n, alpha, beta, x, w, ierr=ierr)   ! a status, no error stop
+call gauss_radau_rule(n, alpha, beta, -1, x, w)           ! -1 is a node
+call gauss_lobatto_rule(n, x, w)                          ! Gauss-Lobatto-Legendre
+call gauss_jacobi_ends(n, alpha, beta, GJP_ENDS_BOTH, ierr, x=x, log_wts=lw, bary_wts=bw)
+#+end_src
+
+** Status
+
+| =ierr= | Meaning |
+|--------+---------|
+| 0 | success |
+| 1 | =npts= is below 1, or below 2 for a rule with both ends |
+| 2 | =alpha= is not finite or not above \(-1\) |
+| 3 | =beta= is not finite or not above \(-1\) |
+| 4 | unknown method |
+| 5 | =bogaert= with a nonzero exponent |
+| 6 | not used |
+| 7 | the method failed, or a node or weight is not finite. For =gst=, =rec=, =glr= and =gauss_jacobi_ends= also an exponent above \(10^{60}\) or a zeroth moment above \(2^{2^{30}}\) |
+| 8 | =ends= is none of its four values, or =fixed_end= is 0 |
+
+The arrays are undefined when the status is not 0. Without =ierr= a failure stops the program,
+and =gauss_jacobi_rule= returns a weight above the =float64= range as =+Inf=. With =ierr=
+such a weight is status 7. =gauss_jacobi_ends= without =wts= still has its logarithm.
+
+** Interval scaling
 
 Nodes are one ties-to-even binary64 rounding of the real expression
 =t = (b-a)/2 * x + (a+b)/2=. Weights are one ties-to-even binary64
 rounding of =w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)=. A half-width that flushes to zero is treated as =2**-1075=.
+=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms. A half-width that
+flushes to zero is treated as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Requires finite =a < b= and finite =alpha, beta > -1=. Fortran error-stops
@@ -25,21 +70,10 @@ that overflows on its own is not an error when the product with the weight
 is finite. =-ffast-math= and =-ffinite-math-only= are unsupported,
 because they delete the finite checks that reject that node or weight.
 
-#+begin_src fortran
-use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
-use gjp_types, only: dp
-real(dp) :: x(n), w(n)
-call gauss_jacobi_rule(n, alpha, beta, x, w)              ! auto
-call gauss_jacobi_rule(n, alpha, beta, x, w, "sturm")
-call gauss_jacobi_rule(n, alpha, beta, x, w, "rec_caf")
-call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, x, w, "bogaert_caf")
-call gauss_jacobi_rule(n, alpha, beta, x, w, "glr_caf")
-#+end_src
-
 * Version
 
 Module =gjp_version= is =src/gjp_version.f90=. Meson and fpm both compile it
-(fpm has no configure_file). =scripts/set_version.sh= writes major.minor.patch
+(fpm has no =configure_file=). =scripts/set_version.sh= writes major.minor.patch
 into =fpm.toml= (fpm rejects pre-release text). =gjp_version_string= and the
 meson project version keep the full text, including a pre-release suffix.
 The generated C header string stores that meson project version.
@@ -53,14 +87,22 @@ The generated C header string stores that meson project version.
 
 | Module | Role |
 |--------|------|
-| =gjp_auto= | Auto policy (CAF-aware) |
-| =gjp_rec= | =rec= / =rec_caf=, ownership helpers |
-| =gjp_gw= | Golub–Welsch |
-| =gjp_algo665= | ACM 655 + =imtqlx= / D&C |
+| =gjp_methods= | The table from method names to kernels, for one rule, a batch and the C interface |
+| =gjp_auto= | Policy of =auto= |
+| =gjp_gst= | =gst=: Segura's iteration with Taylor series |
+| =gjp_rec= | =rec= / =rec_caf= |
+| =gjp_glr= | =glr= / =glr_caf=: Taylor march |
+| =gjp_bogaert= | =bogaert= / =bogaert_caf= |
+| =gjp_legendre_table= | Stored Legendre rules with up to 47 nodes, for =bogaert= |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
-| =gjp_glr= | =glr= (phase march) / =glr_caf= (index partition) |
-| =gjp_bogaert= | =bogaert= / =bogaert_caf= (4-term O(n) asymptotics) |
-| =gjp_common= | Moments, sparse helpers, and centered Stirling log-gamma ratio |
+| =gjp_gw= | =gw= with =DSTEQR= |
+| =gjp_algo665=, =gjp_imtqlx=, =gjp_imtqlx_dc= | =algo665= with implicit QL, =algo665_dc= with divide and conquer |
+| =gjp_ends= | =gauss_jacobi_ends=, =gauss_radau_rule= |
+| =gjp_lobatto= | =gauss_lobatto_rule= |
+| =gjp_refine= | One node and its weight from an estimate, for =rec= and =glr= |
+| =gjp_dd= | Double-double arithmetic, the Jacobi recurrence and Taylor kernels in it |
+| =gjp_common= | Jacobi matrix, zeroth moment, weights from eigenvectors, log-gamma ratio |
+| =gjp_images= | How images divide a rule and share it |
 | =gjp_caf= | =gauss_jacobi_batch_caf= |
 | =gjp_types= | =dp= kind |
 

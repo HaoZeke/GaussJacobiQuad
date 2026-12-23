@@ -12,8 +12,12 @@
 !> Computes both nodes AND weights directly in O(1) FLOPs per node via the
 !> 4-term Bessel-J0 asymptotic expansions F1..F4 and W2..W8 factored in
 !> bounded variables (bv = 1/z, uv = cot(a)*v, d = cot(a) - 1/a) to prevent
-!> cancellation and overflow at arbitrary n (verified < 5e-16 for n >= 40,
-!> < 1.5e-15 at n = 32; 21 <= n < 32 adds one fast Legendre polish).
+!> cancellation and overflow at arbitrary n.
+!>
+!> The remainder of the expansions shows in the weights up to n = 41. From n = 42
+!> on only rounding is left, a relative error of at most 7e-16. The orders up to
+!> legendre_table_last, which keeps a margin, are stored rules, as in the program
+!> of the paper, whose table goes to n = 100.
 !>
 !> Uses:
 !>   - 20-entry exact j_{0,s} and 1/J_1(j_{0,s})^2 table + 5-term McMahon and
@@ -23,21 +27,20 @@
 !>   - Closed-form odd-n center weight via gjp_log_gamma_jacobi_ratio (exact to
 !>     16 digits for all n with zero Legendre recurrence calls).
 !>
-!> Requires n >= 21 and alpha = beta = 0. Callers must reject/fallback otherwise.
+!> Requires alpha = beta = 0. Callers must reject/fallback otherwise.
 !> DOI: 10.1137/140954969 (Bogaert 2014);
 !> see docs/refs.bib key bogaertIterationfreeComputationGausslegendre2014
 module gjp_bogaert
 use gjp_types, only: dp
 use gjp_constants, only: pi
 use gjp_common, only: gjp_log_gamma_jacobi_ratio
-use gjp_rec, only: caf_root_owner, caf_owns_index
+use gjp_images, only: caf_share
+use gjp_legendre_table, only: legendre_table_rule, legendre_table_last
 use rgsafemath, only: sincospi_certified_slice
 implicit none
 
 private
-public :: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf, bogaert_min_n
-
-integer, parameter :: bogaert_min_n = 21
+public :: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf
 
 ! Exact first 20 positive zeros of J_0(z) and 1 / J_1(j_{0,s})^2 (mpmath 50-digit verified)
 real(dp), parameter :: j0_tab(20) = [ &
@@ -95,191 +98,52 @@ subroutine gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    integer :: m_half, m_split, m_mid, i, k_odd
-    real(dp) :: v, v2, inv_pi, z, dz, inv_j1_sq, a, d, dt, t, wfac, xi, wi, p, pp, dx
-    real(dp), allocatable :: z_arr(:), dz_arr(:), invj1_arr(:), frac_buf(:), s_buf(:), c_buf(:)
-    real(dp), allocatable :: t_arr(:), wfac_arr(:)
-
-    call bogaert_check(npts, alpha, beta)
-    m_half = npts / 2
-    m_split = m_half / 2
-    v = 1.0_dp / (real(npts, dp) + 0.5_dp)
-    v2 = v * v
-    inv_pi = 1.0_dp / pi
-
-    allocate (z_arr(m_half), dz_arr(m_half), invj1_arr(m_half), frac_buf(m_half), s_buf(m_half), c_buf(m_half))
-    allocate (t_arr(m_half), wfac_arr(m_half))
-
-    ! Quarter-circle split: for i <= m_split (a < pi/4) pass a/pi;
-    ! for i > m_split (a near pi/2) pass exact complement phi_a = 0.5 - a/pi
-    ! so neither endpoint (x -> -1) nor center (x -> 0) suffers cancellation.
-    do i = 1, m_half
-        call bessel_j0_and_weight(i, z, dz, inv_j1_sq)
-        z_arr(i) = z
-        dz_arr(i) = dz
-        invj1_arr(i) = inv_j1_sq
-        if (i <= m_split) then
-            frac_buf(i) = (z * v) * inv_pi
-        else
-            frac_buf(i) = (0.5_dp * real(npts - 2 * i + 1, dp) - dz * inv_pi) * v
-        end if
-    end do
-
-    ! Batched SIMD evaluation of sin/cos(a) for all half-nodes
-    call sincospi_certified_slice(frac_buf, s_buf, c_buf)
-
-    do i = 1, m_half
-        z = z_arr(i)
-        a = z * v
-        if (a <= 0.5_dp) then
-            d = cot_minus_inv_small(a)
-        else if (i <= m_split) then
-            d = c_buf(i) / s_buf(i) - 1.0_dp / a
-        else
-            d = s_buf(i) / c_buf(i) - 1.0_dp / a
-        end if
-        call bogaert_asymptotic_terms(npts, v, v2, z, d, dt, wfac)
-        t = a + dt
-        t_arr(i) = t
-        if (i <= m_split) then
-            frac_buf(i) = t * inv_pi
-        else
-            frac_buf(i) = (0.5_dp * real(npts - 2 * i + 1, dp) - dz_arr(i) * inv_pi) * v - dt * inv_pi
-        end if
-        wfac_arr(i) = wfac
-    end do
-
-    ! Reuse buffers for batched SIMD evaluation of sin/cos(t) with zero center cancellation
-    call sincospi_certified_slice(frac_buf, s_buf, c_buf)
-
-    if (npts >= 32) then
-        do i = 1, m_split
-            xi = -c_buf(i)
-            wi = (2.0_dp * v2 * invj1_arr(i)) * (s_buf(i) / t_arr(i)) * wfac_arr(i)
-            x(i) = xi
-            wts(i) = wi
-            x(npts + 1 - i) = -xi
-            wts(npts + 1 - i) = wi
-        end do
-        do i = m_split + 1, m_half
-            xi = -s_buf(i)
-            wi = (2.0_dp * v2 * invj1_arr(i)) * (c_buf(i) / t_arr(i)) * wfac_arr(i)
-            x(i) = xi
-            wts(i) = wi
-            x(npts + 1 - i) = -xi
-            wts(npts + 1 - i) = wi
-        end do
-    else
-        ! For 21 <= n < 32, one single Legendre Newton polish achieves full 53-bit precision
-        do i = 1, m_half
-            xi = merge(-c_buf(i), -s_buf(i), i <= m_split)
-            call legendre_p_pp(npts, xi, p, pp)
-            dx = -p / pp
-            xi = xi + dx
-            call legendre_p_pp(npts, xi, p, pp)
-            wi = 2.0_dp / (((1.0_dp - xi) * (1.0_dp + xi)) * (pp * pp))
-            x(i) = xi
-            wts(i) = wi
-            x(npts + 1 - i) = -xi
-            wts(npts + 1 - i) = wi
-        end do
-    end if
-
-    if (mod(npts, 2) == 1) then
-        m_mid = m_half + 1
-        k_odd = (npts - 1) / 2
-        x(m_mid) = 0.0_dp
-        ! Exact analytical identity: w_mid = (pi / (2*(k + 0.5))) * exp(-log_gamma_ratio(k, 0.5, -0.5))
-        wts(m_mid) = (0.5_dp * pi / (real(k_odd, dp) + 0.5_dp)) * &
-                     exp(-gjp_log_gamma_jacobi_ratio(k_odd, 0.5_dp, -0.5_dp))
-    end if
-
-    deallocate (z_arr, dz_arr, invj1_arr, frac_buf, s_buf, c_buf, t_arr, wfac_arr)
+    call bogaert_check(alpha, beta)
+    call bogaert_rule(npts, 1, 1, x, wts)
 end subroutine gauss_jacobi_bogaert
 
-!> CAF: partition half-node indices (1..m_half) across images with batched SIMD
-!> sincospi_certified_slice per image; gather full rule.
+!> CAF: partition half-node indices (1..npts/2) across images.
 subroutine gauss_jacobi_bogaert_caf(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    real(dp), allocatable :: x_c(:) [:], w_c(:) [:]
-    integer, allocatable :: idx_loc(:)
-    real(dp), allocatable :: x_loc(:), w_loc(:)
-    integer :: me, nimg, m_half, m_mid, i, img, k_odd, n_loc, pos
-
-    call bogaert_check(npts, alpha, beta)
-    me = this_image()
-    nimg = num_images()
-    m_half = npts / 2
-    m_mid = (npts + 1) / 2
-
-    allocate (x_c(npts) [*], w_c(npts) [*])
-    x_c = 0.0_dp
-    w_c = 0.0_dp
-
-    n_loc = 0
-    do i = 1, m_half
-        if (caf_owns_index(i, me, nimg)) n_loc = n_loc + 1
-    end do
-
-    if (n_loc > 0) then
-        allocate (idx_loc(n_loc), x_loc(n_loc), w_loc(n_loc))
-        pos = 0
-        do i = 1, m_half
-            if (caf_owns_index(i, me, nimg)) then
-                pos = pos + 1
-                idx_loc(pos) = i
-            end if
-        end do
-        call bogaert_compute_indices(npts, n_loc, idx_loc, x_loc, w_loc)
-        do pos = 1, n_loc
-            i = idx_loc(pos)
-            x_c(i) = x_loc(pos)
-            w_c(i) = w_loc(pos)
-            x_c(npts + 1 - i) = -x_loc(pos)
-            w_c(npts + 1 - i) = w_loc(pos)
-        end do
-        deallocate (idx_loc, x_loc, w_loc)
-    end if
-
-    if (mod(npts, 2) == 1 .and. caf_owns_index(m_mid, me, nimg)) then
-        k_odd = (npts - 1) / 2
-        x_c(m_mid) = 0.0_dp
-        w_c(m_mid) = (0.5_dp * pi / (real(k_odd, dp) + 0.5_dp)) * &
-                     exp(-gjp_log_gamma_jacobi_ratio(k_odd, 0.5_dp, -0.5_dp))
-    end if
-
-    sync all
-    if (me == 1) then
-        do i = 1, npts
-            img = caf_root_owner(min(i, npts + 1 - i), nimg)
-            if (img == 1) then
-                x(i) = x_c(i)
-                wts(i) = w_c(i)
-            else
-                x(i) = x_c(i) [img]
-                wts(i) = w_c(i) [img]
-            end if
-        end do
-        x_c = x
-        w_c = wts
-    end if
-    sync all
-    x = x_c(:) [1]
-    wts = w_c(:) [1]
-    sync all
-    deallocate (x_c, w_c)
+    call bogaert_check(alpha, beta)
+    call bogaert_rule(npts, this_image(), num_images(), x, wts)
 end subroutine gauss_jacobi_bogaert_caf
 
-subroutine bogaert_check(npts, alpha, beta)
-    integer, intent(in) :: npts
+!> The half nodes of image me with their mirror images, and the exchange with
+!> the other images.
+subroutine bogaert_rule(npts, me, nimg, x, wts)
+    integer, intent(in) :: npts, me, nimg
+    real(dp), intent(out) :: x(npts), wts(npts)
+    integer :: k_odd
+    logical :: ok
+
+    if (npts <= legendre_table_last) then
+        call legendre_table_rule(npts, x, wts)
+        return
+    end if
+    if (nimg > 1) then
+        x = 0.0_dp
+        wts = 0.0_dp
+    end if
+    call bogaert_half(npts, me, nimg, x, wts)
+    ok = .true.
+    if (nimg > 1) call caf_share(npts, x, wts, ok)
+
+    if (mod(npts, 2) == 1) then
+        k_odd = npts / 2
+        x(k_odd + 1) = 0.0_dp
+        ! Exact analytical identity: w_mid = (pi / (2*(k + 0.5))) * exp(-log_gamma_ratio(k, 0.5, -0.5))
+        wts(k_odd + 1) = (0.5_dp * pi / (real(k_odd, dp) + 0.5_dp)) * &
+                         exp(-gjp_log_gamma_jacobi_ratio(k_odd, 0.5_dp, -0.5_dp))
+    end if
+end subroutine bogaert_rule
+
+subroutine bogaert_check(alpha, beta)
     real(dp), intent(in) :: alpha, beta
     if (abs(alpha) > 0.0_dp .or. abs(beta) > 0.0_dp) then
         error stop "bogaert: requires alpha=beta=0 (Gauss-Legendre only)"
-    end if
-    if (npts < bogaert_min_n) then
-        error stop "bogaert: requires n >= 21 for double-precision asymptotics"
     end if
 end subroutine bogaert_check
 
@@ -430,19 +294,25 @@ pure subroutine bogaert_asymptotic_terms(npts, v, v2, z, d, dt, wfac)
     wfac = 1.0_dp + dw2 + dw4 + dw6 + dw8
 end subroutine bogaert_asymptotic_terms
 
-!> Batched SIMD evaluation for an arbitrary list of left half-node indices
-!> `idx_list(1:n_loc)` in 1..npts/2 (used by CAF per-image partitions).
-subroutine bogaert_compute_indices(npts, n_loc, idx_list, x_loc, w_loc)
-    integer, intent(in) :: npts, n_loc
-    integer, intent(in) :: idx_list(n_loc)
-    real(dp), intent(out) :: x_loc(n_loc), w_loc(n_loc)
-    integer :: m_half, m_split, pos, i
-    real(dp) :: v, v2, inv_pi, z, dz, inv_j1_sq, a, d, dt, t, wfac, xi, p, pp, dx
+!> Nodes first, first + step, ... of the left half 1..npts/2 and their mirror
+!> images, with batched sines and cosines. Entries of other nodes stay untouched.
+!> 1 <= first <= step.
+!>
+!> Quarter-circle split: for i <= m_split (a < pi/4) sincospi takes a/pi; for
+!> i > m_split (a near pi/2) it takes the exact complement 0.5 - a/pi, so neither
+!> endpoint (x -> -1) nor center (x -> 0) suffers cancellation.
+subroutine bogaert_half(npts, first, step, x, wts)
+    integer, intent(in) :: npts, first, step
+    real(dp), intent(inout) :: x(npts), wts(npts)
+    integer :: m_split, n_loc, n_left, pos, i
+    real(dp) :: v, v2, inv_pi, a, d, dt, t, xi, wi
     real(dp), allocatable :: z_arr(:), dz_arr(:), invj1_arr(:), frac_buf(:), s_buf(:), c_buf(:)
     real(dp), allocatable :: t_arr(:), wfac_arr(:)
 
-    m_half = npts / 2
-    m_split = m_half / 2
+    m_split = (npts / 2) / 2
+    n_loc = (npts / 2 - first + step) / step
+    n_left = (m_split - first + step) / step
+    if (n_loc < 1) return
     v = 1.0_dp / (real(npts, dp) + 0.5_dp)
     v2 = v * v
     inv_pi = 1.0_dp / pi
@@ -451,92 +321,57 @@ subroutine bogaert_compute_indices(npts, n_loc, idx_list, x_loc, w_loc)
     allocate (t_arr(n_loc), wfac_arr(n_loc))
 
     do pos = 1, n_loc
-        i = idx_list(pos)
-        call bessel_j0_and_weight(i, z, dz, inv_j1_sq)
-        z_arr(pos) = z
-        dz_arr(pos) = dz
-        invj1_arr(pos) = inv_j1_sq
-        if (i <= m_split) then
-            frac_buf(pos) = (z * v) * inv_pi
-        else
-            frac_buf(pos) = (0.5_dp * real(npts - 2 * i + 1, dp) - dz * inv_pi) * v
-        end if
+        call bessel_j0_and_weight(first + (pos - 1) * step, z_arr(pos), dz_arr(pos), invj1_arr(pos))
+    end do
+    do pos = 1, n_left
+        frac_buf(pos) = (z_arr(pos) * v) * inv_pi
+    end do
+    do pos = n_left + 1, n_loc
+        i = first + (pos - 1) * step
+        frac_buf(pos) = (0.5_dp * real(npts - 2 * i + 1, dp) - dz_arr(pos) * inv_pi) * v
     end do
 
     call sincospi_certified_slice(frac_buf, s_buf, c_buf)
 
     do pos = 1, n_loc
-        i = idx_list(pos)
-        z = z_arr(pos)
-        a = z * v
+        a = z_arr(pos) * v
         if (a <= 0.5_dp) then
             d = cot_minus_inv_small(a)
-        else if (i <= m_split) then
+        else if (pos <= n_left) then
             d = c_buf(pos) / s_buf(pos) - 1.0_dp / a
         else
             d = s_buf(pos) / c_buf(pos) - 1.0_dp / a
         end if
-        call bogaert_asymptotic_terms(npts, v, v2, z, d, dt, wfac)
+        call bogaert_asymptotic_terms(npts, v, v2, z_arr(pos), d, dt, wfac_arr(pos))
         t = a + dt
         t_arr(pos) = t
-        if (i <= m_split) then
+        if (pos <= n_left) then
             frac_buf(pos) = t * inv_pi
         else
-            frac_buf(pos) = (0.5_dp * real(npts - 2 * i + 1, dp) - dz_arr(pos) * inv_pi) * v - dt * inv_pi
+            frac_buf(pos) = frac_buf(pos) - dt * inv_pi
         end if
-        wfac_arr(pos) = wfac
     end do
 
     call sincospi_certified_slice(frac_buf, s_buf, c_buf)
 
-    if (npts >= 32) then
-        do pos = 1, n_loc
-            i = idx_list(pos)
-            if (i <= m_split) then
-                x_loc(pos) = -c_buf(pos)
-                w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (s_buf(pos) / t_arr(pos)) * wfac_arr(pos)
-            else
-                x_loc(pos) = -s_buf(pos)
-                w_loc(pos) = (2.0_dp * v2 * invj1_arr(pos)) * (c_buf(pos) / t_arr(pos)) * wfac_arr(pos)
-            end if
-        end do
-    else
-        do pos = 1, n_loc
-            i = idx_list(pos)
-            xi = merge(-c_buf(pos), -s_buf(pos), i <= m_split)
-            call legendre_p_pp(npts, xi, p, pp)
-            dx = -p / pp
-            xi = xi + dx
-            call legendre_p_pp(npts, xi, p, pp)
-            x_loc(pos) = xi
-            w_loc(pos) = 2.0_dp / (((1.0_dp - xi) * (1.0_dp + xi)) * (pp * pp))
-        end do
-    end if
-
-    deallocate (z_arr, dz_arr, invj1_arr, frac_buf, s_buf, c_buf, t_arr, wfac_arr)
-end subroutine bogaert_compute_indices
-
-pure subroutine legendre_p_pp(n, x, p, pp)
-    integer, intent(in) :: n
-    real(dp), intent(in) :: x
-    real(dp), intent(out) :: p, pp
-    real(dp) :: pm1, pk
-    integer :: k
-
-    if (n == 0) then
-        p = 1.0_dp
-        pp = 0.0_dp
-        return
-    end if
-    pm1 = 1.0_dp
-    p = x
-    do k = 1, n - 1
-        pk = ((2 * k + 1) * x * p - k * pm1) / real(k + 1, dp)
-        pm1 = p
-        p = pk
+    do pos = 1, n_left
+        i = first + (pos - 1) * step
+        xi = -c_buf(pos)
+        wi = (2.0_dp * v2 * invj1_arr(pos)) * (s_buf(pos) / t_arr(pos)) * wfac_arr(pos)
+        x(i) = xi
+        wts(i) = wi
+        x(npts + 1 - i) = -xi
+        wts(npts + 1 - i) = wi
     end do
-    ! Exact Legendre derivative identity (no separate Pp recurrence)
-    pp = real(n, dp) * (pm1 - x * p) / (1.0_dp - x * x)
-end subroutine legendre_p_pp
+    do pos = n_left + 1, n_loc
+        i = first + (pos - 1) * step
+        xi = -s_buf(pos)
+        wi = (2.0_dp * v2 * invj1_arr(pos)) * (c_buf(pos) / t_arr(pos)) * wfac_arr(pos)
+        x(i) = xi
+        wts(i) = wi
+        x(npts + 1 - i) = -xi
+        wts(npts + 1 - i) = wi
+    end do
+end subroutine bogaert_half
 
 end module gjp_bogaert
