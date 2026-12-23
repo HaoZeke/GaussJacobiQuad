@@ -43,12 +43,12 @@ HEAD_EXTRA = (
     ' href="$relpath^favicon-48x48.png">\n'
     '<link rel="apple-touch-icon" sizes="180x180"'
     ' href="$relpath^apple-touch-icon.png">\n'
-    '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi and '
-    "Gauss-Lobatto-Legendre quadrature in modern Fortran, C, Python (DLPack), and Rust "
-    'with certified rgsafemath accuracy.">\n'
+    '<meta name="description" content="GaussJacobiQuad: fast O(n) Gauss-Jacobi, '
+    "Gauss-Radau and Gauss-Lobatto quadrature in modern Fortran, C, Python (DLPack), "
+    'and Rust, checked against 60-digit rules.">\n'
     '<meta property="og:title" content="GaussJacobiQuad Documentation">\n'
-    '<meta property="og:description" content="Fast O(n) Gauss-Jacobi and '
-    'Gauss-Lobatto-Legendre quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
+    '<meta property="og:description" content="Fast O(n) Gauss-Jacobi, Gauss-Radau '
+    'and Gauss-Lobatto quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
     '<meta property="og:type" content="website">\n'
     '<meta property="og:url" content="https://gjq.rgoswami.me/">\n'
     '<meta property="og:site_name" content="GaussJacobiQuad">\n'
@@ -71,6 +71,7 @@ HEAD_EXTRA = (
 )
 
 TITLE_LINKS = (
+    '<a href="$relpath^guide.html">Guide</a>'
     '<a href="$relpath^bench/">Benchmarks</a>'
     '<a href="https://pypi.org/project/gauss-jacobi-quad/">PyPI</a>'
     '<a href="https://crates.io/crates/gauss-jacobi-quad">crates.io</a>'
@@ -86,7 +87,7 @@ MAINPAGE_HERO = (
     "    </div>\n"
     '    <h1 class="doxyyoda-hero__title">GaussJacobiQuad</h1>\n'
     '    <p class="doxyyoda-hero__lead">'
-    "True O(n) Gauss-Jacobi and Gauss-Lobatto-Legendre rules in Fortran, C11, "
+    "True O(n) Gauss-Jacobi, Gauss-Radau and Gauss-Lobatto rules in Fortran, C11, "
     "Python (DLPack v1.0), and Rust backed by rgsafemath certified SIMD/EFT "
     "primitives.</p>\n"
     '    <div class="doxyyoda-badges">\n'
@@ -117,17 +118,17 @@ MAINPAGE_HERO = (
     "</section>\n"
     '<div class="doxyyoda-metrics" aria-label="Headline performance metrics">\n'
     '  <div class="doxyyoda-metric">'
-    '<div class="doxyyoda-metric__value">~112,800x</div>'
+    '<div class="doxyyoda-metric__value">~131,000x</div>'
     '<div class="doxyyoda-metric__label">'
-    "vs SciPy at n = 65,536 (526.6 us vs 59.4 s)</div></div>\n"
+    "vs SciPy at n = 65,536 (0.90 ms vs 118 s)</div></div>\n"
     '  <div class="doxyyoda-metric">'
     '<div class="doxyyoda-metric__value">2.8e-16</div>'
     '<div class="doxyyoda-metric__label">'
     "Weight error vs 40-digit mpmath (n = 64)</div></div>\n"
     '  <div class="doxyyoda-metric">'
-    '<div class="doxyyoda-metric__value">1.80 us</div>'
+    '<div class="doxyyoda-metric__value">6.49 us</div>'
     '<div class="doxyyoda-metric__label">'
-    "Python DLPack n = 64 (0.94 us in C11)</div></div>\n"
+    "Python DLPack n = 64 (4.38 us in C11)</div></div>\n"
     '  <div class="doxyyoda-metric">'
     '<div class="doxyyoda-metric__value">4 ABIs</div>'
     '<div class="doxyyoda-metric__label">'
