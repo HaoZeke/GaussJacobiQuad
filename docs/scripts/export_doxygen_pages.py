@@ -36,8 +36,11 @@ TRACKER = (
     ' data-token="482cffac762a401db027f91133951573" data-errors="true"></script>'
 )
 
+# A Doxygen header has no variable for the name of the page. build_llms.py puts
+# the address of each finished page in place of @PAGE_URL@.
 HEAD_EXTRA = (
     '<link rel="stylesheet" href="$relpath^reading.css">\n'
+    '<link rel="canonical" href="@PAGE_URL@">\n'
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
     '<link rel="icon" type="image/png" sizes="48x48"'
     ' href="$relpath^favicon-48x48.png">\n'
@@ -50,7 +53,7 @@ HEAD_EXTRA = (
     '<meta property="og:description" content="Fast O(n) Gauss-Jacobi, Gauss-Radau '
     'and Gauss-Lobatto quadrature in Fortran, C, Python (DLPack), and Rust.">\n'
     '<meta property="og:type" content="website">\n'
-    '<meta property="og:url" content="https://gjq.rgoswami.me/">\n'
+    '<meta property="og:url" content="@PAGE_URL@">\n'
     '<meta property="og:site_name" content="GaussJacobiQuad">\n'
     '<meta property="og:image" content="https://gjq.rgoswami.me/og-card.png">\n'
     '<meta property="og:image:type" content="image/png">\n'

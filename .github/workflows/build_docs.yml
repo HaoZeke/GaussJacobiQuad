@@ -96,6 +96,12 @@ jobs:
           test -f html/stats.html
           test -f html/adoption_summary.svg
           test -f html/gjq-hero.svg
+          grep -F '<link rel="canonical" href="https://gjq.rgoswami.me/">' html/index.html
+          grep -F '<link rel="canonical" href="https://gjq.rgoswami.me/guide.html">' html/guide.html
+          if grep -rlF '@PAGE_URL@' --include='*.html' html; then
+            echo "error: pages without their address" >&2
+            exit 1
+          fi
           test -f html/badges/antics-badge.svg
           test -f html/badges/meerkat-badge.svg
           test -f html/badges/snapper-badge.svg
