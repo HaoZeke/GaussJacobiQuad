@@ -18,13 +18,13 @@ has the keys used in this table.
 
 | Method | BibTeX key (see =refs.bib=) |
 |--------|------------------------------|
-| =gst= (=auto= for every rule but Legendre with =n>=21=) | =seguraReliableComputationZeros2010=, =gilFastReliableHighaccuracy2021=, =gilFastAccurateComputation2026= |
+| =gst= (=auto= for every weight but Legendre's) | =seguraReliableComputationZeros2010=, =gilFastReliableHighaccuracy2021=, =gilFastAccurateComputation2026= |
 | =gw= | =golubCalculationGaussQuadrature1969= |
 | =algo665= / =imtqlx= | =elhayAlgorithm6551987=, =martinImplicitqlAlgorithm1968= |
 | =algo665_dc= | =cuppenDivideConquerMethod1980=, =guDivideandconquerAlgorithmSymmetric1995= |
 | =sturm= | =golubCalculationGaussQuadrature1969=, =dhillonOrthogonalEigenvectorsRelative2003= |
 | =rec= | =haleFastAccurateComputation2013= |
-| =bogaert= (=auto= for Legendre with =n>=21=) | =bogaertIterationfreeComputationGausslegendre2014= |
+| =bogaert= (=auto= for Legendre rules) | =bogaertIterationfreeComputationGausslegendre2014= |
 | =glr= | =glaserFastAlgorithmCalculation2007= |
 | Radau and Lobatto rules | =gautschiGaussradauFormulaeJacobi2000=, =gautschiHighorderGausslobattoFormulae2000= |
 | Barycentric weights | =wangExplicitBarycentricWeights2014=, =berrutBarycentricLagrangeInterpolation2004= |

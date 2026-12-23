@@ -124,8 +124,12 @@ def test_methods_rec_gw_sturm():
 
 
 def test_bogaert_ok_and_policy():
-    x, w = gauss_jacobi(32, 0.0, 0.0, method="bogaert")
-    assert x.shape == (32,) and np.all(w > 0)
+    for n in (1, 4, 32, 64):
+        x, w = gauss_jacobi(n, 0.0, 0.0, method="bogaert")
+        x_auto, w_auto = gauss_jacobi(n, 0.0, 0.0)
+        assert np.array_equal(x, x_auto) and np.array_equal(w, w_auto)
+        assert np.all(np.diff(x) > 0) and np.all(w > 0)
+        assert abs(float(np.sum(w)) - 2.0) < 1e-14
     with pytest.raises(GaussJacobiError) as ei:
         gauss_jacobi(32, 0.5, 0.0, method="bogaert")
     assert "bogaert" in str(ei.value).lower() or "status=5" in str(ei.value)

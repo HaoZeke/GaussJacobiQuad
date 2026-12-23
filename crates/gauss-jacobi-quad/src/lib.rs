@@ -78,6 +78,7 @@ pub enum Status {
     ErrBeta = 3,
     ErrMethod = 4,
     ErrBogaertAb = 5,
+    /// Not used: `bogaert` takes every `npts`.
     ErrBogaertN = 6,
     ErrBounds = 7,
     Unknown = -1,
@@ -111,7 +112,7 @@ impl Status {
                 "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert)"
             }
             Status::ErrBogaertAb => "bogaert requires alpha=beta=0 (Gauss-Legendre only)",
-            Status::ErrBogaertN => "bogaert requires n >= 21",
+            Status::ErrBogaertN => "not used: bogaert takes every npts",
             Status::ErrBounds => "invalid interval or non-finite scaled node or weight",
             Status::Unknown => "unknown status",
         }

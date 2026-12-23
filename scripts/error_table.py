@@ -101,8 +101,6 @@ ENDS: Dict[str, int] = {"none": 0, "left": 1, "right": 2, "both": 3}
 ERR_BOUNDS = 7
 # The full eigenvector matrix of ``gw`` needs n^2 storage and n^3 work.
 GW_MAX = 2048
-# The first order ``bogaert`` takes.
-BOGAERT_MIN = 21
 # The reference for the barycentric weights takes n^2 products.
 BARY_MAX = 128
 METRICS = (
@@ -300,7 +298,7 @@ def applies(method: str, n: int, a: float, b: float) -> bool:
     if method == "gw":
         return n <= GW_MAX
     if method == "bogaert":
-        return n >= BOGAERT_MIN and a == 0.0 and b == 0.0
+        return a == 0.0 and b == 0.0
     return True
 
 

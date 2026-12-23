@@ -20,7 +20,7 @@ a fresh SymPy reference for that (n, α, β).
 Regimes (see docs/orgmode/explanation/methods.org auto policy + practical defaults):
   mild    — mid-n moderate α,β
   high_ab — elevated α or β
-  legendre — α=β=0, n≥21 (bogaert + general methods)
+  legendre — α=β=0 (bogaert + general methods)
   auto    — method=None / "auto" selection
 
 Out-of-regime (not accuracy-claimed):
@@ -113,7 +113,7 @@ MATRIX: Tuple[Case, ...] = (
         weight_tol_abs=1e-10,
         weight_tol_rel=1e-9,
     ),
-    # Legendre n≥21 — includes bogaert
+    # Legendre — includes bogaert
     Case(
         name="legendre_n32",
         regime="legendre",

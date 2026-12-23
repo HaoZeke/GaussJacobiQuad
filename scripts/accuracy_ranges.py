@@ -221,18 +221,9 @@ def scipy_agrees(
 def _library():
     global _API
     if _API is None:
-        from gauss_jacobi_quad import (
-            GJP_ERR_BOGAERT_AB,
-            GJP_ERR_BOGAERT_N,
-            GaussJacobiError,
-            gauss_jacobi,
-        )
+        from gauss_jacobi_quad import GJP_ERR_BOGAERT_AB, GaussJacobiError, gauss_jacobi
 
-        _API = (
-            gauss_jacobi,
-            GaussJacobiError,
-            (GJP_ERR_BOGAERT_AB, GJP_ERR_BOGAERT_N),
-        )
+        _API = gauss_jacobi, GaussJacobiError, GJP_ERR_BOGAERT_AB
     return _API
 
 
@@ -241,15 +232,15 @@ def library_rule(
 ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], str]:
     """One shipped rule. ``status`` is ``ok``, ``policy``, or ``fail``.
 
-    ``policy`` is only the bogaert domain (Legendre, ``n`` at least 21).
-    Any other ``GaussJacobiError`` is ``fail``.
+    ``policy`` is only the bogaert domain (Legendre). Any other
+    ``GaussJacobiError`` is ``fail``.
     """
     gauss_jacobi, err_type, policy_status = _library()
     meth = None if method == "auto" else method
     try:
         x, w = gauss_jacobi(n, alpha, beta, method=meth)
     except err_type as exc:
-        if exc.status in policy_status:
+        if exc.status == policy_status:
             return None, None, "policy"
         return None, None, "fail"
     except Exception:

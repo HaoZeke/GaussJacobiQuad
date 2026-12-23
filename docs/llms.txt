@@ -46,7 +46,7 @@
   - `spectral` module (`ChirpGrid`, `ChirpMap`, `ClenshawCurtisPanel`, `HalfPeriodGrid`, `MonotoneExponentialEnclosure`)
 - Fortran (module `GaussJacobiQuad`): `gauss_jacobi_rule`, `gauss_jacobi_ends`, `gauss_radau_rule`, `gauss_lobatto_rule`, `gauss_lobatto`, `gauss_jacobi_scale`, `gauss_jacobi_batch_caf`.
 - f2py (`interfaces/PyInterface/gjquadpy.pyf`): `gauss_jacobi_rule`, `gauss_lobatto_rule`, `gauss_jacobi_ends`, `gauss_jacobi_scale` over the C ABI.
-- Methods: `auto` (`bogaert` for Legendre rules with 21 nodes or more, else `gst`), `gst`, `rec`, `glr`, `bogaert` (Legendre `n >= 21`), `sturm`, `algo665_dc`, `algo665`, `gw`, plus Coarray Fortran (`CAF`) in Fortran.
+- Methods: `auto` (`bogaert` for every Legendre rule, else `gst`), `gst`, `rec`, `glr`, `bogaert` (Legendre only), `sturm`, `algo665_dc`, `algo665`, `gw`, plus Coarray Fortran (`CAF`) in Fortran.
 
 ## Why GaussJacobiQuad?
 

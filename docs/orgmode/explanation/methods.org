@@ -20,7 +20,7 @@ What ACM 655 optimizes vs =gw=:
 | Method | Idea | Best for | Parallelism |
 |--------+------+----------+-------------|
 | =gst= | fourth-order iteration that needs no starting values, Taylor series in double-double | any =n=, alpha, beta: every node and weight within one ulp, O(n) | sequential march from the center |
-| =bogaert= / =bogaert_caf= | O(n) iteration-free 4-term Bogaert (2014) asymptotics | Legendre only (alpha=beta=0, =n>=21=): least time | excellent (half-node partition) |
+| =bogaert= / =bogaert_caf= | O(n) iteration-free 4-term Bogaert (2014) asymptotics, a table up to =n = 47= | Legendre only (alpha=beta=0): least time | excellent (half-node partition) |
 | =rec= / =rec_caf= | Halley steps on the recurrence, 64 nodes at a time, then one Newton step or more in double-double | =n= up to about 32, or one rule on several images: errors of =gst=, O(n^2) | excellent (per node) |
 | =glr= / =glr_caf= | O(n) Taylor march of the Jacobi ODE in =float64=, ends refined in double-double | an O(n) rule on several images; loses digits as =n= grows | =glr_caf=: one range per image |
 | =sturm= / =sturm_caf= | Sturm bisection + Rayleigh quotient iteration on \(T\) | a check that uses no polynomial; weights keep relative accuracy | excellent (per eigenvalue) |
@@ -55,9 +55,9 @@ What the other published methods give, and what is used of them:
   the recurrence form. Each node is finished in double-double, and the sign changes of
   the recurrence count the zeros, so a node that converged to another zero is found out.
 - *Bogaert (2014)*: Legendre nodes and weights without iteration. =bogaert= costs a
-  tenth of =gst= or less, and =auto= takes it from =n = 21= on. The remainder of the
-  series is visible in the weights up to =n = 41=. The rules with 21 to 47 nodes are
-  stored for that reason, as the program of the paper stores those up to =n = 100=.
+  tenth of =gst= or less, and =auto= takes every Legendre rule from it. The remainder
+  of the series is visible in the weights up to =n = 41=. The rules with up to 47 nodes
+  are stored for that reason, as the program of the paper stores those up to =n = 100=.
 - *Gil, Segura and Temme (2019)*: expansions for Gauss-Jacobi nodes and weights
   without iteration, for =n>=100= and exponents up to 5. Their 2026 paper uses
   such expansions for large =n= and the iteration elsewhere. Here the iteration covers
@@ -122,7 +122,7 @@ forwards to =gauss_jacobi_rule=.
 
 | Rule | One image | Several images (=num_images()>1=) |
 |--------+--------------+--------------------------------|
-| alpha=beta=0 and =n>=21= | =bogaert= | =bogaert_caf= |
+| alpha=beta=0 | =bogaert= | =bogaert_caf= |
 | alpha or beta above \(10^{60}\) | =algo665= | =algo665= |
 | every other rule | =gst= | =gst= on every image |
 
@@ -164,7 +164,7 @@ be reordered, and how Cuppen creates independent leaves.
 High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
 =scripts/sympy_accuracy.py= (and =pytests/test_sympy_accuracy.py=). The harness
 calls the *shipped* library entry (=gauss_jacobi= Python/C ABI → Fortran kernels)
-for each cell of a regime matrix (mild Jacobi, high α/β, Legendre =n≥21=, auto);
+for each cell of a regime matrix (mild Jacobi, high α/β, Legendre, auto);
 it does *not* hard-code golden node tables. Out-of-regime =bogaert= (α≠0 or β≠0)
 is asserted as a policy error, not an accuracy pass.
 

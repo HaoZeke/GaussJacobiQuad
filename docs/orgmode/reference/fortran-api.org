@@ -47,7 +47,7 @@ call gauss_jacobi_ends(n, alpha, beta, GJP_ENDS_BOTH, ierr, x=x, log_wts=lw, bar
 | 3 | =beta= is not finite or not above \(-1\) |
 | 4 | unknown method |
 | 5 | =bogaert= with a nonzero exponent |
-| 6 | =bogaert= with fewer than 21 nodes |
+| 6 | not used |
 | 7 | the method failed, or a node or weight is not finite. For =gst=, =rec=, =glr= and =gauss_jacobi_ends= also an exponent above \(10^{60}\) or a zeroth moment above \(2^{2^{30}}\) |
 | 8 | =ends= is none of its four values, or =fixed_end= is 0 |
 
@@ -93,7 +93,7 @@ The generated C header string stores that meson project version.
 | =gjp_rec= | =rec= / =rec_caf= |
 | =gjp_glr= | =glr= / =glr_caf=: Taylor march |
 | =gjp_bogaert= | =bogaert= / =bogaert_caf= |
-| =gjp_legendre_table= | Stored Legendre rules with 21 to 47 nodes, for =bogaert= |
+| =gjp_legendre_table= | Stored Legendre rules with up to 47 nodes, for =bogaert= |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
 | =gjp_gw= | =gw= with =DSTEQR= |
 | =gjp_algo665=, =gjp_imtqlx=, =gjp_imtqlx_dc= | =algo665= with implicit QL, =algo665_dc= with divide and conquer |

@@ -19,7 +19,7 @@ use gjp_algo665, only: gauss_jacobi_algo665, gauss_jacobi_algo665_dc
 use gjp_sturm, only: gauss_jacobi_sturm, gauss_jacobi_sturm_caf
 use gjp_glr, only: gauss_jacobi_glr, gauss_jacobi_glr_caf
 use gjp_gst, only: gauss_jacobi_gst
-use gjp_bogaert, only: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf, bogaert_min_n
+use gjp_bogaert, only: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf
 use gjp_auto, only: auto_method, method_len
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 implicit none
@@ -29,7 +29,6 @@ public :: run_method, resolve_method, serial_method, finite_status, method_len
 ! Shared with the C enum.
 integer, parameter, public :: GJP_ERR_METHOD = 4
 integer, parameter, public :: GJP_ERR_BOGAERT_AB = 5
-integer, parameter, public :: GJP_ERR_BOGAERT_N = 6
 
 contains
 
@@ -75,9 +74,9 @@ end function short_name
 !> @param[out] x Nodes, ascending.
 !> @param[out] wts Weights.
 !> @param[out] ierr 0 on success, 4 for an unknown name, 5 for bogaert with a
-!>             parameter that is not zero, 6 for bogaert below 21 nodes, 7 when the
-!>             kernel fails. The arrays are undefined unless it is 0. A weight that
-!>             overflows is +Inf and no failure here; see finite_status.
+!>             parameter that is not zero, 7 when the kernel fails. The arrays are
+!>             undefined unless it is 0. A weight that overflows is +Inf and no
+!>             failure here; see finite_status.
 subroutine run_method(method, npts, alpha, beta, x, wts, ierr)
     character(len=*), intent(in) :: method
     integer, intent(in) :: npts
@@ -114,8 +113,6 @@ subroutine run_method(method, npts, alpha, beta, x, wts, ierr)
     case ("bogaert", "bogaert_caf")
         if (abs(alpha) > 0.0_dp .or. abs(beta) > 0.0_dp) then
             ierr = GJP_ERR_BOGAERT_AB
-        else if (npts < bogaert_min_n) then
-            ierr = GJP_ERR_BOGAERT_N
         else if (name == "bogaert") then
             call gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
         else

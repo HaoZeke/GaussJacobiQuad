@@ -9,8 +9,7 @@
 ! END_HEADER
 !> @brief Overall driver for Gauss-Jacobi quadrature with multi-algorithm dispatch.
 module GaussJacobiQuad
-use gjp_methods, only: run_method, finite_status, GJP_ERR_METHOD, GJP_ERR_BOGAERT_AB, &
-                       GJP_ERR_BOGAERT_N
+use gjp_methods, only: run_method, finite_status, GJP_ERR_METHOD, GJP_ERR_BOGAERT_AB
 use gjp_caf, only: gauss_jacobi_batch_caf
 use gjp_auto, only: select_method_auto
 use gjp_lobatto, only: gauss_lobatto_rule, gauss_lobatto
@@ -77,10 +76,10 @@ end subroutine gauss_jacobi
 !> @param method Optional. If absent, empty, or "auto", uses select_method_auto.
 !>        Forced names include *_caf variants.
 !> @param ierr Optional status. 0 on success, 1 for npts, 2 for alpha, 3 for beta,
-!>        4 for an unknown method, 5 for bogaert with a nonzero parameter, 6 for
-!>        bogaert below 21 nodes, 7 when the method fails or a node or weight is
-!>        not finite. If absent, a wrong argument or a failed method stops the
-!>        program, and a weight that overflows is returned as +Inf.
+!>        4 for an unknown method, 5 for bogaert with a nonzero parameter, 7 when
+!>        the method fails or a node or weight is not finite. If absent, a wrong
+!>        argument or a failed method stops the program, and a weight that
+!>        overflows is returned as +Inf.
 subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method, ierr)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     integer, intent(in) :: npts
@@ -124,8 +123,6 @@ subroutine gauss_jacobi_rule(npts, alpha, beta, x, wts, method, ierr)
         error stop
     case (GJP_ERR_BOGAERT_AB)
         error stop "bogaert: requires alpha=beta=0 (Gauss-Legendre only)"
-    case (GJP_ERR_BOGAERT_N)
-        error stop "bogaert: requires n >= 21 for double-precision asymptotics"
     case default
         error stop "the quadrature method failed"
     end select

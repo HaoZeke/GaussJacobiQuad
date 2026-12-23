@@ -27,7 +27,7 @@
 !>   - Closed-form odd-n center weight via gjp_log_gamma_jacobi_ratio (exact to
 !>     16 digits for all n with zero Legendre recurrence calls).
 !>
-!> Requires n >= 21 and alpha = beta = 0. Callers must reject/fallback otherwise.
+!> Requires alpha = beta = 0. Callers must reject/fallback otherwise.
 !> DOI: 10.1137/140954969 (Bogaert 2014);
 !> see docs/refs.bib key bogaertIterationfreeComputationGausslegendre2014
 module gjp_bogaert
@@ -40,9 +40,7 @@ use rgsafemath, only: sincospi_certified_slice
 implicit none
 
 private
-public :: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf, bogaert_min_n
-
-integer, parameter :: bogaert_min_n = 21
+public :: gauss_jacobi_bogaert, gauss_jacobi_bogaert_caf
 
 ! Exact first 20 positive zeros of J_0(z) and 1 / J_1(j_{0,s})^2 (mpmath 50-digit verified)
 real(dp), parameter :: j0_tab(20) = [ &
@@ -100,7 +98,7 @@ subroutine gauss_jacobi_bogaert(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    call bogaert_check(npts, alpha, beta)
+    call bogaert_check(alpha, beta)
     call bogaert_rule(npts, 1, 1, x, wts)
 end subroutine gauss_jacobi_bogaert
 
@@ -109,7 +107,7 @@ subroutine gauss_jacobi_bogaert_caf(npts, alpha, beta, x, wts)
     integer, intent(in) :: npts
     real(dp), intent(in) :: alpha, beta
     real(dp), intent(out) :: x(npts), wts(npts)
-    call bogaert_check(npts, alpha, beta)
+    call bogaert_check(alpha, beta)
     call bogaert_rule(npts, this_image(), num_images(), x, wts)
 end subroutine gauss_jacobi_bogaert_caf
 
@@ -142,14 +140,10 @@ subroutine bogaert_rule(npts, me, nimg, x, wts)
     end if
 end subroutine bogaert_rule
 
-subroutine bogaert_check(npts, alpha, beta)
-    integer, intent(in) :: npts
+subroutine bogaert_check(alpha, beta)
     real(dp), intent(in) :: alpha, beta
     if (abs(alpha) > 0.0_dp .or. abs(beta) > 0.0_dp) then
         error stop "bogaert: requires alpha=beta=0 (Gauss-Legendre only)"
-    end if
-    if (npts < bogaert_min_n) then
-        error stop "bogaert: requires n >= 21"
     end if
 end subroutine bogaert_check
 

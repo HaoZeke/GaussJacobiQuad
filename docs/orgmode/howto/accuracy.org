@@ -6,7 +6,7 @@
 =scripts/error_table.py= runs every method on 20 orders from 1 to 10000 and on 18
 pairs of exponents: the classical weights, exponents down to \(-1 + 10^{-10}\),
 equal ones up to 512, and unequal ones such as (100, 0), (0, 300) and (50, -0.9).
-The 4278 results are in =docs/error_table.csv=; the tables below are the largest
+The 4286 results are in =docs/error_table.csv=; the tables below are the largest
 errors in it.
 
 The reference of a rule is computed in 320-bit arithmetic by
@@ -32,7 +32,7 @@ Largest absolute error of a node:
 | =auto=       | 5.5e-17     | 9.9e-17   | 1.8e-16    | 1.8e-16       |
 | =rec=        | 5.5e-17     | 5.5e-17   | 5.6e-17    | 5.6e-17       |
 | =glr=        | 5.5e-17     | 5.5e-17   | 1.8e-16    | 1.6e-16       |
-| =bogaert=    |             | 9.9e-17   | 1.8e-16    | 1.8e-16       |
+| =bogaert=    | 5.5e-17     | 9.9e-17   | 1.8e-16    | 1.8e-16       |
 | =sturm=      | 2.5e-16     | 1.0e-16   | 1.1e-16    | 9.5e-17       |
 | =algo665_dc= | 1.0e-15     | 1.3e-15   | 1.1e-15    | 3.9e-15       |
 | =algo665=    | 1.0e-15     | 2.2e-15   | 7.3e-15    | 2.4e-14       |
@@ -46,7 +46,7 @@ Largest relative error of a node:
 | =auto=       | 1.1e-16     | 2.3e-16   | 2.9e-16    | 3.4e-16       |
 | =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
 | =glr=        | 1.1e-16     | 1.1e-16   | 1.5e-14    | 2.9e-13       |
-| =bogaert=    |             | 2.3e-16   | 2.9e-16    | 3.4e-16       |
+| =bogaert=    | 5.8e-17     | 2.3e-16   | 2.9e-16    | 3.4e-16       |
 | =sturm=      | 8.8e-16     | 8.9e-13   | 1.0e-13    | 2.0e-12       |
 | =algo665_dc= | 3.2e-11     | 3.2e-10   | 5.0e-09    | 1.5e-08       |
 | =algo665=    | 3.2e-11     | 3.2e-10   | 2.8e-08    | 7.4e-08       |
@@ -60,7 +60,7 @@ Largest relative error of a weight:
 | =auto=       | 1.1e-16     | 4.0e-16   | 5.3e-16    | 6.3e-16       |
 | =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
 | =glr=        | 1.1e-16     | 1.1e-16   | 2.3e-13    | 4.7e-12       |
-| =bogaert=    |             | 4.0e-16   | 5.3e-16    | 6.3e-16       |
+| =bogaert=    | 5.8e-17     | 4.0e-16   | 5.3e-16    | 6.3e-16       |
 | =sturm=      | 2.3e-14     | 1.8e-12   | 9.1e-11    | 7.3e-08       |
 | =algo665_dc= | 3.0e-14     | 3.8e+62   | 4.1e+256   | inf           |
 | =algo665=    | 3.0e-14     | 4.7e-04   | 1.3e+108   | 6.1e+273      |
@@ -74,7 +74,7 @@ Largest error of a weight over the largest weight of the rule:
 | =auto=       | 1.0e-16     | 4.0e-16   | 4.3e-16    | 6.0e-16       |
 | =rec=        | 1.0e-16     | 1.0e-16   | 8.7e-17    | 1.1e-16       |
 | =glr=        | 1.0e-16     | 1.0e-16   | 1.4e-13    | 2.5e-12       |
-| =bogaert=    |             | 4.0e-16   | 4.3e-16    | 6.0e-16       |
+| =bogaert=    | 5.6e-17     | 4.0e-16   | 4.3e-16    | 6.0e-16       |
 | =sturm=      | 1.4e-14     | 4.3e-13   | 2.6e-12    | 2.1e-09       |
 | =algo665_dc= | 2.8e-14     | 3.6e-13   | 2.6e-12    | 1.6e-09       |
 | =algo665=    | 2.8e-14     | 8.9e-13   | 1.8e-11    | 6.4e-09       |
@@ -95,11 +95,11 @@ How to read the numbers:
   =float64=. =gst=, =rec= and the rules with chosen ends (=gauss_jacobi_ends=) stay
   at it for every order and every pair of exponents, for a weight of
   \(10^{-300}\) as well as for the largest one.
-- =auto= is =gst= except for Legendre rules from \(n = 21\) on, where it is
-  =bogaert=. That accounts for its \(6.3 \times 10^{-16}\).
-- =bogaert= is defined for Legendre rules from \(n = 21\) on. The remainder of its
-  expansion shows in the weights up to \(n = 41\), so the rules up to \(n = 47\) are
-  stored, each value rounded once.
+- =auto= is =gst= except for Legendre rules, where it is =bogaert=. That accounts for
+  its \(6.3 \times 10^{-16}\).
+- =bogaert= is defined for Legendre rules. The remainder of its expansion shows in the
+  weights up to \(n = 41\), so the rules up to \(n = 47\) are stored, each value rounded
+  once.
 - =glr= integrates from node to node, so its error grows with \(n\).
 - =sturm=, =algo665_dc=, =algo665= and =gw= solve a matrix eigenvalue problem to
   within a rounding error of the matrix. That bounds the absolute error of a
@@ -119,7 +119,7 @@ High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
 =scripts/sympy_accuracy.py=. The harness drives the *shipped* C/Python entry
 (=gauss_jacobi= → =libgjp_cinterp= → Fortran), not hand-written golden tables.
 
-Regimes covered: mild Jacobi, high α/β, Legendre =n≥21= (including =bogaert=), and =auto=.
+Regimes covered: mild Jacobi, high α/β, Legendre (including =bogaert=), and =auto=.
 
 #+begin_src bash
 meson setup bbdir -Dfcoarray=single && meson compile -C bbdir
@@ -153,7 +153,7 @@ agrees with the reference to =scipy_rel_tol=1e-13= on every node and weight
 (plain relative error, not the weight-tau score). The sweep needs scipy and
 mpmath. =--plot= writes an optional figure and needs matplotlib, which this
 environment does not install. Status =policy= is only the bogaert domain
-(Legendre, =n≥21=) and those rows are left out of the maxima. Any other
+(Legendre) and those rows are left out of the maxima. Any other
 library error is =fail=.
 
 #+begin_src bash
@@ -172,14 +172,14 @@ RANGE method=algo665 ok=75 fail=0 policy=0 max_rel_node=1.974643e-13 at n=64 alp
 RANGE method=algo665_dc ok=75 fail=0 policy=0 max_rel_node=9.049419e-14 at n=32 alpha=-0.9 beta=1 max_rel_weight=2.404010e-10 at n=64 alpha=20 beta=20
 RANGE method=sturm ok=75 fail=0 policy=0 max_rel_node=3.872294e-15 at n=32 alpha=20 beta=-0.9 max_rel_weight=3.209502e-13 at n=64 alpha=-0.9 beta=1
 RANGE method=glr ok=75 fail=0 policy=0 max_rel_node=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9 max_rel_weight=0.000000e+00 at n=8 alpha=-0.9 beta=-0.9
-RANGE method=bogaert ok=2 fail=0 policy=73 max_rel_node=1.901246e-16 at n=64 alpha=0 beta=0 max_rel_weight=4.285431e-16 at n=64 alpha=0 beta=0
+RANGE method=bogaert ok=3 fail=0 policy=72 max_rel_node=1.901246e-16 at n=64 alpha=0 beta=0 max_rel_weight=4.285431e-16 at n=64 alpha=0 beta=0
 RANGE method=auto ok=75 fail=0 policy=0 max_rel_node=1.901246e-16 at n=64 alpha=0 beta=0 max_rel_weight=4.285431e-16 at n=64 alpha=0 beta=0
 #+end_example
 
 An error of 0 means that every node and weight of the 75 rules is the =float64=
 number nearest to the reference: =gst=, =rec= and =glr= reach it on this grid.
-=auto= is =gst= here except for the Legendre rule with 64 nodes, where =bogaert= is
-within =1.9e-16= on nodes and =4.3e-16= on weights. SciPy's =roots_jacobi= misses
-=1e-13= on 47 of the 75 cells. See
+=auto= is =gst= here except for the three Legendre rules. =bogaert= has those with 8 and
+32 nodes stored, and is within =1.9e-16= on nodes and =4.3e-16= on weights for 64.
+SciPy's =roots_jacobi= misses =1e-13= on 47 of the 75 cells. See
 [[file:../explanation/benchmarks.org][Explanation: Why & Benchmarks]] for
 head-to-head speed and accuracy comparisons.

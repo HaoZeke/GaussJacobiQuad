@@ -9,9 +9,9 @@
 ! END_HEADER
 !> Method auto-selection policy for GaussJacobiQuad.
 !>
-!>  1. alpha = beta = 0 and n >= 21       -> bogaert, bogaert_caf on several images
-!>  2. alpha or beta above 1e60           -> algo665
-!>  3. everything else                    -> gst
+!>  1. alpha = beta = 0         -> bogaert, bogaert_caf on several images
+!>  2. alpha or beta above 1e60 -> algo665
+!>  3. everything else          -> gst
 !>
 !> gst rounds every node and weight from double-double values at O(n) cost, for
 !> any parameters up to its limit, so no table of crossover points between less
@@ -21,7 +21,6 @@
 !> of the double-double recurrence only the matrix methods are left.
 module gjp_auto
 use gjp_types, only: dp
-use gjp_bogaert, only: bogaert_min_n
 use gjp_dd, only: jacobi_max_parameter
 implicit none
 
@@ -48,7 +47,7 @@ pure function auto_method(npts, alpha, beta) result(method)
     real(dp), intent(in) :: alpha, beta
     character(len=method_len) :: method
 
-    if (max(abs(alpha), abs(beta)) <= 0.0_dp .and. npts >= bogaert_min_n) then
+    if (max(abs(alpha), abs(beta)) <= 0.0_dp) then
         method = "bogaert"
         if (num_images() > 1) method = "bogaert_caf"
     else if (max(alpha, beta) > jacobi_max_parameter) then

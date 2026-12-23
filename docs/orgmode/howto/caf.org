@@ -13,7 +13,7 @@ GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 
 | Method string | Meaning | Multi-image work |
 |---------------|---------|------------------|
-| =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules with =n≥21=; else =gst= on every image |
+| =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules; else =gst= on every image |
 | =gst= | Fourth-order iteration, Taylor series in double-double | — |
 | =rec= | Halley steps on the recurrence | — |
 | =rec_caf= | Same math | *Node indices* partitioned |
@@ -25,7 +25,7 @@ GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 | =glr= | Taylor march from the middle outwards | serial |
 | =glr_caf= | Same march | *Range of nodes* per image, each with its own start |
 | =bogaert= | Legendre asymptotics | serial |
-| =bogaert_caf= | Same math | *Half-node indices* partitioned |
+| =bogaert_caf= | Same math | *Half-node indices* partitioned from =n = 48= on |
 
 =gst= has no divided form: every image computes the whole rule, at one to two microseconds
 per node. To divide the work of one rule, name =rec_caf= (the errors of =gst=, O(n^2)) or

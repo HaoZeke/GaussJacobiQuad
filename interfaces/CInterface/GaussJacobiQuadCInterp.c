@@ -116,7 +116,7 @@ const char *gjp_status_string(int status) {
     case GJP_ERR_BOGAERT_AB:
         return "bogaert requires alpha=beta=0 (Gauss-Legendre only)";
     case GJP_ERR_BOGAERT_N:
-        return "bogaert requires n >= 21";
+        return "not used: bogaert takes every npts";
     case GJP_ERR_BOUNDS:
         return "invalid interval or non-finite scaled node or weight";
     case GJP_ERR_ENDS:

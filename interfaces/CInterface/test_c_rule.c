@@ -324,6 +324,7 @@ int main(void) {
     int rc = 0;
     /* auto Legendre -> bogaert */
     rc |= check_case(32, 0.0, 0.0, "auto", 1e-10);
+    rc |= check_case(4, 0.0, 0.0, "bogaert", 1e-10);
     rc |= check_case(32, 0.0, 0.0, "bogaert", 1e-10);
     rc |= check_case(40, 0.5, 0.5, "glr", 1e-10);
     rc |= check_case(40, 0.5, 0.5, "sturm", 1e-10);

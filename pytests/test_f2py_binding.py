@@ -117,10 +117,11 @@ def test_rule_matches_ctypes(f2py_module, method):
 
 
 def test_bogaert_and_default_method(f2py_module):
-    assert_same(
-        f2py_module.gauss_jacobi_rule(40, 0.0, 0.0, "bogaert"),
-        ctypes_api.gauss_jacobi(40, 0.0, 0.0, method="bogaert"),
-    )
+    for n in (1, 5, 40, 64):
+        assert_same(
+            f2py_module.gauss_jacobi_rule(n, 0.0, 0.0, "bogaert"),
+            ctypes_api.gauss_jacobi(n, 0.0, 0.0, method="bogaert"),
+        )
     auto = ctypes_api.gauss_jacobi(40, 0.0, 0.0)
     assert_same(f2py_module.gauss_jacobi_rule(40, 0.0, 0.0), auto)
     assert_same(f2py_module.gauss_jacobi_rule(40, 0.0, 0.0, method=None), auto)
@@ -185,7 +186,6 @@ def test_scale_copies_its_arguments(f2py_module):
         (4, "gauss_jacobi_rule", (3, 0.0, 0.0, "rec_caf")),
         (4, "gauss_lobatto_rule", (3, "newton")),
         (5, "gauss_jacobi_rule", (30, 1.0, 0.0, "bogaert")),
-        (6, "gauss_jacobi_rule", (20, 0.0, 0.0, "bogaert")),
         (7, "gauss_jacobi_scale", (0.0, 0.0, 1.0, 1.0, [0.0], [2.0])),
         (8, "gauss_jacobi_ends", (3, 0.0, 0.0, "middle")),
     ],

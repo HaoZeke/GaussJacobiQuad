@@ -199,10 +199,11 @@ def test_bogaert_n64_weight_within_rtol():
 
 
 def test_bogaert_legendre_domain():
-    rows = run_sweep(npts=(32,), alphas=(1.0, 0.0), betas=(0.0,), methods=("bogaert",))
-    by_alpha = {row.alpha: row for row in rows}
-    assert by_alpha[1.0].status == "policy"
-    assert by_alpha[0.0].status == "ok"
+    rows = run_sweep(
+        npts=(8, 32), alphas=(1.0, 0.0), betas=(0.0,), methods=("bogaert",)
+    )
+    for row in rows:
+        assert row.status == ("ok" if row.alpha == 0.0 else "policy")
 
 
 def test_unknown_method_and_bad_alpha_are_fail():

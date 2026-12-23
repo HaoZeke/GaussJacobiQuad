@@ -131,7 +131,8 @@ inline int gauss_jacobi_rule(int npts, double alpha, double beta,
 * Status enum
 
 =GJP_OK=, =GJP_ERR_NPTS=, =GJP_ERR_ALPHA=, =GJP_ERR_BETA=, =GJP_ERR_METHOD=,
-=GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N=, =GJP_ERR_BOUNDS=, =GJP_ERR_ENDS=.
+=GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N= (not returned), =GJP_ERR_BOUNDS=,
+=GJP_ERR_ENDS=.
 
 * Legacy
 

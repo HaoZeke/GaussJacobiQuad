@@ -17,7 +17,7 @@
  * Legacy per-method wrappers remain for ABI stability.
  *
  * Methods: auto (NULL / "" / "auto"), gst, rec, gw, algo665, algo665_dc, sturm, glr,
- * bogaert (bogaert: alpha=beta=0 and n>=21). Multi-image CAF is not exposed here.
+ * bogaert (alpha=beta=0 only). Multi-image CAF is not exposed here.
  */
 #ifndef GAUSSJACOBIQUADCINTERP_H
 #define GAUSSJACOBIQUADCINTERP_H
@@ -33,7 +33,7 @@ enum gjp_status {
     GJP_ERR_BETA = 3,
     GJP_ERR_METHOD = 4,
     GJP_ERR_BOGAERT_AB = 5,
-    GJP_ERR_BOGAERT_N = 6,
+    GJP_ERR_BOGAERT_N = 6, /**< not used: bogaert takes every npts */
     GJP_ERR_BOUNDS = 7,
     GJP_ERR_ENDS = 8
 };

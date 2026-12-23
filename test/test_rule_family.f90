@@ -14,7 +14,6 @@ program test_rule_family
 use GaussJacobiQuad, only: gauss_jacobi_rule, gauss_lobatto_rule, gauss_jacobi_ends, &
                            gauss_radau_rule, gauss_jacobi_batch_caf, GJP_ENDS_NONE, &
                            GJP_ENDS_LEFT, GJP_ENDS_RIGHT, GJP_ENDS_BOTH
-use gjp_bogaert, only: bogaert_min_n
 use gjp_legendre_table, only: legendre_table_last
 use gjp_types, only: dp
 use reference_data, only: sample_t, load_samples, last_of_rule
@@ -122,7 +121,7 @@ end subroutine check_middle_node
 subroutine check_stored_rules()
     real(dp), dimension(legendre_table_last) :: x, w, xref, wref
     integer :: n, st, st_ref
-    do n = bogaert_min_n, legendre_table_last
+    do n = 1, legendre_table_last
         call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, x(:n), w(:n), "bogaert", st)
         call gauss_jacobi_rule(n, 0.0_dp, 0.0_dp, xref(:n), wref(:n), "gst", st_ref)
         call expect(st == 0 .and. st_ref == 0 .and. &
@@ -240,7 +239,7 @@ subroutine check_status()
     call expect(rule_status(2, 0.0_dp, nan, "auto") == 3, "rule: beta")
     call expect(rule_status(2, 0.0_dp, 0.0_dp, "newton") == 4, "rule: unknown method")
     call expect(rule_status(30, 0.5_dp, 0.0_dp, "bogaert") == 5, "rule: bogaert with alpha")
-    call expect(rule_status(20, 0.0_dp, 0.0_dp, "bogaert") == 6, "rule: bogaert below 21")
+    call expect(rule_status(0, 0.0_dp, 0.0_dp, "bogaert") == 1, "rule: bogaert without a node")
     call expect(rule_status(2, 0.0_dp, 1.0e9_dp, "gst") == 7, "rule: overflow")
     call expect(rule_status(2, 0.0_dp, 0.0_dp, "") == 0, "rule: blank method")
     call expect(rule_status(2, 0.0_dp, 0.0_dp, "gst                 ") == 0, "rule: padded name")

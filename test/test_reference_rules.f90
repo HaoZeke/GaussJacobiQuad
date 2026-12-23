@@ -17,9 +17,9 @@
 !>
 !> - gst and rec round a double-double value whose error is far below an ulp, so
 !>   they return one of the two neighbours of the exact value: one spacing.
-!> - auto is gst, or bogaert for the Legendre weight from n = 21 on. Up to n = 47
-!>   that is the reference itself, and then an expansion, which is a sum of a few
-!>   binary64 terms: a relative error of 1e-15.
+!> - auto is gst, or bogaert for the Legendre weight. Up to n = 47 that is the
+!>   reference itself, and then an expansion, which is a sum of a few binary64
+!>   terms: a relative error of 1e-15.
 !> - glr is gst up to n = 256. Above, a step has an error of a few eps of its
 !>   length and the steps sum to at most 1, so a node is within 4 eps. A weight
 !>   takes one factor per step, each with an error of a few eps: 8 n eps.

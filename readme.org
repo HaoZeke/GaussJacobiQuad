@@ -79,10 +79,10 @@ call gauss_jacobi_rule(npts, alpha, beta, x, wts)           ! auto
 call gauss_jacobi_rule(npts, alpha, beta, x, wts, "glr")  ! forced
 #+end_src
 
-Methods: =auto= (=bogaert= for Legendre rules with 21 nodes or more, else =gst=),
-=gst=, =rec= / =rec_caf=, =glr= / =glr_caf=, =bogaert= / =bogaert_caf= (Legendre
-only, =n≥21=), =sturm= / =sturm_caf=, =algo665_dc= / =algo665_dc_caf=, =algo665=,
-=gw=. On several images =auto= divides the Legendre rules. Details:
+Methods: =auto= (=bogaert= for every Legendre rule, else =gst=), =gst=,
+=rec= / =rec_caf=, =glr= / =glr_caf=, =bogaert= / =bogaert_caf= (Legendre only),
+=sturm= / =sturm_caf=, =algo665_dc= / =algo665_dc_caf=, =algo665=, =gw=. On several
+images =auto= divides the Legendre rules. Details:
 [[https://gjq.rgoswami.me/explanation_methods.html][methods]] · [[https://gjq.rgoswami.me/reference_method_names.html][name list]].
 
 ** Meson (library + C CLI)

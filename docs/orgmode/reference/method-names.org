@@ -10,7 +10,7 @@ Use Fortran + =cafrun= for multi-image =*_caf=.
 
 | String | Meaning | Multi-image |
 |--------|---------|-------------|
-| =(omit)= / =""= / ="auto"= | =select_method_auto=: =bogaert= for α=β=0 and =n≥21=, =algo665= for an exponent above \(10^{60}\), else =gst= | =bogaert_caf= in place of =bogaert= if =num_images()>1= |
+| =(omit)= / =""= / ="auto"= | =select_method_auto=: =bogaert= for α=β=0, =algo665= for an exponent above \(10^{60}\), else =gst= | =bogaert_caf= in place of =bogaert= if =num_images()>1= |
 | =gst= | Fourth-order iteration (Segura; Gil, Segura and Temme), Taylor series in double-double | — |
 | =rec= | Halley steps on the recurrence (Hale and Townsend), last step in double-double | — |
 | =rec_caf= | Same; CAF over node index | yes |
@@ -25,7 +25,7 @@ Use Fortran + =cafrun= for multi-image =*_caf=.
 | =bogaert= | Legendre asymptotics, stored rules for =n≤47= | — |
 | =bogaert_caf= | Same; CAF over half-node index | yes |
 
-=bogaert= / =bogaert_caf=: α=β=0 and =n≥21= only. Blanks after a name do not count. Any other
+=bogaert= / =bogaert_caf=: α=β=0 only. Blanks after a name do not count. Any other
 string is status 4 (=GJP_ERR_METHOD=).
 
 Source of truth: =src/gjp_methods.f90= =select case=, =src/gjp_auto.f90=,

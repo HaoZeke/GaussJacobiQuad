@@ -57,7 +57,7 @@ _STATUS_MSG = {
         "unknown method (use auto|rec|gw|algo665|algo665_dc|sturm|glr|gst|bogaert)"
     ),
     GJP_ERR_BOGAERT_AB: "bogaert requires alpha=beta=0 (Gauss-Legendre only)",
-    GJP_ERR_BOGAERT_N: "bogaert requires n >= 21",
+    GJP_ERR_BOGAERT_N: "not used: bogaert takes every npts",
     GJP_ERR_BOUNDS: "invalid interval or non-finite scaled node or weight",
     GJP_ERR_ENDS: "ends must be none, left, right or both",
 }
