@@ -94,7 +94,7 @@ cafrun -n 4 ./build/*/app/gjp_bench_caf batch gw 192 48 0.5 0.0 5 2
 
 =rec_caf=, =bogaert_caf=, =algo665_dc_caf= and every batch give the numbers of the serial
 form, bit for bit. =glr_caf= and =sturm_caf= start in other places than the serial form and
-differ from it by rounding: a node by at most \(1.1\cdot 10^{-16}\), a weight by less than
+differ from it by rounding: a node by at most \(1.7\cdot 10^{-16}\), a weight by less than
 \(10^{-12}\) of the sum of the weights.
 
 =test/test_reference_rules.f90= compares the =*_caf= methods with 60-digit rules,
