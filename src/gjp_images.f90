@@ -38,6 +38,8 @@ end function caf_owns_index
 !> value without a rounding error, and all images end up with the same bits.
 !>
 !> @param[in] n Number of elements of each array, whatever its rank
+!> @param[inout] x Entries of this image, zero elsewhere. All entries afterwards
+!> @param[inout] wts A second array that is shared in the same way
 !> @param[inout] ok true afterwards only if it was true on every image
 subroutine caf_share(n, x, wts, ok)
     integer, intent(in) :: n

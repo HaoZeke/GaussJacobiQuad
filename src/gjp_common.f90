@@ -124,6 +124,10 @@ end function jacobi_zeroeth_moment
 !> Exponents are added as integers, so nothing overflows or underflows unless
 !> the weight does.
 !>
+!> @param[in] alpha Exponent of 1-x.
+!> @param[in] beta Exponent of 1+x.
+!> @param[in] q First components of the unit eigenvectors.
+!> @param[out] wts Weights. One above the range of binary64 is +Inf.
 !> @param[out] ok false when the zeroth moment is above 2**(2**30), where every
 !>             weight overflows.
 !> @param[in] q_exp if given, component i is q(i) * 2**q_exp(i). A weight can be a

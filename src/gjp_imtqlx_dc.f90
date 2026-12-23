@@ -36,6 +36,11 @@ contains
 
 !> Eigenvalues of the tridiagonal matrix and the first row of Q.
 !>
+!> @param[in] n Order of the matrix
+!> @param[in] diag Diagonal
+!> @param[in] off_diag Subdiagonal
+!> @param[out] evals Eigenvalues, ascending
+!> @param[out] q1 First components of their unit eigenvectors
 !> @param[in] use_caf Divide the secular roots and vector projections between the
 !>            images at levels with at least 32 of them.
 !> @param[out] ok false when a leaf or a secular root does not converge
@@ -285,7 +290,15 @@ end subroutine solve_secular
 !> (da(j), da(j+1)) (or (da(m), da(m) + rho_n * sum(za^2)] for j = m),
 !> shifting origin to the closer pole so da(i) - lam never suffers cancellation.
 !>
+!> @param[in] m Number of poles
+!> @param[in] j Number of the root, from the left
+!> @param[in] da Poles, ascending
+!> @param[in] za Components of the rank-one vector, none of them zero
+!> @param[in] rho_n Its positive factor
+!> @param[out] lam The root
+!> @param[out] p_idx Number of the closer pole
 !> @param[out] eta Distance of the root from da(p_idx), to full relative accuracy
+!> @param[out] ok false when the iteration does not converge
 subroutine secular_root_shifted(m, j, da, za, rho_n, lam, p_idx, eta, ok)
     integer, intent(in) :: m, j
     real(dp), intent(in) :: da(m), za(m), rho_n

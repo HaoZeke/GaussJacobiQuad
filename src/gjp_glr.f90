@@ -61,6 +61,13 @@ end type march_t
 
 contains
 
+!> Gauss-Jacobi nodes and weights by the Taylor march.
+!>
+!> @param[in] npts Number of nodes. Must be positive.
+!> @param[in] alpha Exponent of 1-x, above -1.
+!> @param[in] beta Exponent of 1+x, above -1.
+!> @param[out] x Nodes, ascending.
+!> @param[out] wts Weights.
 !> @param[out] ierr 0, or 7 for the cases gauss_jacobi_gst refuses. Without it
 !>             those stop the program.
 subroutine gauss_jacobi_glr(npts, alpha, beta, x, wts, ierr)

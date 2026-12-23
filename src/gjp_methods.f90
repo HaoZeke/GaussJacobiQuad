@@ -68,6 +68,12 @@ end function short_name
 !>
 !> The caller has checked npts, alpha and beta.
 !>
+!> @param[in] method Name of the method.
+!> @param[in] npts Number of nodes. Must be positive.
+!> @param[in] alpha Exponent of 1-x, above -1.
+!> @param[in] beta Exponent of 1+x, above -1.
+!> @param[out] x Nodes, ascending.
+!> @param[out] wts Weights.
 !> @param[out] ierr 0 on success, 4 for an unknown name, 5 for bogaert with a
 !>             parameter that is not zero, 6 for bogaert below 21 nodes, 7 when the
 !>             kernel fails. The arrays are undefined unless it is 0. A weight that

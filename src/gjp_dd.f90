@@ -518,6 +518,10 @@ end subroutine dd_ode_series
 !> of three gamma functions would lose a log(a) units instead. A smaller argument
 !> is raised with mu0(a, b) = mu0(a+1, b) H/A.
 !>
+!> @param[in] a Exponent of 1-x, above -1.
+!> @param[in] b Exponent of 1+x, above -1.
+!> @param[out] m Moment without its power of two.
+!> @param[out] e That power.
 !> @param[out] ok false when abs(e) would exceed 2**30.
 pure subroutine jacobi_moment(a, b, m, e, ok)
     type(dd_t), intent(in) :: a, b

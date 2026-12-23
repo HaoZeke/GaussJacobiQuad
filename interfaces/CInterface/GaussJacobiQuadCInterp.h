@@ -71,8 +71,8 @@ int gauss_jacobi_rule_c(int npts, double alpha, double beta, double *x, double *
  *        GJP_ERR_NPTS and does not write.
  * @param wts Weight buffer of length npts. NULL with npts >= 2 returns
  *        GJP_ERR_NPTS and does not write.
- * @param method NULL, "", or "auto" selects the interior Jacobi policy.
- *        Same names as gauss_jacobi_rule_c.
+ * @param method NULL, "", "auto" or "gst" takes the kernel of gauss_jacobi_ends_c.
+ *        Another name of gauss_jacobi_rule_c computes the interior nodes.
  * @return GJP_OK, or GJP_ERR_NPTS / GJP_ERR_METHOD (and the Jacobi status
  *         for a rejected interior method, including GJP_ERR_BOGAERT_AB).
  */
@@ -95,9 +95,9 @@ int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method);
  *        underflows.
  * @param bary_wts Weights of the barycentric interpolation formula at the
  *        nodes. Signs alternate, the last is positive, the largest magnitude is 1.
- * @return GJP_OK or GJP_ERR_*. GJP_ERR_BOUNDS when a parameter is above 1e60 or
- *         when wts is not NULL and a weight overflows. The arrays are then
- *         undefined.
+ * @return GJP_OK or GJP_ERR_*. GJP_ERR_BOUNDS when a parameter is above 1e60,
+ *         when the zeroth moment is above 2**(2**30), or when wts is not NULL and
+ *         a weight overflows. The arrays are then undefined.
  */
 int gauss_jacobi_ends_c(int npts, double alpha, double beta, int ends, double *x, double *wts,
                         double *one_minus_x, double *one_plus_x, double *log_wts,

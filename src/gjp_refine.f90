@@ -38,6 +38,12 @@ end type refine_t
 
 contains
 
+!> Recurrence and norm of the polynomial for refine_node.
+!>
+!> @param[in] npts Number of nodes of the rule.
+!> @param[in] alpha Exponent of 1-x.
+!> @param[in] beta Exponent of 1+x.
+!> @param[out] rule What refine_node takes.
 !> @param[out] ok false when a parameter is above jacobi_max_parameter or the
 !>             zeroth moment is above 2**(2**30).
 subroutine refine_setup(npts, alpha, beta, rule, ok)
@@ -57,7 +63,11 @@ end subroutine refine_setup
 
 !> Node i, counted from -1, and its weight w * 2**e.
 !>
+!> @param[in] rule From refine_setup.
+!> @param[in] i Number of the node.
 !> @param[inout] x An estimate on entry, the node on return.
+!> @param[out] w Weight without its power of two.
+!> @param[out] e That power.
 !> @param[out] ok false when the iteration does not converge or ends at another
 !>             zero.
 subroutine refine_node(rule, i, x, w, e, ok)

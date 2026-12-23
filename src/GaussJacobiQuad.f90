@@ -357,6 +357,10 @@ end function scale_interval
 !> 1e-31*(abs(p) + 700), and dd_exp adds less than 1e-28 to it. rel_err bounds
 !> the sum with a margin of more than 10.
 !>
+!> @param[in] half Base, positive.
+!> @param[in] p Exponent.
+!> @param[out] f The power.
+!> @param[out] rel_err Bound of the relative error of f.
 !> @param[out] ok false when half, p or the power is outside the range in which
 !>             this holds without overflow or underflow.
 pure subroutine dd_power(half, p, f, rel_err, ok)

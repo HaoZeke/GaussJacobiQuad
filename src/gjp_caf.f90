@@ -28,6 +28,12 @@ contains
 !> Every rule is computed by one image with the serial kernel, so a name ending
 !> in _caf means the same as the name without it.
 !>
+!> @param[in] npts Number of nodes of every rule.
+!> @param[in] nbatch Number of rules.
+!> @param[in] alphas Exponents of 1-x, one for each rule.
+!> @param[in] betas Exponents of 1+x, one for each rule.
+!> @param[out] xs Nodes, column i for rule i. Every image gets all columns.
+!> @param[out] wts Weights in the same order.
 !> @param[in] method Any method of gauss_jacobi_rule; blank or "auto" selects the
 !>            policy for every rule on its own.
 !> @param[out] ierr 0, 4 for an unknown method, or the status of the first rule of

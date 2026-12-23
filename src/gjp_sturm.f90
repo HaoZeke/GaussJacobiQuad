@@ -33,6 +33,11 @@ contains
 
 !> Serial: all eigenvalues of Jacobi T by Sturm+RQI, weights from converged vector.
 !>
+!> @param[in] npts Number of nodes. Must be positive.
+!> @param[in] alpha Exponent of 1-x, above -1.
+!> @param[in] beta Exponent of 1+x, above -1.
+!> @param[out] x Nodes, ascending.
+!> @param[out] wts Weights.
 !> @param[out] ierr 0, or 7 when an eigenvalue does not converge or the zeroth
 !>             moment is above 2**(2**30). Without it those cases stop the program.
 subroutine gauss_jacobi_sturm(npts, alpha, beta, x, wts, ierr)

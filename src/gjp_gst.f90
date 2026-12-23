@@ -79,8 +79,13 @@ end type base_t
 
 contains
 
-!> Gauss-Jacobi nodes, ascending, and weights in binary64.
+!> Gauss-Jacobi nodes and weights in binary64.
 !>
+!> @param[in] npts Number of nodes. Must be positive.
+!> @param[in] alpha Exponent of 1-x, above -1.
+!> @param[in] beta Exponent of 1+x, above -1.
+!> @param[out] x Nodes, ascending.
+!> @param[out] wts Weights.
 !> @param[out] ierr 0, or 7 when a parameter is above jacobi_max_parameter, when
 !>             the zeroth moment is above 2**(2**30), or when a step did not
 !>             converge. Without it those cases stop the program.
@@ -112,6 +117,9 @@ end subroutine gauss_jacobi_gst
 
 !> n-point rule for exponents a, b in double-double.
 !>
+!> @param[in] n number of nodes, positive
+!> @param[in] a exponent of 1-x, above -1
+!> @param[in] b exponent of 1+x, above -1
 !> @param[out] x nodes, ascending
 !> @param[out] q 1 - x
 !> @param[out] r 1 + x
