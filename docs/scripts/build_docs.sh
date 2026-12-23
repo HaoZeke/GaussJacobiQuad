@@ -25,6 +25,9 @@ elif command -v doxygen >/dev/null 2>&1; then
   if [[ -f "$ROOT/docs/assets/favicon.svg" ]]; then
     cp "$ROOT/docs/assets/favicon.svg" "$ROOT/html/favicon.svg"
   fi
+  if [[ -f "$ROOT/docs/assets/favicon.ico" ]]; then
+    cp "$ROOT/docs/assets/favicon.ico" "$ROOT/html/favicon.ico"
+  fi
   if [[ -f "$ROOT/docs/assets/gjq-hero.svg" ]]; then
     cp "$ROOT/docs/assets/gjq-hero.svg" "$ROOT/html/gjq-hero.svg"
   fi
