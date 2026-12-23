@@ -46,8 +46,15 @@ int st = gauss_jacobi_rule_c(64, 0.5, 0.5, x, w, "auto"); /* NULL or "" also aut
 if (st != GJP_OK) {
     fprintf(stderr, "%s\n", gjp_status_string(st));
 }
-/* forced methods: "rec", "gw", "algo665", "algo665_dc", "sturm", "glr", "bogaert" */
+/* forced methods: "gst", "rec", "gw", "algo665", "algo665_dc", "sturm", "glr", "bogaert" */
 st = gauss_jacobi_rule_c(40, 0.5, 0.5, x, w, "glr");
+
+/* Radau rule with the node -1, with the logarithms of its weights and the weights
+   for barycentric interpolation. NULL for an array that is not needed. */
+double lw[64], bw[64];
+st = gauss_jacobi_ends_c(64, 0.5, 0.5, GJP_ENDS_LEFT, x, w, NULL, NULL, lw, bw);
+/* Gauss-Lobatto-Legendre */
+st = gauss_lobatto_rule_c(16, x, w, NULL);
 #+end_src
 
 C++ convenience (default method = auto):
@@ -59,7 +66,8 @@ int st = gauss_jacobi_rule(32, 0.0, 0.0, x, w); // method defaults to nullptr â†
 #+end_src
 
 Status codes: =GJP_OK=, =GJP_ERR_NPTS=, =GJP_ERR_ALPHA=, =GJP_ERR_BETA=,
-=GJP_ERR_METHOD=, =GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N=, =GJP_ERR_BOUNDS=.
+=GJP_ERR_METHOD=, =GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N=, =GJP_ERR_BOUNDS=,
+=GJP_ERR_ENDS=.
 
 Legacy named wrappers (=gauss_jacobi_rec_c=, =gauss_jacobi_gw_c=, =gauss_jacobi_algo665_c=) remain for ABI stability.
 
@@ -86,10 +94,20 @@ pytest python/tests -q
 #+end_src
 
 #+begin_src python
-from gauss_jacobi_quad import gauss_jacobi, gauss_jacobi_dlpack, GaussJacobiError
+from gauss_jacobi_quad import (
+    GaussJacobiError,
+    gauss_jacobi,
+    gauss_jacobi_dlpack,
+    gauss_jacobi_ends,
+    gauss_lobatto,
+    gauss_radau,
+)
 
 x, w = gauss_jacobi(32, 0.0, 0.0)                 # auto (zero-copy DLPack v1.0 -> NumPy)
 x, w = gauss_jacobi(40, 0.5, 0.5, method="glr")
+x, w = gauss_radau(16, 0.5, 0.0, end="left")      # -1 is a node
+x, w = gauss_lobatto(16)                          # -1 and 1 are nodes
+rule = gauss_jacobi_ends(16, 0.5, 0.0, "both")    # also log_weights, barycentric_weights, ...
 xb, wb = gauss_jacobi_dlpack(1024, 0.0, 0.0)      # raw 64-byte aligned DLPackBuffer pair
 # Zero-copy import into PyTorch / JAX / CuPy with explicit GPU placement:
 # import torch

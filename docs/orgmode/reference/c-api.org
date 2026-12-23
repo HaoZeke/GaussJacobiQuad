@@ -38,6 +38,39 @@ const char *gjp_status_string(int status);
 - Non-finite =alpha= or =beta= (=NaN=, =+/-Inf=) return =GJP_ERR_ALPHA= or =GJP_ERR_BETA=.
 - Any non-finite computed node or weight returns =GJP_ERR_BOUNDS= instead of reporting =GJP_OK=.
 
+* Radau and Lobatto rules, and more data of a rule
+
+#+begin_src c
+enum gjp_ends { GJP_ENDS_NONE = 0, GJP_ENDS_LEFT = 1, GJP_ENDS_RIGHT = 2, GJP_ENDS_BOTH = 3 };
+
+int gauss_jacobi_ends_c(int npts, double alpha, double beta, int ends, double *x, double *wts,
+                        double *one_minus_x, double *one_plus_x, double *log_wts,
+                        double *bary_wts);
+int gauss_lobatto_rule_c(int npts, double *x, double *wts, const char *method);
+#+end_src
+
+=gauss_jacobi_ends_c= computes the Gauss rule (=GJP_ENDS_NONE=), the Radau rule with the
+node \(-1\) (=GJP_ENDS_LEFT=) or \(1\) (=GJP_ENDS_RIGHT=), or the Lobatto rule
+(=GJP_ENDS_BOTH=) for the weight \((1-x)^\alpha(1+x)^\beta\). It is exact for polynomials of
+degree =2*npts - 1= less the number of fixed ends. An array that is =NULL= is not computed.
+
+| Array | Content |
+|-------+---------|
+| =x= | nodes in ascending order, the fixed ends included |
+| =wts= | weights |
+| =one_minus_x=, =one_plus_x= | \(1-x\) and \(1+x\) to full relative accuracy, also where =x= rounds to an end |
+| =log_wts= | natural logarithm of the weights, also where =wts= overflows or underflows |
+| =bary_wts= | weights of the barycentric interpolation formula. Signs alternate, the last is positive, the largest magnitude is 1 |
+
+- A value of =ends= outside the enum returns =GJP_ERR_ENDS=.
+- =GJP_ERR_BOUNDS=: an exponent is above \(10^{60}\), the zeroth moment is above
+  \(2^{2^{30}}\), or =wts= is not =NULL= and a weight overflows. The arrays are then
+  undefined. In the last case the same call without =wts= gives the logarithms.
+
+=gauss_lobatto_rule_c= is the Lobatto rule for the Legendre weight. =NULL=, =""=, ="auto"= and
+="gst"= take the kernel of =gauss_jacobi_ends_c=. Another name computes the interior nodes
+with that method, and ="bogaert"= returns =GJP_ERR_BOGAERT_AB=.
+
 * Interval scaling
 
 #+begin_src c
@@ -49,7 +82,8 @@ In-place map from =[-1, 1]= to =[a, b]=. Nodes are one ties-to-even
 binary64 rounding of the real expression =t = (b-a)/2 * x + (a+b)/2=.
 Weights are one ties-to-even binary64 rounding of
 =w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)=. A half-width that flushes to zero is treated as =2**-1075=.
+=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms.
+A half-width that flushes to zero is treated as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Returns =GJP_OK=, or =GJP_ERR_NPTS= / =GJP_ERR_ALPHA= / =GJP_ERR_BETA= /
@@ -97,7 +131,7 @@ inline int gauss_jacobi_rule(int npts, double alpha, double beta,
 * Status enum
 
 =GJP_OK=, =GJP_ERR_NPTS=, =GJP_ERR_ALPHA=, =GJP_ERR_BETA=, =GJP_ERR_METHOD=,
-=GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N=, =GJP_ERR_BOUNDS=.
+=GJP_ERR_BOGAERT_AB=, =GJP_ERR_BOGAERT_N=, =GJP_ERR_BOUNDS=, =GJP_ERR_ENDS=.
 
 * Legacy
 

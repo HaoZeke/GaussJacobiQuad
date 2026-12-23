@@ -5,8 +5,9 @@
 * GaussJacobiQuad
 
 Permissively licensed *modern Fortran* Gauss–Jacobi quadrature: nodes and
-weights on \([-1, 1]\) for weight \((1-x)^{\alpha}(1+x)^{\beta}\) (\(\alpha,\beta > -1\)). Multiple algorithms,
-optional auto selection, Coarray Fortran paths, and C/Python surfaces.
+weights on \([-1, 1]\) for weight \((1-x)^{\alpha}(1+x)^{\beta}\) (\(\alpha,\beta > -1\)), and the
+Gauss–Radau and Gauss–Lobatto rules of the same weights. Multiple algorithms, automatic
+selection, Coarray Fortran paths, and C, Python and Rust surfaces.
 
 Released packages: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] and
 [[https://crates.io/crates/gauss-jacobi-quad][crates.io]].
@@ -30,11 +31,14 @@ Live charts: [[https://gjq.rgoswami.me/bench/][interactive ASV dashboard]].
 
 * Features
 
-- Preferred entry: =gauss_jacobi_rule= (optional method; blank / ~"auto"~ → policy;
-  multi-image auto selects =*_caf=)
-- Methods: =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=, and
+- Preferred entry: =gauss_jacobi_rule= (optional method; blank / ~"auto"~ → policy).
+  Without a method every node and weight is within a few ulp of the exact value
+  ([[file:howto/accuracy.org][measured errors]])
+- =gauss_jacobi_ends=, =gauss_radau_rule=, =gauss_lobatto_rule=: rules with nodes at the ends,
+  with logarithms of the weights, accurate \(1-x\) and \(1+x\), and barycentric weights
+- Methods: =gst=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=, and
   =*_caf= variants (=rec_caf=, =sturm_caf=, =glr_caf=, =bogaert_caf=, =algo665_dc_caf=, …)
-- CAF: root / eigenvalue / half-node ownership; multi-rule batch API
+- CAF: node / eigenvalue / half-node ownership; multi-rule batch API
 - C: =gauss_jacobi_rule_c= + DLPack v1.0 (=GaussJacobiQuadDLPack.h=); Python: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]
   =gauss-jacobi-quad= (CPU zero-copy DLPack v1.0 into writable =float64= NumPy,
   PyTorch, and JAX; in-place pinned =kDLCUDAHost=, =kDLROCMHost=, and
@@ -42,7 +46,7 @@ Live charts: [[https://gjq.rgoswami.me/bench/][interactive ASV dashboard]].
   Fortran solves on the CPU with no silent device-to-host copy; GIL-released;
   Stable ABI =cp39-abi3= + free-threaded ~cp313t~ / ~cp314t~ wheels); Rust:
   [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] =gauss-jacobi-quad= (=native=, =dlpack= via =dlpk=, and pure-Rust
-  =spectral=)
+  =spectral= with the same rules)
 - Certified SIMD/EFT math via =rgsafemath= (=v0.6.0=) across Fortran and Rust
 - SymPy accuracy harness for regime checks
 - Measured-range sweep (=scripts/accuracy_ranges.py=) over =npts= and =(alpha, beta)=
@@ -73,7 +77,8 @@ All guides and API pages render into one Doxygen (=doxyYoda=) site at
 
 * Released packages
 
-- *Rust*: [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] crate =gauss-jacobi-quad= (C-FFI to =libgjp_cinterp=)
+- *Rust*: [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] crate =gauss-jacobi-quad= (feature =native=: C-FFI to
+  =libgjp_cinterp=; feature =spectral=: pure Rust)
 - *Python*: [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] package =gauss-jacobi-quad= — CPython extension over =ISO_C_BINDING=;
   wheels: one Stable ABI (=cp39-abi3=) for 3.9+ GIL, plus free-threaded (~cp313t~ / ~cp314t~)
 - *GitHub*: tags =vX.Y.Z=; Fortran via fpm/meson as usual

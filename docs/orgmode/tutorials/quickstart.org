@@ -45,9 +45,9 @@ fpm run --flag "-fcoarray=single" gjp_quad -- 32 0.0 0.0 bogaert
 Notes:
 
 - =alpha= / =beta= on the Fortran CLI require a decimal point (e.g. =0.5=).
-- Method may be =auto=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=,
+- Method may be =auto=, =gst=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=,
   =bogaert=, or a =*_caf= name (=rec_caf=, =sturm_caf=, =glr_caf=, =bogaert_caf=,
-  =algo665_dc_caf=, …). =auto= selects =*_caf= when multi-image.
+  =algo665_dc_caf=, …), which divides the rule between images.
 - Legendre asymptotics (=bogaert=) require α=β=0 and =n≥21=.
 
 * First rule: library
@@ -61,7 +61,7 @@ character(len=:), allocatable :: m
 
 alpha = 0.0_dp
 beta  = 0.0_dp
-! omit method → select_method_auto (Legendre large n → bogaert)
+! omit method → select_method_auto (Legendre with n ≥ 21 → bogaert, else gst)
 call gauss_jacobi_rule(npts, alpha, beta, x, wts)
 
 m = select_method_auto(40, 0.5_dp, 0.5_dp)

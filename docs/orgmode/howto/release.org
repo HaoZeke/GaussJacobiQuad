@@ -17,8 +17,8 @@ patched by =scripts/set_version.sh=.
 |------+------+--------------|
 | *cog* | Conventional-commit lint, semver choice, tag =vX.Y.Z=, release commit | =NEWS.md= body (disabled via =disable_changelog = true=) |
 | *towncrier* | =NEWS.md= sections from =newsfragments/*= | Git tags / semver |
-| *set_version.sh* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=v= prefix and =date-released=), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
-| *add_headers.py* | MIT license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
+| *=set_version.sh=* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=v= prefix and =date-released=), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
+| *=add_headers.py=* | MIT license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
 | *GitHub Actions* (=release.yml=) | GitHub Release on =v*= tag push (Zenodo DOI minting) | Choosing the version |
 | *GitHub Actions* (=publish-pypi.yml=) | PyPI OIDC Trusted Publishing (environments =pypi= and =testpypi=) | Choosing the version |
 | *GitHub Actions* (=publish.yml=) | crates.io OIDC Trusted Publishing for =gauss-jacobi-quad= (no environment; =workflow_dispatch= can backfill an existing tag) | Choosing the version |
