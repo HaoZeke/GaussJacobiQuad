@@ -1,1 +1,0 @@
-The manual has the errors of every method against 60-digit rules, for 20 orders from 1 to 10000 and 18 pairs of exponents. `scripts/error_table.py` measures them and `docs/error_table.csv` has all results. The page on methods compares them with the published algorithms and cites those.

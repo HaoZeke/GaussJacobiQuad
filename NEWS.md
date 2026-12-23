@@ -1,3 +1,41 @@
+0.6.0 (2026-12-23)
+
+# Features
+
+- The Rust crate computes rules without the Fortran library: with the feature `spectral`, `rules::gauss_legendre`, `gauss_jacobi`, `gauss_radau`, `gauss_lobatto`, `gauss_jacobi_ends` and `gauss_jacobi_ends_log` return a `JacobiRule` whose nodes and weights are double-double values rounded once, and `rules::barycentric_weights` and `rules::lagrange_cardinals` interpolate from any nodes. With the feature `native`, `gauss_jacobi_ends` and `gauss_jacobi_ends_log` call the library, and `Method::Gst` selects its new method. `Method` is an exhaustive enum and `Gst` is a new variant of it: a `match` on `Method` without a wildcard needs an arm for it.
+- The f2py signature file `gjquadpy.pyf` binds the C interface: `gauss_jacobi_rule` with every method, `gauss_lobatto_rule`, `gauss_jacobi_ends` and `gauss_jacobi_scale`. A status other than 0 raises `ValueError` with the attribute `status`. It builds against an installed library with `python -m numpy.f2py -c gjquadpy.pyf --dep gjp_cinterp`; before, it needed the module files of the build tree and had three methods without a status. `gjquadpy.gaussjacobiquadccompat.gauss_jacobi_rec_c(npts, alpha, beta)` is now `gjquadpy.gauss_jacobi_rule(npts, alpha, beta, "rec")`.
+- `gauss_jacobi_ends` computes the Gauss, Radau and Lobatto rules of any Jacobi weight. On request it returns `1-x`, `1+x`, the logarithms of the weights and the barycentric weights next to the nodes and weights. It is in Fortran (also `gauss_radau_rule`, and `alpha`, `beta` in `gauss_lobatto_rule`), in C (`gauss_jacobi_ends_c`, with the status `GJP_ERR_ENDS`) and in Python (also `gauss_radau`, and `alpha`, `beta` in `gauss_lobatto`). A logarithm is finite where its weight overflows or underflows.
+- `gauss_jacobi_rule` and `gauss_jacobi_batch_caf` take an optional `ierr`. With it a failure is a status and does not stop the program. A method whose iteration does not converge gives status 7 in Fortran, C, Python and Rust; before, `gw`, `algo665` and `algo665_dc` stopped the calling program.
+- `gst` is a new method for every weight and order. The fourth-order iteration of Gil, Segura and Temme needs no starting values, and its time grows linearly with `n`. Nodes and weights are double-double values rounded once: no relative error in the manual's table is above 1.1e-16. `auto` takes `gst` for every weight except Legendre's.
+  `bogaert` takes every number of nodes, and `auto` takes every Legendre rule from it. The rules with up to 47 nodes are stored: 0.5 us in place of 6.8 us for 8 nodes and 17 us for 16 nodes in 0.5.1. The status 6 (`GJP_ERR_BOGAERT_N`) is no longer returned.
+  With `alpha = beta = 0.5` the largest relative error of a weight at `n = 1000` is 1.0e-16 (3.2e-13 in 0.5.1), and `auto` takes 0.14 ms for 128 nodes (0.60 ms) and 0.52 ms for 512 nodes (8.9 ms) on a Xeon Platinum 8358. Small rules for other weights than Legendre's cost more: 2 to 10 us for up to 6 nodes (0.6 to 3 us). For unequal exponents the same holds up to about 48 nodes: 31 us (18 us) for 16 nodes with `alpha = -0.5, beta = 0.3`.
+
+# Bugfixes
+
+- `gjp_quad`, `gjp_quad_rec`, `gjp_quad_gw` and `gjp_quad_algo665` read every digit of the number of nodes. They took the first four, so `10000` gave the rule with 1000 nodes.
+- `rec`, `rec_caf`, `glr`, `glr_caf` and `auto` return every node once. Each node is finished in double-double, and the sign changes of the recurrence count the nodes below it. Before, a rule could contain a wrong node with status 0: with both exponents close to -1 (all of them at `n = 64, alpha = beta = -1 + 1e-10`), where the recurrence overflows binary64 (`rec` at `n = 1000, alpha = -0.9504, beta = 500`), and for exponents above 1e8 (`rec` and `glr` at `n = 5, alpha = beta = 1e9`, a node off by 3e-5). Exponents up to 1e60 are computed. `auto` takes `algo665` above that; `rec`, `glr` and `gst` return status 7.
+- `scripts/export_single.py` puts every module after those it uses and no longer needs `fortdepend`. It failed for `gjp_gw` and `gjp_algo665`.
+- `sturm` and `sturm_caf` iterate until a node is within the backward error of the matrix. They stopped early: a node was off by 2.7e-7 for `n = 5000, alpha = beta = 1`, and a weight by 2 % for `n = 10000, alpha = beta = -0.5`. A small weight comes from two factorizations that meet at the largest entry of the eigenvector, so it keeps its relative accuracy.
+  `algo665_dc` and `algo665_dc_caf` return nodes within 4e-15. They lost digits in the rows of the eigenvectors: a node was off by 1.6e-11 at `n = 512, alpha = beta = 100`, and a weight by 3e-8 of the largest one at `n = 1000, alpha = 0, beta = 300`.
+
+# Improved Documentation
+
+- Every page of the manual names its own address in `rel="canonical"` and `og:url`, and the site has a `favicon.ico`.
+- The manual has the errors of every method against 60-digit rules, for 20 orders from 1 to 10000 and 18 pairs of exponents. `scripts/error_table.py` measures them and `docs/error_table.csv` has all results. The page on methods compares them with the published algorithms and cites those.
+- The manual uses Atkinson Hyperlegible Next. The navigation and theme controls fit a narrow phone screen, and the Antics badge opens the manual's traffic report.
+  The citation page links to the release metadata for this build and keeps a single outline for heading navigation.
+- `CITATION.cff`, the readme and the manual give the DOI of all archived versions, [10.5281/zenodo.8285111](https://doi.org/10.5281/zenodo.8285111). The former one names version 0.1.0.
+
+# Deprecations and Removals
+
+- The image `ghcr.io/haozeke/gaussjacobiquad-caf` is published under the tag `sha-<commit>` only, and the summary of the run has its digest. The tag `latest` stays at the image of 0.5.1.
+
+# Misc
+
+- Meson compiles with `-fno-semantic-interposition` where the compiler has the option. gfortran then inlines public procedures of a module in the shared library.
+- The `spectral` feature of the `gauss-jacobi-quad` crate requires `rgsafemath-core` 0.11.0. `clenshaw_curtis_panel`, `direct_cosine_synthesize`, `direct_sine_synthesize`, `piecewise_exponential_panel`, `ChirpMap::forward` and the rates of a `ChirpGrid` can differ from 0.5.1 by rounding, by at most 3.1e-16 of the largest entry of a result in a comparison of 36,000 values.
+
+
 0.5.1 (2026-12-19)
 
 # Bugfixes
