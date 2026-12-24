@@ -1,3 +1,14 @@
+0.6.1 (2026-12-24)
+
+# Improved Documentation
+
+- The source comments of the `gw` and `algo665_dc` kernels and of the expansion for a ratio of gamma functions give the DOI of each paper. The secular solver follows LAPACK Working Note 89, not 73.
+
+# Misc
+
+- The `spectral` feature of the `gauss-jacobi-quad` crate accepts `rgsafemath-core` 0.12 beside 0.11. The functions it calls return the same bits in both versions, and so do the rules.
+
+
 0.6.0 (2026-12-23)
 
 # Features
