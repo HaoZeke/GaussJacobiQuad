@@ -207,7 +207,7 @@ def apply_version(version: str, root: Path | None = None) -> tuple[int, int, int
     citation_text = _replace_one(
         citation.read_text(),
         r"^version: .*",
-        f"version: v{pep440}",
+        f"version: {pep440}",
         citation,
     )
     citation_text = _replace_one(

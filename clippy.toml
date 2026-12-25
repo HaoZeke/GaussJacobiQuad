@@ -1,0 +1,5 @@
+# A cancelled task leaves the connection of these two calls inside a transaction.
+disallowed-methods = [
+    { path = "sqlx::Pool::begin_with", reason = "Not cancel-safe across await points; wrap connection transaction setup safely." },
+    { path = "sqlx::Connection::begin_with", reason = "Not cancel-safe across await points; wrap connection transaction setup safely." },
+]
