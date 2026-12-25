@@ -1,0 +1,38 @@
+name: verify
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - "scripts/*.sollya"
+      - ".github/workflows/verify.yml"
+  pull_request:
+    paths:
+      - "scripts/*.sollya"
+      - ".github/workflows/verify.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  sollya:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Sollya
+        run: sudo apt-get update && sudo apt-get install -y sollya
+      - name: Run Sollya certifications
+        run: |
+          set -euo pipefail
+          out=$(sollya scripts/certify_quadrature_sollya.sollya)
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q "ALL SOLLYA CERTIFICATIONS PASSED"
+          ! printf '%s\n' "$out" | grep -q "^FAIL:"
