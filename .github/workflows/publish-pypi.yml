@@ -142,3 +142,11 @@ jobs:
         with:
           packages-dir: upload/
           skip-existing: true
+      - name: Verify PyPI release
+        if: >-
+          github.event_name == 'release' ||
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && !inputs.test_pypi)
+        uses: stackhands/.github/.github/actions/verify-pypi@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
+        with:
+          path: upload

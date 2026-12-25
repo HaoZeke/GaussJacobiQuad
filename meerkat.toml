@@ -16,6 +16,10 @@ zenodo_records = [
   { record_id = "8285112", label = "GaussJacobiQuad I (Zenodo)" },
 ]
 
+[antics]
+site_token = "482cffac762a401db027f91133951573"
+share_token = "4f3a4e56-104d-4790-9f23-dda4c7b5a09d"
+
 [output]
 format = "org"
 json = "docs/stats.json"
