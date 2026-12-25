@@ -1,0 +1,1 @@
+Policy, stats, PyPI verification, and release SBOM workflows adopt the pinned shared definitions in `stackhands/.github` `v0.1.0`, CI runs the Sollya quadrature certification script, and `CITATION.cff` states the bare SemVer version without a `v` prefix.
