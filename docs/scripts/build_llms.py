@@ -31,6 +31,25 @@ body > #root {{
   height: auto;
   min-height: 100%;
 }}
+#root .topbar {{
+  flex-wrap: wrap;
+}}
+#root .seg-scroll {{
+  max-width: 100%;
+  flex-wrap: wrap;
+  border-radius: 1rem;
+}}
+#root .search-wrap {{
+  flex-basis: 12rem;
+}}
+@media (max-width: 72rem) {{
+  #root .topbar {{
+    position: static;
+  }}
+  #root .seg-scroll {{
+    flex-basis: 100%;
+  }}
+}}
 .gjq-services .doxyyoda-attrib {{
   display: flex;
   flex-wrap: wrap;
