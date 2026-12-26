@@ -27,6 +27,10 @@ SNAPPER = (
     ' data-sembr-engine="wasm"></script>'
 )
 BENCH_FOOTER = """<style>
+body > #root {{
+  height: auto;
+  min-height: 100%;
+}}
 .gjq-services .doxyyoda-attrib {{
   display: flex;
   flex-wrap: wrap;
