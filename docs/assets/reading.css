@@ -40,6 +40,10 @@ html:root {
     }
     .title_area .project_brief { display: none }
 }
+@media (min-width: 768px) and (max-width: 900px) {
+    #main-nav ul.sm-dox { flex-wrap: wrap }
+    #main-nav #MSearchBox #MSearchField { width: 7rem }
+}
 @media (max-width: 360px) {
     .title_area .project_info { font-size: 1rem }
 }
