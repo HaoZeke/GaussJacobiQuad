@@ -1,0 +1,1 @@
+On a tablet the search field fits next to the tabs. Where the labels need more room, the search field moves below them.
