@@ -85,13 +85,17 @@ def add_benchmark_services(html_dir: Path) -> None:
 
 def link_report(page: bytes, rel: str) -> bytes:
     """On the two landing pages, link the matching badge to the full report."""
-    section = {"stats.html": "adoption", "explanation_citation.html": "citation"}.get(rel)
+    section = {"stats.html": "adoption", "explanation_citation.html": "citation"}.get(
+        rel
+    )
     if not section:
         return page
     footer = credits("").strip().encode()
     if page.count(footer) != 1:
         raise ValueError(f"Expected the manual footer in {rel}")
-    linked = footer.replace(f'href="{rel}"'.encode(), f'href="{REPORT}#{section}"'.encode())
+    linked = footer.replace(
+        f'href="{rel}"'.encode(), f'href="{REPORT}#{section}"'.encode()
+    )
     return page.replace(footer, linked)
 
 
