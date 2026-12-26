@@ -1,0 +1,12 @@
+#+title: Benchmark help
+
+* When the charts do not load
+
+You can [[../explanation_benchmarks.html][read the benchmark comparisons]] without running the chart scripts.
+The tables give the problem size and the time per rule.
+For the recorded revisions and machine names, open the [[./index.json][benchmark index]].
+
+To try the charts again, open the [[./index.html][benchmark dashboard]].
+If the page stays blank, check whether your browser allows scripts on this site.
+
+[[../guide.html][Return to the manual]]

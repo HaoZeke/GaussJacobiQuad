@@ -16,6 +16,7 @@ Every page of the manual also gets its own address in rel="canonical" and og:url
 from __future__ import annotations
 
 import argparse
+import subprocess
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -89,6 +90,42 @@ def page_url(rel: str, base_url: str) -> str:
     return f"{base_url}/{rel}"
 
 
+def write_benchmark_help(path: Path, footer: str) -> None:
+    """Keep the manual and the results reachable when the chart scripts fail."""
+    body = subprocess.run(
+        ["pandoc", "-f", "org", "-t", "html5", str(DOCS / "benchmark-unavailable.org")],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    path.write_text(
+        f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Benchmark help | GaussJacobiQuad</title>
+{TRACKER}
+{SNAPPER}
+<style>
+:root {{color-scheme: light dark}}
+body {{margin: auto; max-width: 42rem; padding: 1rem; font: 1.1rem/1.6 system-ui, sans-serif}}
+h1 {{font-size: 1.6rem; line-height: 1.25}}
+a {{text-underline-offset: .18em}}
+html:not([data-sembr]) .sembr-toggle {{display: none}}
+</style>
+</head>
+<body>
+<main>{body}</main>
+{footer}
+</body>
+</html>
+""",
+        encoding="utf-8",
+    )
+
+
 def add_benchmark_services(html_dir: Path) -> None:
     """Keep the reader controls outside the dashboard's application root."""
     index = html_dir / "bench" / "index.html"
@@ -96,6 +133,9 @@ def add_benchmark_services(html_dir: Path) -> None:
         return
     page = index.read_text(encoding="utf-8")
     footer = BENCH_FOOTER.format(credits("../"))
+    error = index.with_name("error.html")
+    if error.is_file():
+        write_benchmark_help(error, footer)
     if footer in page and TRACKER in page and SNAPPER in page:
         return
     if page.count("</head>") != 1 or page.count("</body>") != 1:

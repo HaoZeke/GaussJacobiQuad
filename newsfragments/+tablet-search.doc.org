@@ -1,2 +1,3 @@
 On a tablet the search field fits next to the tabs. Where the labels need more room, the search field moves below them.
 The benchmark tabs wrap so that you can reach every chart without scrolling sideways.
+If the charts fail to load, the help page links to the tables and the benchmark index.
