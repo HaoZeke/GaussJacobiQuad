@@ -19,6 +19,29 @@ import argparse
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from export_doxygen_pages import TRACKER, credits
+
+REPORT = "https://scimap.rgoswami.me/reports/GaussJacobiQuad"
+SNAPPER = (
+    '<script defer src="https://snapper.turtletech.us/sembr.js"'
+    ' data-sembr-engine="wasm"></script>'
+)
+BENCH_FOOTER = """<style>
+body > #root {{
+  height: auto;
+  min-height: 100%;
+}}
+.gjq-services .doxyyoda-attrib {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem 1rem;
+  padding: 1rem 1rem 4rem;
+}}
+</style>
+<footer class="gjq-services">{}</footer>"""
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 ORG = DOCS / "orgmode"
@@ -26,7 +49,7 @@ BASE_URL = "https://gjq.rgoswami.me"
 PAGE_URL_MARK = "@PAGE_URL@"  # from HEAD_EXTRA in export_doxygen_pages.py
 
 
-def build_llms_full() -> str:
+def build_manual_text() -> str:
     parts: list[str] = []
     parts.append((DOCS / "llms.txt").read_text(encoding="utf-8").strip())
     readme_org = ROOT / "README.org"
@@ -47,6 +70,39 @@ def page_url(rel: str, base_url: str) -> str:
     return f"{base_url}/{rel}"
 
 
+def add_benchmark_services(html_dir: Path) -> None:
+    """Keep the reader controls outside the dashboard's application root."""
+    index = html_dir / "bench" / "index.html"
+    if not index.is_file():
+        return
+    page = index.read_text(encoding="utf-8")
+    footer = BENCH_FOOTER.format(credits("../"))
+    if footer in page and TRACKER in page and SNAPPER in page:
+        return
+    if page.count("</head>") != 1 or page.count("</body>") != 1:
+        raise ValueError(f"Expected one head and body in {index}")
+    if any(tag in page for tag in ("antics.js", "sembr.js", "gjq-services")):
+        raise ValueError(f"Unexpected reader controls in {index}")
+    page = page.replace("</head>", f"{TRACKER}\n{SNAPPER}\n</head>")
+    index.write_text(page.replace("</body>", footer + "\n</body>"), encoding="utf-8")
+
+
+def link_report(page: bytes, rel: str) -> bytes:
+    """On the two landing pages, link the matching badge to the full report."""
+    section = {"stats.html": "adoption", "explanation_citation.html": "citation"}.get(
+        rel
+    )
+    if not section:
+        return page
+    footer = credits("").strip().encode()
+    if page.count(footer) != 1:
+        raise ValueError(f"Expected the manual footer in {rel}")
+    linked = footer.replace(
+        f'href="{rel}"'.encode(), f'href="{REPORT}#{section}"'.encode()
+    )
+    return page.replace(footer, linked)
+
+
 def write_page_urls(html_dir: Path, base_url: str) -> int:
     """Put each page's address in place of PAGE_URL_MARK; return their number."""
     mark = PAGE_URL_MARK.encode()
@@ -56,7 +112,7 @@ def write_page_urls(html_dir: Path, base_url: str) -> int:
         if mark in page:
             rel = html.relative_to(html_dir).as_posix()
             url = escape(page_url(rel, base_url), {'"': "&quot;"})
-            html.write_bytes(page.replace(mark, url.encode()))
+            html.write_bytes(link_report(page, rel).replace(mark, url.encode()))
             count += 1
     return count
 
@@ -100,17 +156,18 @@ def main() -> int:
 
     llms_txt = (DOCS / "llms.txt").read_text(encoding="utf-8")
     robots_txt = (DOCS / "robots.txt").read_text(encoding="utf-8")
-    llms_full = build_llms_full()
+    manual_text = build_manual_text()
     sitemap_xml = build_sitemap(out, base)
     for name in ("refs.bib", "stats.json"):
         (out / name).write_bytes((DOCS / name).read_bytes())
 
     (out / "llms.txt").write_text(llms_txt, encoding="utf-8")
-    (out / "llms-full.txt").write_text(llms_full, encoding="utf-8")
+    (out / "llms-full.txt").write_text(manual_text, encoding="utf-8")
     (out / "robots.txt").write_text(robots_txt, encoding="utf-8")
     (out / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
+    add_benchmark_services(out)
     pages = write_page_urls(out, base)
-    print(f"Wrote SEO/LLM assets into {out} (llms-full.txt: {len(llms_full)} bytes)")
+    print(f"Wrote SEO/LLM assets into {out} (llms-full.txt: {len(manual_text)} bytes)")
     print(f"Wrote the page address into {pages} pages")
     return 0
 
