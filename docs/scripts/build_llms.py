@@ -110,7 +110,12 @@ def write_benchmark_help(path: Path, footer: str) -> None:
 {SNAPPER}
 <style>
 :root {{color-scheme: light dark}}
-body {{margin: auto; max-width: 42rem; padding: 1rem; font: 1.1rem/1.6 system-ui, sans-serif}}
+body {{
+  margin: auto;
+  max-width: 42rem;
+  padding: 1rem;
+  font: 1.1rem/1.6 system-ui, sans-serif;
+}}
 h1 {{font-size: 1.6rem; line-height: 1.25}}
 a {{text-underline-offset: .18em}}
 html:not([data-sembr]) .sembr-toggle {{display: none}}
