@@ -1,0 +1,105 @@
+#+OPTIONS: author:nil
+#+TITLE: Usage & Adoption Statistics
+
+Public, aggregate adoption and distribution metrics for =GaussJacobiQuad= are refreshed automatically each week from public registry and scholarly APIs.
+Machine-readable snapshot (including longitudinal history): [[https://gjq.rgoswami.me/stats.json][stats.json]] / [[https://gjq.rgoswami.me/stats.capnp.bin][stats.capnp.bin]].
+
+#+begin_export rst
+.. note::
+
+   **Privacy guarantee**: ``GaussJacobiQuad`` binaries and libraries contain **zero** runtime telemetry and never phone home. All figures below come exclusively from public package registries, GitHub Releases, open bibliographic indexes, and cookieless Antics documentation aggregates.
+
+.. list-table:: Adoption Summary
+   :header-rows: 1
+   :widths: auto
+
+   * - Metric
+     - Value
+     - Scope
+   * - **Total Downloads**
+     - **9,492**
+     - crates.io + PyPI + GitHub + Zenodo
+   * - **GitHub Community**
+     - **5 stars | 0 forks**
+     - 23 releases (v0.6.3)
+   * - **Scholarly Citations**
+     - **0**
+     - 1 tracked DOI(s)
+   * - **Codebase (tokei)**
+     - **30,838 SLOC**
+     - 187 files across 19 languages
+
+.. figure:: /_static/figures/adoption_summary.svg
+   :alt: Bar chart of GaussJacobiQuad cumulative downloads by distribution channel
+   :align: center
+   :width: 100%
+
+   Cumulative tracked downloads as of 2026-12-28 UTC (updated weekly via GitHub Actions).
+#+end_export
+
+* Package Registries & Releases
+
+Not every source answered on 2026-12-28 UTC. Kept from an earlier run: Antics (2026-12-28).
+
+| Channel | Package / Artifact | Latest | Total Downloads | Recent / Notes |
+|---------+--------------------+--------+-----------------+----------------|
+| [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] | =gauss-jacobi-quad= | =0.6.3= | 6,110 | 6,110 (90d), 9 versions, 1 dependents |
+| [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] | =gauss-jacobi-quad= | =0.6.3= | 3,330 | 1,941 (30d), 17 releases, 1 dependents |
+| [[https://github.com/HaoZeke/GaussJacobiQuad/releases][GitHub Releases]] | =Release assets & installers= | =v0.6.3= | 9 | 23 tagged releases |
+
+* Scholarly Impact & Reproducibility Archives
+
+| Source | Identifier | Citations / Downloads | Views / Notes |
+|--------+------------+-----------------------+---------------|
+| 10.5281/zenodo.8285112 | [[https://doi.org/10.5281/zenodo.8285112][doi:10.5281/zenodo.8285112]] | 0 (Crossref) / 0 (OpenAlex) | paper |
+| GaussJacobiQuad I (Zenodo) | [[https://doi.org/10.5281/zenodo.8285112][doi:10.5281/zenodo.8285112]] | 43 unique downloads | 239 unique views |
+
+* Codebase Composition (tokei)
+
+Measured natively with =tokei=: *30,838* source lines of code across *187* files (5,159 comments, 4,136 blanks).
+
+| Language | Files | Code | Comments | Blanks | Share |
+|----------+-------+------+----------+--------+-------|
+| Python | 46 | 10,817 | 754 | 1,505 | 35.1% |
+| FORTRAN Modern | 48 | 7,681 | 1,510 | 708 | 24.9% |
+| Rust | 10 | 4,821 | 174 | 334 | 15.6% |
+| C | 7 | 2,797 | 205 | 248 | 9.1% |
+| Org | 17 | 1,653 | 33 | 412 | 5.4% |
+| SVG | 10 | 945 | 5 | 0 | 3.1% |
+| Meson | 3 | 509 | 67 | 48 | 1.7% |
+| Forge Config | 2 | 368 | 1,621 | 552 | 1.2% |
+| TOML | 13 | 327 | 89 | 49 | 1.1% |
+| Nix | 3 | 292 | 19 | 30 | 0.9% |
+
+Repository health: *466* commits (263 in the last 90d, 325 in 365d), *4* authors, *23* tags (latest =v0.6.3=), *15* CI workflow(s), license =MIT=.
+
+* CHAOSS Sustainability & Security
+
+| Metric | Value | Source |
+|--------+-------+--------|
+| CHAOSS Bus Factor (50% commit share) | 1 | Local git log |
+| New Contributors (90d / 365d) | 1 / 3 | Local git log |
+| Software Heritage Archive | =swh:1:snp:42d8d2f4bd0900ad217333101ac1d183eb8ebdfb= | archive.softwareheritage.org |
+
+* FAIR4RS Readiness (8/8)
+
+| Check | Status | Detail |
+|-------+--------+--------|
+| FRSM-01 (Persistent Identifier (DOI / SWHID)) | PASS | DOI + Software Heritage SWHID present |
+| FRSM-02 (Citation Metadata (CITATION.cff / citations.toml)) | PASS | CITATION.cff present |
+| FRSM-03 (Software Metadata (codemeta.json / package manifest)) | PASS | Package manifest present (add codemeta.json for CodeMeta v3.1 interop) |
+| FRSM-04 (Open-Source License (SPDX)) | PASS | Detected license: MIT |
+| FRSM-05 (Documentation (README & docs/)) | PASS | README and docs/ directory present |
+| FRSM-06 (Versioned Releases (Git tags)) | PASS | 23 version tag(s) detected |
+| FRSM-07 (Automated Testing / CI) | PASS | 15 GitHub Actions workflow(s) |
+| FRSM-08 (Reproducible Lockfile / SBOM Readiness) | PASS | Present: Cargo.lock, pixi.lock |
+
+* Documentation Traffic
+
+Documentation pages on =gjq.rgoswami.me= use cookieless, privacy-respecting [[https://antics.turtletech.us/][Antics]] analytics.
+View the live read-only public dashboard: [[https://antics-api.turtletech.us/d/4f3a4e56-104d-4790-9f23-dda4c7b5a09d][Antics public dashboard]].
+
+* Updating These Statistics
+
+This page and =docs/stats.json= are regenerated automatically each week by =.github/workflows/update_stats.yml= using =TurtleTech-ehf/meerkat=.
+Last updated: *2026-12-28T14:54:23Z*.

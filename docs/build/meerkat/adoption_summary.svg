@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 236" width="760" height="236" role="img" aria-label="GaussJacobiQuad cumulative downloads by distribution channel">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" height="280" role="img" aria-label="GaussJacobiQuad cumulative downloads by distribution channel">
   <style>
     .bg { fill: #0f172a; rx: 12px; }
     .title { font: 600 16px ui-sans-serif, system-ui, -apple-system, sans-serif; fill: #f8fafc; }
@@ -7,20 +7,24 @@
     .val { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #f8fafc; }
     .track { fill: #1e293b; }
   </style>
-  <rect class="bg" x="0" y="0" width="760" height="236" rx="12" />
+  <rect class="bg" x="0" y="0" width="760" height="280" rx="12" />
   <text class="title" x="24" y="32">GaussJacobiQuad Cumulative Downloads by Channel</text>
-  <text class="sub" x="24" y="50">Updated 2026-12-21 UTC | Total tracked downloads: 2,557</text>
-  <text class="lbl" x="24" y="86">PyPI: gauss-jacobi-quad</text>
+  <text class="sub" x="24" y="50">Updated 2026-12-28 UTC | Total tracked downloads: 9,492</text>
+  <text class="lbl" x="24" y="86">crates.io: gauss-jacobi-quad</text>
   <rect class="track" x="215" y="71" width="435" height="20" rx="5" />
-  <rect x="215" y="71" width="435" height="20" rx="5" fill="#0ea5e9" />
-  <text class="val" x="664" y="86">2,474</text>
-  <text class="lbl" x="24" y="130">crates.io: gauss-jacobi-quad</text>
+  <rect x="215" y="71" width="435" height="20" rx="5" fill="#6366f1" />
+  <text class="val" x="736" text-anchor="end" y="86">6,110</text>
+  <text class="lbl" x="24" y="130">PyPI: gauss-jacobi-quad</text>
   <rect class="track" x="215" y="115" width="435" height="20" rx="5" />
-  <rect x="215" y="115" width="8" height="20" rx="5" fill="#6366f1" />
-  <text class="val" x="664" y="130">44</text>
+  <rect x="215" y="115" width="237.079" height="20" rx="5" fill="#0ea5e9" />
+  <text class="val" x="736" text-anchor="end" y="130">3,330</text>
   <text class="lbl" x="24" y="174">Zenodo Archive</text>
   <rect class="track" x="215" y="159" width="435" height="20" rx="5" />
-  <rect x="215" y="159" width="7" height="20" rx="5" fill="#f59e0b" />
-  <text class="val" x="664" y="174">39</text>
-  <text class="sub" x="24" y="222">Sources: pypistats.org (non-mirror), crates.io, Zenodo API | Zero runtime telemetry.</text>
+  <rect x="215" y="159" width="3.061" height="20" rx="5" fill="#f59e0b" />
+  <text class="val" x="736" text-anchor="end" y="174">43</text>
+  <text class="lbl" x="24" y="218">GitHub Releases</text>
+  <rect class="track" x="215" y="203" width="435" height="20" rx="5" />
+  <rect x="215" y="203" width="0.641" height="20" rx="5" fill="#10b981" />
+  <text class="val" x="736" text-anchor="end" y="218">9</text>
+  <text class="sub" x="24" y="266">Sources: pypistats.org (non-mirror), crates.io, GitHub Releases API, Zenodo API | Zero runtime telemetry.</text>
 </svg>
