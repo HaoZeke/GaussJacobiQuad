@@ -1,0 +1,2 @@
+The statistics badge sits beside the navigation tree so readers can open it
+at tablet widths.
