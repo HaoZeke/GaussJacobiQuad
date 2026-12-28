@@ -1,3 +1,13 @@
+0.6.3 (2026-12-28)
+
+# Improved Documentation
+
+- On a tablet the search field fits next to the tabs. Where the labels need more room, the search field moves below them.
+  The benchmark tabs wrap so that you can reach every chart without scrolling sideways.
+  If the charts fail to load, the help page links to the tables and the benchmark index.
+- The benchmark dashboard now includes the manual's reading controls and links to usage and citation data. The badges on those two pages open the corresponding SciMap reports.
+
+
 0.6.2 (2026-12-25)
 
 # Misc
