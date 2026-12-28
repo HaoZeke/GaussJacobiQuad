@@ -17,6 +17,12 @@ html:root {
     --font-sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
 }
 .nobreak { white-space: nowrap }
+/* File paths and qualified names can exceed the available space. */
+.headertitle .title { overflow-wrap: anywhere }
+/* The sticky navigation tree covers links in the first grid column. */
+.grid-contents:has(> #side-nav) > nav.doxyyoda-attrib {
+    grid-column: main-start / main-end;
+}
 @media (max-width: 900px) {
     /* A wide table can scroll inside its wrapper without widening the page. */
     body .grid-contents, body .grid-contents:has(> #side-nav) {
