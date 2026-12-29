@@ -19,6 +19,28 @@ html:root {
 .nobreak { white-space: nowrap }
 /* File paths and qualified names can exceed the available space. */
 .headertitle .title { overflow-wrap: anywhere }
+/* Doxygen tooltips wrap long declarations and identifiers within the popup box. */
+html body #powerTip {
+    box-sizing: border-box;
+    max-width: min(80%, calc(100% - 20px));
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+html body #powerTip * {
+    box-sizing: border-box;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+html body #powerTip :is(pre, div.fragment) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+}
+html body #powerTip :is(pre, div.fragment) * {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 /* The sticky navigation tree covers links in the first grid column. */
 .grid-contents:has(> #side-nav) > nav.doxyyoda-attrib {
     grid-column: main-start / main-end;
