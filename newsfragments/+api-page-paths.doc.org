@@ -1,0 +1,2 @@
+The statistics page shows visits to the published source and API pages
+under their own addresses, including the long names Doxygen generates.

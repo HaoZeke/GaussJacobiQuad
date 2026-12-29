@@ -38,8 +38,8 @@ TRACKER = (
     ' data-token="482cffac762a401db027f91133951573" data-errors="true"></script>'
 )
 
-# A Doxygen header has no variable for the name of the page. build_llms.py puts
-# the address of each finished page in place of @PAGE_URL@.
+# Doxygen shares a header between pages. The sitemap step replaces
+# @PAGE_URL@ with the address of each finished page.
 HEAD_EXTRA = (
     '<link rel="stylesheet" href="$relpath^reading.css">\n'
     '<link rel="canonical" href="@PAGE_URL@">\n'
@@ -183,7 +183,10 @@ def prepare_doxygen() -> None:
     reader = 'src="https://snapper.turtletech.us/sembr.js"'
     if header.count(reader) != 1:
         raise ValueError("Expected one Snapper reader in the doxyYoda header")
-    patched_header = header.replace(tracker, TRACKER).replace(
+    # Doxygen hashes look like private path segments. Only the page's own
+    # published address is public. The tracker still filters any suffix.
+    page_tracker = TRACKER.replace("<script ", '<script data-site="@PAGE_URL@" ')
+    patched_header = header.replace(tracker, page_tracker).replace(
         reader, reader + ' data-sembr-engine="wasm"'
     )
     if "<!-- doxyyoda:head-extra -->" in patched_header:
