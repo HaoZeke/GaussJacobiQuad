@@ -1,3 +1,26 @@
+0.6.4 (2026-12-29)
+
+# Bugfixes
+
+- The Fortran test and install commands find the same rgsafemath module,
+  archives and shared library as the Meson build.
+
+# Improved Documentation
+
+- Code tooltips wrap long declarations and identifiers inside the popup bounds on
+  narrow screens.
+- The statistics badge sits beside the navigation tree so readers can open it
+  at tablet widths.
+  Long source filenames and module names wrap in page titles on small screens.
+- The statistics page shows visits to the published source and API pages
+  under their own addresses, including the long names Doxygen generates.
+
+# Misc
+
+- The Fortran rules and Rust spectral routines use rgsafemath 0.18.3.
+  The coarray test image takes its arithmetic release from the Meson wrap.
+
+
 0.6.3 (2026-12-28)
 
 # Improved Documentation

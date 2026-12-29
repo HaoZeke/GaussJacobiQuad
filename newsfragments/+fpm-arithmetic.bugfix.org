@@ -1,2 +1,0 @@
-The Fortran test and install commands find the same rgsafemath module,
-archives and shared library as the Meson build.

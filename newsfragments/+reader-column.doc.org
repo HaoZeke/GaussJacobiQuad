@@ -1,3 +1,0 @@
-The statistics badge sits beside the navigation tree so readers can open it
-at tablet widths.
-Long source filenames and module names wrap in page titles on small screens.
