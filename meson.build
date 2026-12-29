@@ -103,11 +103,10 @@ if not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
   endif
 endif
 
-# Required rgsafemath certified SIMD/EFT math dependency.
-# Prefer an installed pkg-config dep at >=0.6.0. Older installs (for example
-# 0.5.3) are ignored so they cannot shadow subprojects/rgsafemath.wrap.
-_rg_dep = dependency('rgsafemath', version: '>=0.6.0', required: false)
-_rg_f90_dep = dependency('rgsafemath_f90', version: '>=0.6.0', required: false)
+# Require the same arithmetic floor for both halves of the Fortran interface.
+_rg_min = '>=0.18.3'
+_rg_dep = dependency('rgsafemath', version: _rg_min, required: false)
+_rg_f90_dep = dependency('rgsafemath_f90', version: _rg_min, required: false)
 if not _rg_dep.found() or not _rg_f90_dep.found()
   _rg_sp = subproject(
     'rgsafemath',
