@@ -29,16 +29,17 @@ nix build .#oci -o gjp-caf-image
 docker load < gjp-caf-image
 docker run --rm -v "$PWD/../..":/work -w /work \
   ghcr.io/haozeke/gaussjacobiquad-caf:latest \
-  bash -lc 'fpm test --flag "-fcoarray=lib" --link-flag "-lcaf_mpi -lmpifort -lmpi"'
+  bash docker/caf/ci-entrypoint.sh
 ```
 
-Dev shell (no Docker):
+From the repository root, run the same checks in the development shell.
+Meson builds the C and Fortran archives from the rgsafemath wrap. The fpm
+driver reuses those archives and the compiler's module directory.
 
 ```bash
-cd docker/caf && nix develop
-# then from repo root:
-fpm build --flag "$GJP_CAF_FCFLAGS" --link-flag "$GJP_CAF_LDFLAGS"
-cafrun -n 4 ./build/*/app/gjp_bench_caf single rec_caf 4096 0.5 0.5 3 1
+nix develop ./docker/caf -c bash docker/caf/ci-entrypoint.sh
+nix develop ./docker/caf -c sh ci/fpm.sh bbdir-caf run gjp_bench_caf \
+  --runner "cafrun -n 4" -- single rec_caf 4096 0.5 0.5 3 1
 ```
 
 ## CI
@@ -49,7 +50,7 @@ Workflow `.github/workflows/caf_multiimage.yml`:
 2. Builds `docker/caf#oci` and loads it into Docker **or** uses `nix develop` /
    `nix shell` for the same toolchain
 3. Builds GaussJacobiQuad with `-fcoarray=lib` + OpenCoarrays link flags
-4. Runs `fpm test` and a short `cafrun -n 2` / `cafrun -n 4` bench correctness pass
+4. Runs `fpm test`, then compares single rules and batches on two, three and four images. Each driver must report the requested image count and exit successfully.
 
 On `main` the workflow also pushes the image to
 `ghcr.io/haozeke/gaussjacobiquad-caf` under the tag `sha-<commit>`, the first

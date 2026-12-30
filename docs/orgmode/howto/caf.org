@@ -73,23 +73,24 @@ meson compile -C bbdir
 sh ci/fpm.sh bbdir build
 sh ci/fpm.sh bbdir test
 
-# multi-image (OpenCoarrays + MPICH)
-fpm build --flag "-fcoarray=lib" \
-  --link-flag "-L$OC/lib -lcaf_mpi -L$MPICH/lib -lmpifort -lmpi"
-cafrun -n 4 ./build/*/app/gjp_quad -- 64 0.5 0.5 rec_caf
-cafrun -n 4 ./build/*/app/gjp_quad -- 64 0.0 0.0 bogaert_caf
+# OpenCoarrays and MPICH, from the repository root
+nix develop ./docker/caf -c bash docker/caf/ci-entrypoint.sh
 #+end_src
 
-Reproducible toolchain: [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docker/caf/README.md][docker/caf]].
+The [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docker/caf/README.md][docker/caf]] toolchain builds both rgsafemath archives from the same wrap as
+the single-image build. The module files in =bbdir-caf= match the compiler
+that builds the driver.
 
 ** Timed driver
 
 #+begin_src bash
 # one rule by any method name, compared with the serial form of the method
-cafrun -n 4 ./build/*/app/gjp_bench_caf single rec_caf 6144 0.5 0.5 5 2
+nix develop ./docker/caf -c sh ci/fpm.sh bbdir-caf run gjp_bench_caf \
+    --runner "cafrun -n 4" -- single rec_caf 6144 0.5 0.5 5 2
 
 # multi-rule batch, any method name
-cafrun -n 4 ./build/*/app/gjp_bench_caf batch gw 192 48 0.5 0.0 5 2
+nix develop ./docker/caf -c sh ci/fpm.sh bbdir-caf run gjp_bench_caf \
+    --runner "cafrun -n 4" -- batch gw 192 48 0.5 0.0 5 2
 #+end_src
 
 ** Correctness
@@ -101,8 +102,14 @@ differ from it by rounding: a node by at most \(1.7\cdot 10^{-16}\), a weight by
 
 =test/test_reference_rules.f90= compares the =*_caf= methods with 60-digit rules,
 =test/test_caf_rec.f90=, =test/test_caf_batch.f90=, =test/test_sturm.f90= and
-=test/test_glr_caf_large.f90= with their serial forms. =docker/caf/ci-entrypoint.sh= runs
-them on two and three images.
+=test/test_glr_caf_large.f90= with their serial forms. =docker/caf/ci-entrypoint.sh= also
+checks the driver on two, three and four images. A run must report the
+requested image count and exit successfully.
+
+For example, the =rec= batch has 16 rules of 32 nodes each. With four
+images the first owns columns 1, 5, 9 and 13 of the =32 by 16= node and
+weight arrays. Every image receives the completed arrays. The driver
+compares all 512 nodes and all 512 weights with the serial result.
 
 ** Modules
 
