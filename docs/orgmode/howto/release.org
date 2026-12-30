@@ -194,9 +194,11 @@ needs =--flag -fcoarray=single=. The same flag belongs on =fpm test= and
 =fcoarray= option (default =single=); fpm does not.
 
 #+begin_src bash
-fpm build --flag -fcoarray=single
-fpm test --flag -fcoarray=single
-fpm install --prefix /tmp/gjq-prefix --flag -fcoarray=single
+meson setup bbdir -Dfcoarray=single -Dwarning_level=1
+meson compile -C bbdir
+sh ci/fpm.sh bbdir build
+sh ci/fpm.sh bbdir test
+sh ci/fpm.sh bbdir install --prefix /tmp/gjq-prefix
 # expects libGaussJacobiQuad.a (or equivalent) and modules under the prefix
 #+end_src
 
