@@ -68,8 +68,10 @@ Ownership: round-robin batch index =i= on image =mod(i-1, num_images())+1=.
 
 #+begin_src bash
 # 1-image
-fpm build --flag "-fcoarray=single"
-fpm test  --flag "-fcoarray=single"
+meson setup bbdir -Dfcoarray=single -Dwarning_level=1
+meson compile -C bbdir
+sh ci/fpm.sh bbdir build
+sh ci/fpm.sh bbdir test
 
 # multi-image (OpenCoarrays + MPICH)
 fpm build --flag "-fcoarray=lib" \

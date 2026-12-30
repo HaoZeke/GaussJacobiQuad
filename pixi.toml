@@ -27,7 +27,7 @@ jinja2 = "*"
 pre-commit = "*"
 
 [tasks]
-fpm-test = "fpm test --flag '-fcoarray=single'"
+fpm-test = { cmd = "sh ci/fpm.sh bbdir test", depends-on = ["build"] }
 build = "meson setup bbdir -Dfcoarray=single -Dwarning_level=1 --reconfigure && meson compile -C bbdir"
 test = { cmd = "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so LD_LIBRARY_PATH=$PWD/bbdir PYTHONPATH=$PWD/interfaces/PyInterface pytest pytests/ -vvv", depends-on = ["build"] }
 cargo-test = { cmd = "GJP_CINTERP=$PWD/bbdir/libgjp_cinterp.so LD_LIBRARY_PATH=$PWD/bbdir cargo test", depends-on = ["build"] }

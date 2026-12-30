@@ -17,6 +17,7 @@ dependencies:
   - liblapacke
   # meson requires -llapacke. OpenBLAS symbols are not enough after f6cbbcc.
   - fpm
+  - rust>=1.89
   - fprettify
   # Pin GIL CPython (not freethreaded 3.14t) for Limited API / abi3 package builds
   - python=3.12

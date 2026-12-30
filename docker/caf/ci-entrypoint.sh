@@ -16,7 +16,8 @@ command -v fpm
 if [[ -z "${RGSAFEMATH_DIR:-}" ]]; then
   RG_TMP="$(mktemp -d)"
   trap 'rm -rf "$RG_TMP"' EXIT
-  RG_VER="v0.6.0"
+  RG_VER="$(awk '$1 == "revision" && $2 == "=" {print $3}' subprojects/rgsafemath.wrap)"
+  [[ "$RG_VER" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
   git clone --depth 1 --branch "$RG_VER" https://github.com/OmniPotentRPC/rgsafemath.git "$RG_TMP/src"
   python3 - "$RG_VER" "$RG_TMP" <<'PY'
 import os, platform, sys, tarfile, urllib.request

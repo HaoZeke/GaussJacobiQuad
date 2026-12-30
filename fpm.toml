@@ -1,13 +1,13 @@
 name = "GaussJacobiQuad"
-version = "0.6.3"
+version = "0.6.4"
 license = "MIT"
 author = "Rohit Goswami"
 maintainer = "rog32@hi.is"
 copyright = "Copyright 2023--present, GaussJacobiQuad developers"
 # Coarray Fortran: recurrence method "rec_caf" uses this_image/num_images/coarrays.
-# Build with gfortran CAF support, e.g.:
-#   fpm build --flag "-fcoarray=single"
-#   fpm test  --flag "-fcoarray=single"
+# Reuse the rgsafemath module in a compiled Meson tree:
+#   sh ci/fpm.sh bbdir build
+#   sh ci/fpm.sh bbdir test
 # Multi-image via OpenCoarrays (libcaf_mpi). Prefer MPICH with gfortran ≥14/15
 # (OpenMPI is rejected by OpenCoarrays for that toolchain). Timed driver:
 #   fpm build --flag "-fcoarray=lib" \

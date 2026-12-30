@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "updated_utc": "2026-12-21T13:37:26Z",
+  "schema_version": 2,
+  "updated_utc": "2026-12-28T14:54:23Z",
   "project": {
     "name": "GaussJacobiQuad",
     "slug": "gjq",
@@ -10,27 +10,36 @@
   "crates": {
     "gauss-jacobi-quad": {
       "name": "gauss-jacobi-quad",
-      "latest_version": "0.5.1",
-      "downloads": 44,
-      "recent_downloads": 23,
-      "versions": 5,
       "url": "https://crates.io/crates/gauss-jacobi-quad",
+      "latest_version": "0.6.3",
+      "downloads": 6110,
+      "recent_downloads": 6110,
+      "last_day": 0,
+      "last_week": 0,
+      "last_month": 0,
+      "versions": 9,
+      "releases": 0,
       "status": "ok",
-      "fetched_at": "2026-12-21T13:37:26Z"
+      "fetched_at": "2026-12-28T14:54:23Z",
+      "dependent_packages": 1,
+      "dependent_repos": 1
     }
   },
   "pypi": {
     "gauss-jacobi-quad": {
       "name": "gauss-jacobi-quad",
       "url": "https://pypi.org/project/gauss-jacobi-quad/",
-      "latest_version": "0.5.1",
-      "releases": 13,
-      "last_day": 56,
-      "last_week": 908,
-      "last_month": 1101,
-      "downloads": 2474,
+      "latest_version": "0.6.3",
+      "downloads": 3330,
+      "recent_downloads": 0,
+      "last_day": 27,
+      "last_week": 856,
+      "last_month": 1941,
+      "versions": 0,
+      "releases": 17,
       "status": "ok",
-      "fetched_at": "2026-12-21T13:37:26Z"
+      "fetched_at": "2026-12-28T14:54:23Z",
+      "dependent_packages": 1
     }
   },
   "conda_forge": {},
@@ -43,12 +52,12 @@
     "forks": 0,
     "watchers": 2,
     "open_issues": 6,
-    "release_count": 19,
-    "latest_tag": "v0.5.1",
-    "release_downloads": 0,
+    "release_count": 23,
+    "release_downloads": 9,
     "contributors": 2,
+    "latest_tag": "v0.6.3",
     "status": "ok",
-    "fetched_at": "2026-12-21T13:37:26Z"
+    "fetched_at": "2026-12-28T14:54:23Z"
   },
   "scholarly": {
     "works": [
@@ -61,7 +70,7 @@
         "openalex_citations": 0,
         "citations": 0,
         "status": "ok",
-        "fetched_at": "2026-12-21T13:37:26Z"
+        "fetched_at": "2026-12-28T14:54:23Z"
       }
     ],
     "zenodo": [
@@ -70,28 +79,44 @@
         "doi": "10.5281/zenodo.8285112",
         "label": "GaussJacobiQuad I (Zenodo)",
         "note": "",
-        "unique_downloads": 39,
-        "unique_views": 208,
+        "unique_downloads": 43,
+        "unique_views": 239,
         "status": "ok",
-        "fetched_at": "2026-12-21T13:37:26Z"
+        "fetched_at": "2026-12-28T14:54:23Z"
       }
     ],
     "total_citations": 0,
-    "zenodo_downloads": 39,
-    "zenodo_views": 208,
+    "zenodo_downloads": 43,
+    "zenodo_views": 239,
     "status": "ok",
-    "fetched_at": "2026-12-21T13:37:26Z"
+    "fetched_at": "2026-12-28T14:54:23Z"
   },
-  "antics": {},
+  "antics": {
+    "mode": "dashboard",
+    "period": "30d",
+    "embed": false,
+    "dashboard_url": "https://antics-api.turtletech.us/d/4f3a4e56-104d-4790-9f23-dda4c7b5a09d",
+    "visitor_days": 0,
+    "pageviews": 0,
+    "top_pages": [],
+    "top_sources": [],
+    "top_countries": [],
+    "status": "cached",
+    "fetched_at": "2026-12-28T14:54:23Z"
+  },
   "ecosystems": [],
   "totals": {
-    "all_downloads": 2557,
-    "crates_downloads": 44,
-    "pypi_downloads": 2474,
+    "all_downloads": 9492,
+    "crates_downloads": 6110,
+    "pypi_downloads": 3330,
     "conda_forge_downloads": 0,
-    "github_release_downloads": 0,
-    "zenodo_downloads": 39,
-    "citations": 0
+    "npm_downloads": 0,
+    "cran_downloads": 0,
+    "github_release_downloads": 9,
+    "zenodo_downloads": 43,
+    "citations": 0,
+    "dependent_packages": 2,
+    "dependent_repos": 1
   },
   "history": [
     {
@@ -113,6 +138,277 @@
       "github_releases": 0,
       "github_stars": 5,
       "citations": 0
+    },
+    {
+      "date": "2026-12-28",
+      "all_downloads": 9492,
+      "crates_downloads": 6110,
+      "pypi_downloads": 3330,
+      "conda_forge_downloads": 0,
+      "github_releases": 9,
+      "github_stars": 5,
+      "citations": 0
     }
-  ]
+  ],
+  "codebase": {
+    "total_files": 187,
+    "total_code": 30838,
+    "total_comments": 5159,
+    "total_blanks": 4136,
+    "total_lines": 40133,
+    "languages": [
+      {
+        "name": "Python",
+        "files": 46,
+        "code": 10817,
+        "comments": 754,
+        "blanks": 1505,
+        "lines": 13076,
+        "inaccurate": false
+      },
+      {
+        "name": "FORTRAN Modern",
+        "files": 48,
+        "code": 7681,
+        "comments": 1510,
+        "blanks": 708,
+        "lines": 9899,
+        "inaccurate": false
+      },
+      {
+        "name": "Rust",
+        "files": 10,
+        "code": 4821,
+        "comments": 174,
+        "blanks": 334,
+        "lines": 5329,
+        "inaccurate": false
+      },
+      {
+        "name": "C",
+        "files": 7,
+        "code": 2797,
+        "comments": 205,
+        "blanks": 248,
+        "lines": 3250,
+        "inaccurate": false
+      },
+      {
+        "name": "Org",
+        "files": 17,
+        "code": 1653,
+        "comments": 33,
+        "blanks": 412,
+        "lines": 2098,
+        "inaccurate": false
+      },
+      {
+        "name": "SVG",
+        "files": 10,
+        "code": 945,
+        "comments": 5,
+        "blanks": 0,
+        "lines": 950,
+        "inaccurate": false
+      },
+      {
+        "name": "Meson",
+        "files": 3,
+        "code": 509,
+        "comments": 67,
+        "blanks": 48,
+        "lines": 624,
+        "inaccurate": false
+      },
+      {
+        "name": "Forge Config",
+        "files": 2,
+        "code": 368,
+        "comments": 1621,
+        "blanks": 552,
+        "lines": 2541,
+        "inaccurate": false
+      },
+      {
+        "name": "TOML",
+        "files": 13,
+        "code": 327,
+        "comments": 89,
+        "blanks": 49,
+        "lines": 465,
+        "inaccurate": false
+      },
+      {
+        "name": "Nix",
+        "files": 3,
+        "code": 292,
+        "comments": 19,
+        "blanks": 30,
+        "lines": 341,
+        "inaccurate": false
+      },
+      {
+        "name": "Shell",
+        "files": 8,
+        "code": 221,
+        "comments": 39,
+        "blanks": 22,
+        "lines": 282,
+        "inaccurate": false
+      },
+      {
+        "name": "JSON",
+        "files": 3,
+        "code": 155,
+        "comments": 0,
+        "blanks": 0,
+        "lines": 155,
+        "inaccurate": false
+      },
+      {
+        "name": "C Header",
+        "files": 2,
+        "code": 138,
+        "comments": 187,
+        "blanks": 33,
+        "lines": 358,
+        "inaccurate": false
+      },
+      {
+        "name": "CSS",
+        "files": 1,
+        "code": 51,
+        "comments": 4,
+        "blanks": 0,
+        "lines": 55,
+        "inaccurate": false
+      },
+      {
+        "name": "YAML",
+        "files": 1,
+        "code": 31,
+        "comments": 13,
+        "blanks": 0,
+        "lines": 44,
+        "inaccurate": false
+      },
+      {
+        "name": "HTML",
+        "files": 1,
+        "code": 20,
+        "comments": 0,
+        "blanks": 0,
+        "lines": 20,
+        "inaccurate": false
+      },
+      {
+        "name": "Autoconf",
+        "files": 1,
+        "code": 12,
+        "comments": 11,
+        "blanks": 4,
+        "lines": 27,
+        "inaccurate": false
+      },
+      {
+        "name": "Markdown",
+        "files": 7,
+        "code": 0,
+        "comments": 329,
+        "blanks": 179,
+        "lines": 508,
+        "inaccurate": false
+      },
+      {
+        "name": "Plain Text",
+        "files": 4,
+        "code": 0,
+        "comments": 99,
+        "blanks": 12,
+        "lines": 111,
+        "inaccurate": false
+      }
+    ],
+    "scanned_at": "2026-12-28T14:54:23Z"
+  },
+  "git_health": {
+    "total_commits": 466,
+    "commits_90d": 263,
+    "commits_365d": 325,
+    "author_count": 4,
+    "first_commit_utc": "2023-07-17T21:45:21Z",
+    "last_commit_utc": "2026-12-28T02:31:03-06:00",
+    "latest_tag": "v0.6.3",
+    "tag_count": 23,
+    "license": "MIT",
+    "workflow_count": 15,
+    "has_ci": true,
+    "swhid": "swh:1:snp:42d8d2f4bd0900ad217333101ac1d183eb8ebdfb"
+  },
+  "sustainability": {
+    "bus_factor": 1,
+    "new_contributors_90d": 1,
+    "new_contributors_365d": 3,
+    "openssf_score": -1.0,
+    "libyears": -1.0,
+    "outdated_deps": 0,
+    "total_deps": 0,
+    "status": "ok",
+    "fetched_at": "2026-12-28T14:54:23Z"
+  },
+  "fairness": {
+    "passed_count": 8,
+    "total_count": 8,
+    "checks": [
+      {
+        "id": "FRSM-01",
+        "label": "Persistent Identifier (DOI / SWHID)",
+        "passed": true,
+        "detail": "DOI + Software Heritage SWHID present"
+      },
+      {
+        "id": "FRSM-02",
+        "label": "Citation Metadata (CITATION.cff / citations.toml)",
+        "passed": true,
+        "detail": "CITATION.cff present"
+      },
+      {
+        "id": "FRSM-03",
+        "label": "Software Metadata (codemeta.json / package manifest)",
+        "passed": true,
+        "detail": "Package manifest present (add codemeta.json for CodeMeta v3.1 interop)"
+      },
+      {
+        "id": "FRSM-04",
+        "label": "Open-Source License (SPDX)",
+        "passed": true,
+        "detail": "Detected license: MIT"
+      },
+      {
+        "id": "FRSM-05",
+        "label": "Documentation (README & docs/)",
+        "passed": true,
+        "detail": "README and docs/ directory present"
+      },
+      {
+        "id": "FRSM-06",
+        "label": "Versioned Releases (Git tags)",
+        "passed": true,
+        "detail": "23 version tag(s) detected"
+      },
+      {
+        "id": "FRSM-07",
+        "label": "Automated Testing / CI",
+        "passed": true,
+        "detail": "15 GitHub Actions workflow(s)"
+      },
+      {
+        "id": "FRSM-08",
+        "label": "Reproducible Lockfile / SBOM Readiness",
+        "passed": true,
+        "detail": "Present: Cargo.lock, pixi.lock"
+      }
+    ],
+    "checked_at": "2026-12-28T14:54:23Z"
+  }
 }

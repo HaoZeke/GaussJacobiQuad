@@ -23,8 +23,10 @@ You need =gfortran= with Coarray support. Portable one-image mode uses =-fcoarra
 * Build and test (Fortran)
 
 #+begin_src bash
-fpm build --flag "-fcoarray=single"
-fpm test  --flag "-fcoarray=single"
+meson setup bbdir -Dfcoarray=single -Dwarning_level=1
+meson compile -C bbdir
+sh ci/fpm.sh bbdir build
+sh ci/fpm.sh bbdir test
 #+end_src
 
 =fpm= links =-llapacke -lopenblas=. A =liblapacke= symlink to =libopenblas=
@@ -37,9 +39,9 @@ Preferred Fortran driver dispatches via =gauss_jacobi_rule=:
 
 #+begin_src bash
 # npoints  alpha  beta  method
-fpm run --flag "-fcoarray=single" gjp_quad -- 32 0.0 0.0 auto
-fpm run --flag "-fcoarray=single" gjp_quad -- 40 0.5 0.5 glr
-fpm run --flag "-fcoarray=single" gjp_quad -- 32 0.0 0.0 bogaert
+sh ci/fpm.sh bbdir run gjp_quad -- 32 0.0 0.0 auto
+sh ci/fpm.sh bbdir run gjp_quad -- 40 0.5 0.5 glr
+sh ci/fpm.sh bbdir run gjp_quad -- 32 0.0 0.0 bogaert
 #+end_src
 
 Notes:

@@ -1,2 +1,0 @@
-Code tooltips wrap long declarations and identifiers inside the popup bounds on
-narrow screens.

@@ -46,17 +46,8 @@ jobs:
           meson compile -C bbdir
           meson test -C bbdir
 
-          # Coarray Fortran for rec_caf (this_image / coarrays), reusing Meson-built rgsafemath
-          _rg_mod="$(find bbdir/subprojects/rgsafemath/fortran -name rgsafemath.mod -print | head -n 1)"
-          if [ -z "${_rg_mod}" ]; then
-            echo "::error::rgsafemath.mod not found under bbdir/subprojects/rgsafemath/fortran"
-            exit 1
-          fi
-          RG_MOD_DIR="$(dirname "${_rg_mod}")"
-          RG_F90_DIR="bbdir/subprojects/rgsafemath/fortran"
-          RG_LIB_DIR="bbdir/subprojects/rgsafemath"
-          fpm build --flag "-fcoarray=single -I${RG_MOD_DIR}" --link-flag "-L${RG_F90_DIR} -L${RG_LIB_DIR}"
-          fpm test  --flag "-fcoarray=single -I${RG_MOD_DIR}" --link-flag "-L${RG_F90_DIR} -L${RG_LIB_DIR}"
+          sh ci/fpm.sh bbdir build
+          sh ci/fpm.sh bbdir test
 
           # C library for ctypes pytests
           case "$(uname -s)" in
