@@ -5,8 +5,8 @@ set -eu
 build=$1
 action=$2
 shift 2
-fflags=-fcoarray=single
-ldflags=
+fflags=${GJP_CAF_FCFLAGS:--fcoarray=single}
+ldflags=${GJP_CAF_LDFLAGS:-}
 if [ -n "$build" ] && [ -d "$build/subprojects/rgsafemath" ]; then
     base=$(CDPATH= cd -- "$build/subprojects/rgsafemath" && pwd)
     mod=$(find "$base/fortran" -name rgsafemath.mod -print | head -n 1)
@@ -18,7 +18,7 @@ if [ -n "$build" ] && [ -d "$build/subprojects/rgsafemath" ]; then
     export LD_LIBRARY_PATH="$base${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export DYLD_LIBRARY_PATH="$base${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
     fflags="$fflags -I$(dirname "$mod")"
-    ldflags="-L$base/fortran -L$base"
+    ldflags="-L$base/fortran -L$base $ldflags"
 fi
 
 fflags="$fflags${FPM_FFLAGS:+ $FPM_FFLAGS}"
