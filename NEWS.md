@@ -17,7 +17,7 @@
 
 # Misc
 
-- The Fortran rules and Rust spectral routines use rgsafemath 0.18.3.
+- The Fortran rules and Rust spectral routines use rgsafemath 0.20.3.
   The coarray test image takes its arithmetic release from the Meson wrap.
 
 

@@ -104,7 +104,7 @@ if not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
 endif
 
 # Require the same arithmetic floor for both halves of the Fortran interface.
-_rg_min = '>=0.18.3'
+_rg_min = '>=0.20.3'
 _rg_dep = dependency('rgsafemath', version: _rg_min, required: false)
 _rg_f90_dep = dependency('rgsafemath_f90', version: _rg_min, required: false)
 if not _rg_dep.found() or not _rg_f90_dep.found()

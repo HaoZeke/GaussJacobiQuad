@@ -3,7 +3,7 @@
 ** About
 A permissively licensed modern *Fortran* implementation of Gauss-Jacobi quadrature:
 nodes and weights on =[-1, 1]= for weight =(1-x)^a (1+x)^b= (a, b > -1), with
-Radau and Lobatto rules for the same weight, backed by =rgsafemath= (=v0.18.3=)
+Radau and Lobatto rules for the same weight, backed by =rgsafemath= (=v0.20.3=)
 certified SIMD/EFT primitives, auto method selection, Coarray Fortran, and
 C / Python / Rust bindings.
 
@@ -96,7 +96,7 @@ meson compile -C bbdir
 ./bbdir/c_cli_gjpq 40 0.5 0.5 glr
 #+end_src
 
-Meson links =rgsafemath= (=v0.18.3=, from pkg-config or =subprojects/rgsafemath.wrap=)
+Meson links =rgsafemath= (=v0.20.3=, from pkg-config or =subprojects/rgsafemath.wrap=)
 for certified SIMD/EFT primitives.
 
 

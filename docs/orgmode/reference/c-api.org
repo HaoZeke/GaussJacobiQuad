@@ -146,7 +146,7 @@ parameters and exits with =EXIT_FAILURE= on error), =gauss_jacobi_rec_c=,
   single-image builds; OpenCoarrays/MPICH for multi-image CAF).
 - Linear algebra links against =liblapacke= backed by OpenBLAS or FlexiBLAS
   (=meson.build= discovers LAPACKE via pkg-config or library probe).
-- Certified/SIMD math dependency: =meson.build= links =rgsafemath= (=v0.18.3=)
+- Certified/SIMD math dependency: =meson.build= links =rgsafemath= (=v0.20.3=)
   and =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
 - The Rust workspace ships a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
   and CI builds and tests run with =cargo --locked= so resolver drift cannot
