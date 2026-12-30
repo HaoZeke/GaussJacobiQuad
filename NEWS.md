@@ -1,3 +1,10 @@
+0.6.5 (2026-12-30)
+
+# Bugfixes
+
+- Build the coarray tests against the same rgsafemath sources as the serial tests. Each run must exit successfully and report the requested image count.
+
+
 0.6.4 (2026-12-29)
 
 # Bugfixes
