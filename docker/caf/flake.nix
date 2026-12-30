@@ -24,6 +24,8 @@
         # nixpkgs `fpm` is the Ruby packaging tool — use fortran-lang fpm
         fortran-fpm = pkgs.callPackage ./fortran-fpm.nix { };
 
+        mathTools = with pkgs; [ meson ninja rustc cargo ];
+
         # Toolchain contents for the CI/dev image.
         # Do not list packages that re-export the same wrappers:
         #   - gcc (gfortran wrapper already provides cc)
@@ -31,7 +33,7 @@
         # Listing them trips pkgs.buildEnv with conflicting subpaths.
         cafTools = pkgs.buildEnv {
           name = "gjp-caf-tools";
-          paths = with pkgs; [
+          paths = with pkgs; mathTools ++ [
             bash
             coreutils
             gnugrep
@@ -125,7 +127,7 @@
         };
 
         devShells.default = pkgs.mkShell {
-          packages = [
+          packages = mathTools ++ [
             pkgs.gfortran
             pkgs.mpich
             pkgs.mpich.bin
