@@ -8,6 +8,9 @@ on:
       - "app/**"
       - "test/**"
       - "fpm.toml"
+      - "ci/fpm.sh"
+      - "meson.build"
+      - "subprojects/rgsafemath.wrap"
       - "docker/caf/**"
       - ".github/workflows/caf_multiimage.yml"
   pull_request:
@@ -17,6 +20,9 @@ on:
       - "app/**"
       - "test/**"
       - "fpm.toml"
+      - "ci/fpm.sh"
+      - "meson.build"
+      - "subprojects/rgsafemath.wrap"
       - "docker/caf/**"
       - ".github/workflows/caf_multiimage.yml"
   workflow_dispatch:
