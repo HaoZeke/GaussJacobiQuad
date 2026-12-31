@@ -435,9 +435,9 @@ impl Side {
                 0.0
             }
         } else {
-            -(root * p).atan2(-slope)
+            -rgsafemath_core::atan2_certified(root * p, -slope)
         };
-        let tau = (phase / rate).tanh();
+        let tau = rgsafemath_core::tanh_certified(phase / rate);
         // 1 - x tau = (1 + tau) - (1 + x) tau, a sum of positive terms.
         -tau * q * r / ((1.0 + tau) - r * tau)
     }

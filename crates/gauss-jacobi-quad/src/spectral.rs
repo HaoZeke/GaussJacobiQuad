@@ -497,7 +497,7 @@ pub fn direct_project(
     let mut out = filled(output_len, 0.0, "direct cosine projection")?;
     for k in 0..k_count {
         for t in 0..=m {
-            let weighted_cosine = weights[t] * (theta[t] * k as f64).cos();
+            let weighted_cosine = weights[t] * rgsafemath_core::cos_certified(theta[t] * k as f64);
             for a in 0..d {
                 out[k * d + a] += weighted_cosine * samples[t * d + a];
             }
@@ -571,7 +571,7 @@ where
     }
     checked_nodes(panels, 1, "monotone enclosure")?;
     let step = upper / panels as f64;
-    let panel_weight_factor = -(-step).exp_m1();
+    let panel_weight_factor = -rgsafemath_core::expm1_certified(-step);
     let mut lower_acc = rgsafemath_core::Sum2::new();
     let mut upper_acc = rgsafemath_core::Sum2::new();
     let mut previous = 0.0;
@@ -593,12 +593,12 @@ where
             monotone = false;
             break;
         }
-        let weight = (-left).exp() * panel_weight_factor;
+        let weight = rgsafemath_core::exp_certified(-left) * panel_weight_factor;
         lower_acc.add(previous * weight);
         upper_acc.add(current * weight);
         previous = current;
     }
-    upper_acc.add((-upper).exp());
+    upper_acc.add(rgsafemath_core::exp_certified(-upper));
     let lower = lower_acc.value();
     let upper_sum = upper_acc.value();
     validate_finite(lower, "monotone enclosure lower bound", 0)?;
@@ -699,7 +699,7 @@ where
     for &(lower, upper) in segments {
         validate_interval(lower, upper, "log composite segment")?;
         let spacing = (upper - lower) / panels as f64;
-        let log_spacing = spacing.ln();
+        let log_spacing = rgsafemath_core::ln_certified(spacing);
         for index in 0..=panels {
             let point = lower + spacing * index as f64;
             let weight: f64 = if index == 0 || index == panels {
@@ -707,8 +707,8 @@ where
             } else {
                 1.0
             };
-            if let Some(term) =
-                log_term(point, log_spacing, weight.ln()).map_err(EvaluationError::Evaluator)?
+            if let Some(term) = log_term(point, log_spacing, rgsafemath_core::ln_certified(weight))
+                .map_err(EvaluationError::Evaluator)?
             {
                 validate_finite(term, "log composite term", terms.len())?;
                 terms.push(term);
@@ -802,8 +802,8 @@ where
         let amplitude1 = right.amplitude;
         let exponent0 = left.exponent;
         let exponent1 = right.exponent;
-        let value0 = (-exponent0).exp();
-        let value1 = (-exponent1).exp();
+        let value0 = rgsafemath_core::exp_certified(-exponent0);
+        let value1 = rgsafemath_core::exp_certified(-exponent1);
         trapezoid += 0.5 * (amplitude0 * value0 + amplitude1 * value1) * width;
         linear += piecewise_exponential_panel(width, amplitude0, amplitude1, exponent0, exponent1)?;
     }
@@ -1117,7 +1117,7 @@ fn asinh_gap(hi: f64, lo: f64, gap: f64) -> Result<f64, SpectralError> {
     let roots = (1.0 + hi * hi).sqrt() + (1.0 + lo * lo).sqrt();
     let bracket = 1.0 + (hi + lo) / roots;
     let result = rgsafemath_core::ln1p_certified(
-        gap * bracket * rgsafemath_core::exp_certified(-lo.asinh()),
+        gap * bracket * rgsafemath_core::exp_certified(-rgsafemath_core::asinh_certified(lo)),
     );
     validate_finite(result, "asinh gap", 0)?;
     Ok(result)
@@ -1157,13 +1157,14 @@ impl ChirpMap {
             return Err(SpectralError::ChirpWidth { value: sigma });
         }
         let half = 0.5 * theta_star;
-        let above = 2.0 * half.sin().powi(2) / sigma;
-        let below = 2.0 * half.cos().powi(2) / sigma;
+        let (sin_half, cos_half) = rgsafemath_core::sincos_certified(half);
+        let above = 2.0 * (sin_half * sin_half) / sigma;
+        let below = 2.0 * (cos_half * cos_half) / sigma;
         if !(above.is_finite() && below.is_finite()) {
             return Err(SpectralError::ChirpWidth { value: sigma });
         }
-        let s_plus = above.asinh();
-        let s_minus = -below.asinh();
+        let s_plus = rgsafemath_core::asinh_certified(above);
+        let s_minus = -rgsafemath_core::asinh_certified(below);
         let span = s_plus - s_minus;
         if !(span > 0.0 && span.is_finite()) {
             return Err(SpectralError::ChirpWidth { value: sigma });
@@ -1193,28 +1194,32 @@ impl ChirpMap {
             });
         }
         let span = self.span();
-        let q_plus = (0.5 * phi).sin().powi(2);
-        let q_minus = (0.5 * phi).cos().powi(2);
+        let (sin_half_phi, cos_half_phi) = rgsafemath_core::sincos_certified(0.5 * phi);
+        let q_plus = sin_half_phi * sin_half_phi;
+        let q_minus = cos_half_phi * cos_half_phi;
         let h_plus = 0.5 * span * q_plus;
         let h_minus = 0.5 * span * q_minus;
         let s = self.s_plus - 2.0 * h_plus;
         let a_plus = self.s_plus - h_plus;
         let a_minus = self.s_minus + h_minus;
-        let one_minus_u = 2.0 * self.sigma * a_plus.cosh() * h_plus.sinh();
-        let one_plus_u = 2.0 * self.sigma * a_minus.cosh() * h_minus.sinh();
-        let theta = 2.0 * one_minus_u.sqrt().atan2(one_plus_u.sqrt());
+        let cosh_a_plus = rgsafemath_core::cosh_certified(a_plus);
+        let cosh_a_minus = rgsafemath_core::cosh_certified(a_minus);
+        let one_minus_u = 2.0 * self.sigma * cosh_a_plus * rgsafemath_core::sinh_certified(h_plus);
+        let one_plus_u = 2.0 * self.sigma * cosh_a_minus * rgsafemath_core::sinh_certified(h_minus);
+        let theta = 2.0 * rgsafemath_core::atan2_certified(one_minus_u.sqrt(), one_plus_u.sqrt());
         let (c_plus, e_plus) = sinhc_pair(h_plus)?;
         let (c_minus, e_minus) = sinhc_pair(h_minus)?;
-        let product = a_plus.cosh() * c_plus * a_minus.cosh() * c_minus;
-        let g = s.cosh() / product.sqrt();
-        let sin_phi = phi.sin();
+        let product = cosh_a_plus * c_plus * cosh_a_minus * c_minus;
+        let g = rgsafemath_core::cosh_certified(s) / product.sqrt();
+        let sin_phi = rgsafemath_core::sin_certified(phi);
         let ds = -0.5 * span * sin_phi;
         let dh_plus = 0.25 * span * sin_phi;
         let dh_minus = -dh_plus;
-        let dlog = s.tanh() * ds
+        let dlog = rgsafemath_core::tanh_certified(s) * ds
             - 0.5
-                * ((h_plus * e_plus / c_plus - a_plus.tanh()) * dh_plus
-                    + (h_minus * e_minus / c_minus + a_minus.tanh()) * dh_minus);
+                * ((h_plus * e_plus / c_plus - rgsafemath_core::tanh_certified(a_plus)) * dh_plus
+                    + (h_minus * e_minus / c_minus + rgsafemath_core::tanh_certified(a_minus))
+                        * dh_minus);
         let point = MapPoint {
             theta,
             g,
@@ -1256,14 +1261,15 @@ impl ChirpMap {
                 value: theta,
             });
         }
-        let above = 2.0 * (0.5 * theta).sin().powi(2) / self.sigma;
-        let below = 2.0 * (0.5 * theta).cos().powi(2) / self.sigma;
-        let a = self.s_plus.sinh();
-        let c = -self.s_minus.sinh();
+        let (sin_half_theta, cos_half_theta) = rgsafemath_core::sincos_certified(0.5 * theta);
+        let above = 2.0 * (sin_half_theta * sin_half_theta) / self.sigma;
+        let below = 2.0 * (cos_half_theta * cos_half_theta) / self.sigma;
+        let a = rgsafemath_core::sinh_certified(self.s_plus);
+        let c = -rgsafemath_core::sinh_certified(self.s_minus);
         let b = a - above;
         let upper = asinh_gap(a, b, above)?;
         let lower = asinh_gap(c, -b, below)?;
-        let phi = 2.0 * upper.sqrt().atan2(lower.sqrt());
+        let phi = 2.0 * rgsafemath_core::atan2_certified(upper.sqrt(), lower.sqrt());
         validate_finite(phi, "forward chirp result", 0)?;
         Ok(phi)
     }
@@ -1332,6 +1338,7 @@ impl ChirpGrid {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
 

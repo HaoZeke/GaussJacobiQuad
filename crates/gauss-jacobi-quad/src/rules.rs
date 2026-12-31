@@ -221,7 +221,7 @@ fn log_scaled(w: Dd, e: i32) -> f64 {
     }
     let k = f64::from(e) + f64::from(k);
     let (p, err) = two_prod(k, Dd::LN_2.hi);
-    p + (m.ln() + (err + k * Dd::LN_2.lo + w.lo / w.hi))
+    p + (rgsafemath_core::ln_certified(m) + (err + k * Dd::LN_2.lo + w.lo / w.hi))
 }
 
 /// Roots of `v * 2^e` over the largest of them, with alternating signs of which
@@ -359,6 +359,7 @@ pub fn lagrange_cardinals(nodes: &[f64], weights: &[f64], at: f64) -> Result<Vec
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
 

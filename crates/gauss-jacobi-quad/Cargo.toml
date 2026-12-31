@@ -1,6 +1,6 @@
 [package]
 name = "gauss-jacobi-quad"
-version = "0.6.5"
+version = "0.6.6"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -16,7 +16,7 @@ exclude = ["/target", "/tests/rules.rs"]
 [dependencies]
 dlpk = { version = "0.4", optional = true }
 rustfft = { version = "6.2", optional = true }
-rgsafemath-core = { version = "0.20.3", optional = true }
+rgsafemath-core = { version = "0.25", optional = true }
 thiserror = "1"
 
 [features]
