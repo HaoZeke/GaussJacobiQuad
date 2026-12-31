@@ -9,7 +9,7 @@ equal ones up to 512, and unequal ones such as (100, 0), (0, 300) and (50, -0.9)
 The 4286 results are in =docs/error_table.csv=; the following tables list the largest
 errors in it.
 
-The reference of a rule is computed in 320-bit arithmetic by
+The reference rule behind those 4286 error results is computed in 320-bit arithmetic by
 =scripts/reference_rule.py=, without the library. It takes the zeros from the
 three-term recurrence and a Taylor series, and returns a rule only if
 \(n |P/P'|\) separates all \(n\) zeros, the derivative changes sign from node to
@@ -24,61 +24,51 @@ python scripts/error_table.py --summary docs/error_table.csv
 The script needs =gmpy2= and SciPy. =--cache= keeps the references, whose first
 computation takes most of the time.
 
-Largest absolute error of a node:
+** Maximum node errors (absolute / relative)
 
-| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
-|--------------+-------------+-----------+------------+---------------|
-| =gst=        | 5.5e-17     | 5.5e-17   | 5.6e-17    | 5.6e-17       |
-| =auto=       | 5.5e-17     | 9.9e-17   | 1.8e-16    | 1.8e-16       |
-| =rec=        | 5.5e-17     | 5.5e-17   | 5.6e-17    | 5.6e-17       |
-| =glr=        | 5.5e-17     | 5.5e-17   | 1.8e-16    | 1.6e-16       |
-| =bogaert=    | 5.5e-17     | 9.9e-17   | 1.8e-16    | 1.8e-16       |
-| =sturm=      | 2.5e-16     | 1.0e-16   | 1.1e-16    | 9.5e-17       |
-| =algo665_dc= | 1.0e-15     | 1.3e-15   | 1.1e-15    | 3.9e-15       |
-| =algo665=    | 1.0e-15     | 2.2e-15   | 7.3e-15    | 2.4e-14       |
-| =gw=         | 1.1e-15     | 3.0e-15   | 5.9e-15    | 1.5e-14       |
+Each cell lists the largest absolute difference =|dx|= followed by the largest relative difference =|dx|/|x|= across all 18 exponent pairs in that order band.
 
-Largest relative error of a node:
+| Method       | =n= 1..10 (abs / rel) | =n= 16..100 (abs / rel) | =n= 128..512 (abs / rel) | =n= 1000..10000 (abs / rel) |
+|--------------+-----------------------+-------------------------+--------------------------+-----------------------------|
+| =gst=        | 5.5e-17 / 1.1e-16     | 5.5e-17 / 1.1e-16       | 5.6e-17 / 1.1e-16        | 5.6e-17 / 1.1e-16           |
+| =auto=       | 5.5e-17 / 1.1e-16     | 9.9e-17 / 2.3e-16       | 1.8e-16 / 2.9e-16        | 1.8e-16 / 3.4e-16           |
+| =rec=        | 5.5e-17 / 1.1e-16     | 5.5e-17 / 1.1e-16       | 5.6e-17 / 1.1e-16        | 5.6e-17 / 1.1e-16           |
+| =glr=        | 5.5e-17 / 1.1e-16     | 5.5e-17 / 1.1e-16       | 1.8e-16 / 1.5e-14        | 1.6e-16 / 2.9e-13           |
+| =bogaert=    | 5.5e-17 / 5.8e-17     | 9.9e-17 / 2.3e-16       | 1.8e-16 / 2.9e-16        | 1.8e-16 / 3.4e-16           |
+| =sturm=      | 2.5e-16 / 8.8e-16     | 1.0e-16 / 8.9e-13       | 1.1e-16 / 1.0e-13        | 9.5e-17 / 2.0e-12           |
+| =algo665_dc= | 1.0e-15 / 3.2e-11     | 1.3e-15 / 3.2e-10       | 1.1e-15 / 5.0e-09        | 3.9e-15 / 1.5e-08           |
+| =algo665=    | 1.0e-15 / 3.2e-11     | 2.2e-15 / 3.2e-10       | 7.3e-15 / 2.8e-08        | 2.4e-14 / 7.4e-08           |
+| =gw=         | 1.1e-15 / 4.4e-11     | 3.0e-15 / 2.5e-10       | 5.9e-15 / 1.2e-08        | 1.5e-14 / 4.4e-10           |
 
-| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
-|--------------+-------------+-----------+------------+---------------|
-| =gst=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
-| =auto=       | 1.1e-16     | 2.3e-16   | 2.9e-16    | 3.4e-16       |
-| =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
-| =glr=        | 1.1e-16     | 1.1e-16   | 1.5e-14    | 2.9e-13       |
-| =bogaert=    | 5.8e-17     | 2.3e-16   | 2.9e-16    | 3.4e-16       |
-| =sturm=      | 8.8e-16     | 8.9e-13   | 1.0e-13    | 2.0e-12       |
-| =algo665_dc= | 3.2e-11     | 3.2e-10   | 5.0e-09    | 1.5e-08       |
-| =algo665=    | 3.2e-11     | 3.2e-10   | 2.8e-08    | 7.4e-08       |
-| =gw=         | 4.4e-11     | 2.5e-10   | 1.2e-08    | 4.4e-10       |
+** Worst relative weight error
 
-Largest relative error of a weight:
+| Relative weight error | =n= 1..10 | =n= 16..100 | =n= 128..512 | =n= 1000..10000 |
+|-----------------------+-----------+-------------+--------------+-----------------|
+| =gst=                 | 1.1e-16   | 1.1e-16     | 1.1e-16      | 1.1e-16         |
+| =auto=                | 1.1e-16   | 4.0e-16     | 5.3e-16      | 6.3e-16         |
+| =rec=                 | 1.1e-16   | 1.1e-16     | 1.1e-16      | 1.1e-16         |
+| =glr=                 | 1.1e-16   | 1.1e-16     | 2.3e-13      | 4.7e-12         |
+| =bogaert=             | 5.8e-17   | 4.0e-16     | 5.3e-16      | 6.3e-16         |
+| =sturm=               | 2.3e-14   | 1.8e-12     | 9.1e-11      | 7.3e-08         |
+| =algo665_dc=          | 3.0e-14   | 3.8e+62     | 4.1e+256     | inf             |
+| =algo665=             | 3.0e-14   | 4.7e-04     | 1.3e+108     | 6.1e+273        |
+| =gw=                  | 2.6e-12   | 1.0e+91     | 2.5e+224     | 7.6e+246        |
 
-| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
-|--------------+-------------+-----------+------------+---------------|
-| =gst=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
-| =auto=       | 1.1e-16     | 4.0e-16   | 5.3e-16    | 6.3e-16       |
-| =rec=        | 1.1e-16     | 1.1e-16   | 1.1e-16    | 1.1e-16       |
-| =glr=        | 1.1e-16     | 1.1e-16   | 2.3e-13    | 4.7e-12       |
-| =bogaert=    | 5.8e-17     | 4.0e-16   | 5.3e-16    | 6.3e-16       |
-| =sturm=      | 2.3e-14     | 1.8e-12   | 9.1e-11    | 7.3e-08       |
-| =algo665_dc= | 3.0e-14     | 3.8e+62   | 4.1e+256   | inf           |
-| =algo665=    | 3.0e-14     | 4.7e-04   | 1.3e+108   | 6.1e+273      |
-| =gw=         | 2.6e-12     | 1.0e+91   | 2.5e+224   | 7.6e+246      |
+** Normalized weight error
 
-Largest error of a weight over the largest weight of the rule:
+Each weight error is divided by the largest weight in its rule.
 
-| Method       | n = 1 to 10 | 16 to 100 | 128 to 512 | 1000 to 10000 |
-|--------------+-------------+-----------+------------+---------------|
-| =gst=        | 1.0e-16     | 1.0e-16   | 8.7e-17    | 1.1e-16       |
-| =auto=       | 1.0e-16     | 4.0e-16   | 4.3e-16    | 6.0e-16       |
-| =rec=        | 1.0e-16     | 1.0e-16   | 8.7e-17    | 1.1e-16       |
-| =glr=        | 1.0e-16     | 1.0e-16   | 1.4e-13    | 2.5e-12       |
-| =bogaert=    | 5.6e-17     | 4.0e-16   | 4.3e-16    | 6.0e-16       |
-| =sturm=      | 1.4e-14     | 4.3e-13   | 2.6e-12    | 2.1e-09       |
-| =algo665_dc= | 2.8e-14     | 3.6e-13   | 2.6e-12    | 1.6e-09       |
-| =algo665=    | 2.8e-14     | 8.9e-13   | 1.8e-11    | 6.4e-09       |
-| =gw=         | 2.2e-14     | 7.0e-13   | 4.9e-11    | 1.0e-09       |
+| Scaled weight error | =n= 1..10 | =n= 16..100 | =n= 128..512 | =n= 1000..10000 |
+|---------------------+-----------+-------------+--------------+-----------------|
+| =gst=               | 1.0e-16   | 1.0e-16     | 8.7e-17      | 1.1e-16         |
+| =auto=              | 1.0e-16   | 4.0e-16     | 4.3e-16      | 6.0e-16         |
+| =rec=               | 1.0e-16   | 1.0e-16     | 8.7e-17      | 1.1e-16         |
+| =glr=               | 1.0e-16   | 1.0e-16     | 1.4e-13      | 2.5e-12         |
+| =bogaert=           | 5.6e-17   | 4.0e-16     | 4.3e-16      | 6.0e-16         |
+| =sturm=             | 1.4e-14   | 4.3e-13     | 2.6e-12      | 2.1e-09         |
+| =algo665_dc=        | 2.8e-14   | 3.6e-13     | 2.6e-12      | 1.6e-09         |
+| =algo665=           | 2.8e-14   | 8.9e-13     | 1.8e-11      | 6.4e-09         |
+| =gw=                | 2.2e-14   | 7.0e-13     | 4.9e-11      | 1.0e-09         |
 
 Largest relative error of each output:
 
@@ -119,7 +109,7 @@ The tables are from an x86-64 build with GCC 15.2.0 and the default options. GCC
 forms fused multiply-adds where the target has them: always on arm64, and on
 x86-64 with =-march=x86-64-v3=. Both builds were compared with the tables for up
 to 2048 nodes (=gw=, =algo665= and =algo665_dc= for up to 512), the one for arm64
-under QEMU:
+under =qemu=:
 
 - =gst=, =auto=, =rec=, =bogaert= and the rules with chosen ends have the same
   errors, to the two digits of =docs/error_table.csv=, in all 2268 rules.
@@ -159,16 +149,16 @@ See also [[file:../explanation/methods.org][Explanation: Methods]].
 =scripts/accuracy_ranges.py= calls the compiled =gauss_jacobi= entry over the
 grid printed below and writes =docs/accuracy_ranges.csv=. Node error is
 =|dx|/max(|x_ref|, rel_floor)= with =rel_floor=1e-30=. Weight error is
-=|dw_i|/max(|w_i|, weight_tau*max|w|)= with =weight_tau=1e-12=, so a weight
-far below the largest in the rule does not dominate the maximum (the same scaling
+=|dw_i|/max(|w_i|, weight_tau*max|w|)= with =weight_tau=1e-12=, keeping weights
+far below the largest in the rule from dominating the maximum (the same scaling
 used by the SymPy suite, which scales a weight tolerance by =max(1, max|w|)=).
 The reference is an mpmath Golub-Welsch rule at the printed =mp_dps=, a second
 one next to the references of the error table above. The CSV =scipy= column
 records whether =roots_jacobi= passes the Newton and weight-sum checks and
 agrees with the reference to =scipy_rel_tol=1e-13= on every node and weight
 (plain relative error, not the weight-tau score). The sweep needs scipy and
-mpmath. =--plot= writes an optional figure and needs matplotlib, which this
-environment does not install. Status =policy= is only the bogaert domain
+mpmath. =--plot= writes an optional figure and needs matplotlib, omitted from
+this environment. Status =policy= is only the bogaert domain
 (Legendre) and those rows are left out of the maxima. Any other
 library error is =fail=.
 

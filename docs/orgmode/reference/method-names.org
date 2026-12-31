@@ -6,7 +6,7 @@
 These strings are accepted by =gauss_jacobi_rule= (Fortran). C, Python and Rust
 expose the *single-image* set via =gauss_jacobi_rule_c= / the extension
 (=auto=, =gst=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=, =bogaert=).
-Use Fortran + =cafrun= for multi-image =*_caf=.
+Use Fortran + =cafrun= for multi-image Coarray Fortran (CAF) variants (=*_caf=).
 
 | String | Meaning | Multi-image |
 |--------|---------|-------------|
@@ -25,7 +25,7 @@ Use Fortran + =cafrun= for multi-image =*_caf=.
 | =bogaert= | Legendre asymptotics, stored rules for =n<=47= | no |
 | =bogaert_caf= | Same; CAF over half-node index | yes |
 
-=bogaert= / =bogaert_caf=: alpha = beta = 0 only. Blanks after a name do not count. Any other
+=bogaert= / =bogaert_caf=: alpha = beta = 0 only. Trailing blanks after a name are ignored. Any other
 string is status 4 (=GJP_ERR_METHOD=).
 
 Source of truth: =src/gjp_methods.f90= =select case=, =src/gjp_auto.f90=,

@@ -1,16 +1,16 @@
-# Multi-image CAF toolchain image (nix + dockerTools)
+# Multi-image coarray toolchain image (nix + dockerTools)
 
-Reproducible **gfortran + MPICH + OpenCoarrays** stack for GaussJacobiQuad
-`rec_caf`. OpenMPI is **not** used: OpenCoarrays refuses OpenMPI with
-gfortran >= 14.
+Reproducible **gfortran + `mpich` + OpenCoarrays** stack for GaussJacobiQuad
+Coarray Fortran (CAF) via `rec_caf`. OpenMPI is **not** used: OpenCoarrays
+refuses OpenMPI with gfortran >= 14.
 
 ## Packages (flake)
 
 | Attr | What |
 |------|------|
-| `.#opencoarrays` | `libcaf_mpi` + `caf` / `cafrun` against nixpkgs MPICH |
+| `.#opencoarrays` | `libcaf_mpi` + `caf` / `cafrun` against nixpkgs `mpich` |
 | `.#tools` | Full env: gfortran, mpich, OpenCoarrays, fpm, openblas, pytest |
-| `.#oci` | OCI image (`docker load < result`) |
+| `.#oci` | Open Container Initiative (OCI) image (`docker load < result`) |
 | `.#oci-stream` | Stream script: `./result | docker load` |
 | `.#devShells.default` | Interactive multi-image CAF shell |
 
@@ -52,9 +52,10 @@ Workflow `.github/workflows/caf_multiimage.yml`:
 3. Builds GaussJacobiQuad with `-fcoarray=lib` + OpenCoarrays link flags
 4. Runs `fpm test`, then compares single rules and batches on two, three and four images. Each driver must report the requested image count and exit successfully.
 
-On `main` the workflow also pushes the image to
-`ghcr.io/haozeke/gaussjacobiquad-caf` under the tag `sha-<commit>`, the first
-seven digits of the commit. The summary of the run has the digest to pull it by:
+Once those driver checks pass on `main`, the CI workflow also pushes this OCI
+image to `ghcr.io/haozeke/gaussjacobiquad-caf` under the tag `sha-<commit>`, the
+first seven digits of the commit. The summary of the run has the digest to pull
+it by:
 
 ```bash
 docker pull ghcr.io/haozeke/gaussjacobiquad-caf@sha256:<digest>
@@ -64,13 +65,13 @@ No tag follows `main`: `latest` in the registry is the image of 0.5.1.
 
 ## Why this layout
 
-- **MPICH**, not OpenMPI, for gfortran CAF multi-image
+- **`mpich`**, not OpenMPI, for gfortran CAF multi-image
 - Recipe lives in-tree so CI and developers share one toolchain definition
 - `dockerTools.buildLayeredImage` = pure Nix OCI (no host Dockerfile stages)
 
 ## Quirks
 
-- OpenCoarrays **refuses OpenMPI** with gfortran >= 14; this flake hard-wires **MPICH**.
+- OpenCoarrays **refuses OpenMPI** with gfortran >= 14; this flake hard-wires **`mpich`**.
 - Release **2.10.2** is too old for gfortran >= 15 CAF ABI; `opencoarrays.nix` pins
   commit `74a5d0a` (post-2.10.2) which provides `caf_get_from_remote` / accessor registration.
 - nixpkgs package name `fpm` is the **Ruby** packaging tool: this flake packages

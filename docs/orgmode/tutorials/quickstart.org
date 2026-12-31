@@ -16,11 +16,11 @@ micromamba create -f environment.yml
 micromamba activate gaussjacquad
 #+end_src
 
-** fpm + gfortran
+** Installing fpm and gfortran
 
 You need =gfortran= with Coarray support. Portable one-image mode uses =-fcoarray=single=.
 
-* Build and test (Fortran)
+* Building and testing the Fortran library
 
 #+begin_src bash
 meson setup bbdir -Dfcoarray=single -Dwarning_level=1
@@ -33,7 +33,7 @@ sh ci/fpm.sh bbdir test
 works only when that OpenBLAS exports =LAPACKE_*= symbols. A split OpenBLAS
 needs a separate =liblapacke= (the MinGW import library is =liblapacke.dll.a=).
 
-* First rule: CLI
+* First rule on the CLI
 
 Preferred Fortran driver dispatches via =gauss_jacobi_rule=:
 
@@ -52,7 +52,7 @@ Notes:
   =algo665_dc_caf=, etc.), which divides the rule between images.
 - =bogaert= is for Legendre rules only (alpha = beta = 0).
 
-* First rule: library
+* First rule from the library
 
 #+begin_src fortran
 use GaussJacobiQuad, only: gauss_jacobi_rule, select_method_auto
@@ -74,5 +74,5 @@ call gauss_jacobi_rule(40, 0.5_dp, 0.5_dp, x, wts, m)
 
 - Bindings: [[file:../howto/bindings.org][Howto: C and Python]]
 - Method choice: [[file:../explanation/methods.org][Explanation: Methods]]
-- CAF multi-image: [[file:../howto/caf.org][Howto: CAF]]
+- Coarray Fortran (CAF) multi-image: [[file:../howto/caf.org][Howto: CAF]]
 - Method name list: [[file:../reference/method-names.org][Reference: method names]]

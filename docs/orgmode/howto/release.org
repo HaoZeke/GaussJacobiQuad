@@ -6,21 +6,22 @@ GaussJacobiQuad releases are driven by [[https://docs.cocogitto.io/][cocogitto (
 for semver inference, version-file updates, and annotated tags.
 [[https://towncrier.readthedocs.io/][towncrier]] maintains the curated user-facing
 notes in =NEWS.md= via fragments in =newsfragments/=. =scripts/set_version.sh=
-is the bump path for version files. =tbump= is limited to the PEP 440 files.
+is the bump path for version files. =tbump= is limited to the Python Enhancement
+Proposal (PEP) 440 files.
 
 Configuration lives in =cog.toml= and =towncrier.toml=. Version strings are
 patched by =scripts/set_version.sh=.
 
 * Roles of each tool
 
-| Tool | Owns | Does not own |
-|------+------+--------------|
+| Tool | Owns | Leaves to other tools |
+|------+------+-----------------------|
 | *cog* | Conventional-commit lint, semver choice, tag =vX.Y.Z=, release commit | =NEWS.md= body (disabled via =disable_changelog = true=) |
 | *towncrier* | =NEWS.md= sections from =newsfragments/*= | Git tags / semver |
 | *=set_version.sh=* | PEP 440 text in =fpm.toml= (release triple), =tbump.toml= (=current=, release triple), =towncrier.toml=, =meson.build=, =src/gjp_version.f90= (integers plus string), Doxygen =PROJECT_NUMBER=, =CITATION.cff= (=version= and =date-released=), =pyproject.toml=, =python/src/gauss_jacobi_quad/_core.c=, =python/src/gauss_jacobi_quad/__init__.py=, =interfaces/PyInterface/gauss_jacobi_quad.py=, =python/tests/test_package.py=. SemVer spelling in =crates/gauss-jacobi-quad/Cargo.toml= and the =gauss-jacobi-quad= entry in =Cargo.lock= | Commit message / tag |
-| *=add_headers.py=* | MIT license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
-| *GitHub Actions* (=release.yml=) | GitHub Release on =v*= tag push (Zenodo DOI minting) | Choosing the version |
-| *GitHub Actions* (=publish-pypi.yml=) | PyPI OIDC Trusted Publishing (environments =pypi= and =testpypi=) | Choosing the version |
+| *=add_headers.py=* | Massachusetts Institute of Technology (MIT) license banners on Fortran, C, Rust, and Python sources | Version in build manifests |
+| *GitHub Actions* (=release.yml=) | GitHub Release on =v*= tag push (Zenodo Digital Object Identifier (DOI) minting) | Choosing the version |
+| *GitHub Actions* (=publish-pypi.yml=) | PyPI OpenID Connect (OIDC) Trusted Publishing (environments =pypi= and =testpypi=) | Choosing the version |
 | *GitHub Actions* (=publish.yml=) | crates.io OIDC Trusted Publishing for =gauss-jacobi-quad= (no environment; =workflow_dispatch= can backfill an existing tag) | Choosing the version |
 
 * Conventional commits
@@ -106,8 +107,8 @@ What happens (from =cog.toml= =pre_bump_hooks=, then cog itself):
    in =python/src/gauss_jacobi_quad/__init__.py=,
    =interfaces/PyInterface/gauss_jacobi_quad.py=, and
    =python/tests/test_package.py=. =CITATION.cff= receives that
-   PEP 440 version, and its =date-released= field becomes the UTC calendar
-   date of the bump (=YYYY-MM-DD=). =crates/gauss-jacobi-quad/Cargo.toml= and the
+   PEP 440 version, and its =date-released= field becomes the Coordinated
+   Universal Time (UTC) calendar date of the bump (=YYYY-MM-DD=). =crates/gauss-jacobi-quad/Cargo.toml= and the
    =gauss-jacobi-quad= entry in =Cargo.lock= receive the SemVer spelling:
    =1.2.0a2=, =1.2.0b3=, =1.2.0rc1=, and =1.2.0.dev4= become
    =1.2.0-alpha.2=, =1.2.0-beta.3=, =1.2.0-rc.1=, and =1.2.0-dev.4=.
@@ -155,12 +156,12 @@ The pending publisher on PyPI is project =gauss-jacobi-quad=, owner
 =HaoZeke=, repository =GaussJacobiQuad=, workflow =publish-pypi.yml=, and
 environment =pypi= (plus a second publisher for environment =testpypi=).
 
-** crates.io (=publish.yml=)
+** Publishing to crates.io (=publish.yml=)
 
 =.github/workflows/publish.yml= publishes the Rust crate
 =gauss-jacobi-quad=. Trusted Publishing on crates.io is owner =HaoZeke=,
 repository =GaussJacobiQuad=, workflow =publish.yml=, and no GitHub
-environment. The =publish= job sets =id-token: write= and does not set
+environment. The =publish= job sets =id-token: write= and omits
 =environment:=. If the =CARGO_REGISTRY_TOKEN= secret is present it is used;
 otherwise the job uses the token from =rust-lang/crates-io-auth-action=.
 
@@ -183,7 +184,7 @@ gauss-jacobi-quad=) and publishes nothing.
 
 Confirm consumers can still build and install from the tagged tree.
 
-** fpm (library install)
+** Installing the library with fpm
 
 =fpm.toml= sets =[install] library = true= so =fpm install= installs the static
 library and =.mod= files alongside executables.
@@ -249,13 +250,14 @@ Run header refresh (or a full =cog bump=) before vendoring into other projects.
 | Tag pushed but no GitHub Release | Re-run the =Release= workflow or =gh release create vX.Y.Z --generate-notes= |
 | Need only lint commits in a PR | CI runs =cocogitto-action=; locally: =cog check origin/main..HEAD= |
 
-* Deprecated: tbump
+* Deprecated tbump workflow
 
 =scripts/set_version.sh= is the bump path. =tbump.toml= stays as the PEP
 440 file list, and =set_version.sh= rewrites its =current= key to the
-release triple. Its =version_template= formats regex groups, so the Cargo
-package version and the =gauss-jacobi-quad= entry in =Cargo.lock= (the
-SemVer spelling of a PEP 440 pre-release) are written by =set_version.sh=.
+release triple. Its =version_template= formats regex groups. Because of that
+limit, =set_version.sh= writes the Cargo package version and the
+=gauss-jacobi-quad= entry in =Cargo.lock= directly in SemVer spelling for PEP
+440 pre-releases.
 
 The former =tbump.toml= flow (=tbump= + =REL:= commits + ad-hoc towncrier
 invocation) is superseded by =cog bump=. Running =tbump= diverges version

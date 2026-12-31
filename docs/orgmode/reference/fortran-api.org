@@ -57,17 +57,16 @@ such a weight is status 7. =gauss_jacobi_ends= without =wts= still has its logar
 
 ** Interval scaling
 
-Nodes are one ties-to-even binary64 rounding of the real expression
-=t = (b-a)/2 * x + (a+b)/2=. Weights are one ties-to-even binary64
-rounding of =w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms. A half-width that
-flushes to zero is treated as =2**-1075=.
+Each node rounds =t = (b-a)/2 * x + (a+b)/2= once to binary64 (ties to even).
+Each weight scales by =H**(alpha+beta+1)= in a single binary64 rounding,
+where =H= is the binary64 half-width =fl((b-a)/2)= and the exponent is the
+binary64 sum of its three terms. A half-width that flushes to zero is treated
+as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Requires finite =a < b= and finite =alpha, beta > -1=. Fortran error-stops
-otherwise. A non-finite scaled node or weight is an error. A weight factor
-that overflows on its own is not an error when the product with the weight
-is finite. =-ffast-math= and =-ffinite-math-only= are unsupported;
+otherwise. A non-finite scaled node or weight is an error. An overflowing
+weight factor succeeds whenever its product with the weight stays finite. =-ffast-math= and =-ffinite-math-only= are unsupported;
 they delete the finite checks that reject that node or weight.
 
 * Version
@@ -108,4 +107,4 @@ The generated C header string stores that meson project version.
 
 Doxygen HTML (when built): generated under =html/= from =apidocs/=.
 
-Method strings: [[file:method-names.org][method names]]. CAF howto: [[file:../howto/caf.org][Howto: CAF]].
+Method strings: [[file:method-names.org][method names]]. Coarray Fortran (CAF) howto: [[file:../howto/caf.org][Howto: CAF]].

@@ -1,15 +1,15 @@
-#+TITLE: Coarray Fortran (CAF)
+#+TITLE: Multi-image coarray usage
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Coarray Fortran API (library)
+* Coarray library interface
 
 ** Scope
 GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 
 - *1-image* (portable): gfortran =-fcoarray=single= (CAF paths still run; one image owns every index)
-- *Multi-image*: OpenCoarrays =libcaf_mpi= + *MPICH* (not OpenMPI with gfortran >= 14)
+- *Multi-image*: OpenCoarrays =libcaf_mpi= + *=mpich=* (not OpenMPI with gfortran >= 14)
 
-** Methods
+** Available routines
 
 | Method string | Meaning | Multi-image work |
 |---------------|---------|------------------|
