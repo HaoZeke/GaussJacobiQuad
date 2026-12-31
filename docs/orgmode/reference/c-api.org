@@ -13,9 +13,9 @@ into the includedir, next to =GaussJacobiQuadCInterp.h=. A pre-release suffix
 (=1.2.0rc1=, =1.2.0-rc.1=) and a missing patch (=1.2=, patch defaults to 0)
 still set the numeric macros. The string keeps the original text.
 
-- =GJP_VERSION_MAJOR=, =GJP_VERSION_MINOR=, =GJP_VERSION_PATCH= — each in 0..99
-- =GJP_VERSION_STRING= — the project version string
-- =GJP_VERSION= — =10000 * major + 100 * minor + patch= (tblite's packing).
+- =GJP_VERSION_MAJOR=, =GJP_VERSION_MINOR=, =GJP_VERSION_PATCH=: each in 0..99
+- =GJP_VERSION_STRING=: the project version string
+- =GJP_VERSION=: =10000 * major + 100 * minor + patch= (tblite's packing).
   Configure fails above 99 so =1.100.0= cannot collide with =2.0.0=.
 
 =gjp_version.mod= is installed to
@@ -148,8 +148,8 @@ parameters and exits with =EXIT_FAILURE= on error), =gauss_jacobi_rec_c=,
   (=meson.build= discovers LAPACKE via pkg-config or library probe).
 - Certified/SIMD math dependency: =meson.build= links =rgsafemath= (=v0.20.3=)
   and =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
-- The Rust workspace ships a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
+- The Rust workspace includes a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
   and CI builds and tests run with =cargo --locked= so resolver drift cannot
   alter numerical or FFI build inputs.
 
-Howto recipes: [[file:../howto/bindings.org][Howto · Bindings]].
+Howto recipes: [[file:../howto/bindings.org][Howto: Bindings]].

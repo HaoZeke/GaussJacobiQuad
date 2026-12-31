@@ -6,7 +6,7 @@
 =scripts/error_table.py= runs every method on 20 orders from 1 to 10000 and on 18
 pairs of exponents: the classical weights, exponents down to \(-1 + 10^{-10}\),
 equal ones up to 512, and unequal ones such as (100, 0), (0, 300) and (50, -0.9).
-The 4286 results are in =docs/error_table.csv=; the tables below are the largest
+The 4286 results are in =docs/error_table.csv=; the following tables list the largest
 errors in it.
 
 The reference of a rule is computed in 320-bit arithmetic by
@@ -106,10 +106,10 @@ How to read the numbers:
   node. A node close to 0 has fewer correct digits, and the error of a weight
   depends on the distance to the next node. In =gw=, =algo665= and =algo665_dc= it
   is an error on the scale of the largest weights: a weight that is many orders
-  of magnitude smaller has no correct digit (=inf= stands for a ratio above the
+  of magnitude smaller has no correct digit (=inf= denotes a ratio above the
   range of =float64=). =sturm= forms the component that gives the weight from
   products, so its small weights keep their digits.
-- =gw= is measured up to \(n = 2048\), because it stores all eigenvectors.
+- =gw= is measured up to \(n = 2048\); it stores all eigenvectors.
 - An error of =log(weight)= is divided by its magnitude, or by 1 if that is
   larger. Barycentric weights are compared up to \(n = 128\).
 
@@ -132,10 +132,10 @@ under QEMU:
 * Regime matrix (SymPy)
 
 High-precision checks use =sympy.integrals.quadrature.gauss_jacobi= via
-=scripts/sympy_accuracy.py=. The harness drives the *shipped* C/Python entry
-(=gauss_jacobi= → =libgjp_cinterp= → Fortran), not hand-written golden tables.
+=scripts/sympy_accuracy.py=. The test suite drives the compiled C/Python entry
+(=gauss_jacobi= -> =libgjp_cinterp= -> Fortran), not hand-written golden tables.
 
-Regimes covered: mild Jacobi, high α/β, Legendre (including =bogaert=), and =auto=.
+Regimes covered: mild Jacobi, high alpha/beta, Legendre (including =bogaert=), and =auto=.
 
 #+begin_src bash
 meson setup bbdir -Dfcoarray=single && meson compile -C bbdir
@@ -143,25 +143,25 @@ export GJP_CINTERP=$(find bbdir -name 'libgjp_cinterp.so' | head -1)
 export PYTHONPATH=$PWD/interfaces/PyInterface:$PWD/scripts:$PYTHONPATH
 python scripts/sympy_accuracy.py --table sympy_accuracy_table.txt
 python scripts/sympy_accuracy.py --spot
-python scripts/sympy_accuracy.py --out-of-regime   # bogaert α≠0 → policy error
+python scripts/sympy_accuracy.py --out-of-regime   # bogaert alpha != 0 -> policy error
 pytest pytests/test_sympy_accuracy.py -v
 #+end_src
 
 * SymPy note
 
-Pass exact α,β into SymPy (=nsimplify=). Raw Python floats can make
-=gauss_jacobi= return the wrong root count; the harness does this for you.
+Pass exact alpha and beta into SymPy (=nsimplify=). Raw Python floats can make
+=gauss_jacobi= return the wrong root count; the test suite handles this conversion.
 
-See also [[file:../explanation/methods.org][Explanation · Methods]].
+See also [[file:../explanation/methods.org][Explanation: Methods]].
 
 * Measured ranges
 
-=scripts/accuracy_ranges.py= calls the shipped =gauss_jacobi= entry over the
+=scripts/accuracy_ranges.py= calls the compiled =gauss_jacobi= entry over the
 grid printed below and writes =docs/accuracy_ranges.csv=. Node error is
 =|dx|/max(|x_ref|, rel_floor)= with =rel_floor=1e-30=. Weight error is
 =|dw_i|/max(|w_i|, weight_tau*max|w|)= with =weight_tau=1e-12=, so a weight
-far below the largest in the rule does not set the headline (the same idea
-as the SymPy harness, which scales a weight tolerance by =max(1, max|w|)=).
+far below the largest in the rule does not dominate the maximum (the same scaling
+used by the SymPy suite, which scales a weight tolerance by =max(1, max|w|)=).
 The reference is an mpmath Golub-Welsch rule at the printed =mp_dps=, a second
 one next to the references of the error table above. The CSV =scipy= column
 records whether =roots_jacobi= passes the Newton and weight-sum checks and

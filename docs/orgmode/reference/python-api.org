@@ -104,7 +104,7 @@ Sources: =python/src/gauss_jacobi_quad/=. Tests: =python/tests/=.
 
 * Development ctypes loader
 
-Path: =interfaces/PyInterface/gauss_jacobi_quad.py= (ctypes → =libgjp_cinterp=).
+Path: =interfaces/PyInterface/gauss_jacobi_quad.py= (ctypes -> =libgjp_cinterp=).
 Set =GJP_CINTERP= if auto-discovery fails. Tests: =pytests/test_c_py_bindings.py=.
 
 * f2py module =gjquadpy=
@@ -126,4 +126,4 @@ Signature file: =interfaces/PyInterface/gjquadpy.pyf=, over the C interface. Tes
   the attribute =status=.
 - The GIL is released during the computation.
 
-Howto: [[file:../howto/bindings.org][Howto · Bindings]].
+Howto: [[file:../howto/bindings.org][Howto: Bindings]].

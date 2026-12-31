@@ -35,7 +35,7 @@ See the [[file:methods.org][methods guide]] for the formatted references.
 * Search the papers
 
 #+begin_export html
-<p><a href="https://ookcite.turtletech.us/shared/SFBfUv4uXvLa">Open the GaussJacobiQuad papers in OokCite</a> ·
+<p><a href="https://ookcite.turtletech.us/shared/SFBfUv4uXvLa">Open the GaussJacobiQuad papers in OokCite</a> &middot;
 <a href="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/export.bib" download>Download the collection as BibTeX</a></p>
 <iframe title="Search the GaussJacobiQuad papers" src="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/embed?theme=auto&amp;group=year&amp;search=true&amp;bibtex=true&amp;export=true"
         width="100%" height="585" loading="lazy" referrerpolicy="no-referrer"

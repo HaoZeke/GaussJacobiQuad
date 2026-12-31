@@ -3,35 +3,35 @@
 CPython **extension** for [GaussJacobiQuad](https://github.com/HaoZeke/GaussJacobiQuad).
 
 - Calls **ISO_C_BINDING** entry `gauss_jacobi_rule_c` (same ABI as the C library)
-- **Stable ABI** (`Py_LIMITED_API` 3.9 → one `cp39-abi3` manylinux wheel for 3.9+ GIL, including 3.14)
-- **Free-threaded** wheels (`cp313t`, `cp314t`, full C API + `Py_MOD_GIL_NOT_USED`) — separate ABI, cannot share abi3
+- **Stable ABI** (`Py_LIMITED_API` 3.9 -> one `cp39-abi3` manylinux wheel for 3.9+ GIL, including 3.14)
+- **Free-threaded** wheels (`cp313t`, `cp314t`, full C API + `Py_MOD_GIL_NOT_USED`): separate ABI, cannot share abi3
 - **Multi-phase** module init (PEP 489)
 - Heap exception type via `PyErr_NewException` (dynamic type)
 - Wheel embeds the Fortran/C kernels (meson-python + gfortran)
 
 ## Why use `gauss-jacobi-quad`?
 
-Drop-in speed and accuracy upgrade over `scipy.special.roots_legendre`,
+Direct speed and accuracy replacement for `scipy.special.roots_legendre`,
 `scipy.special.roots_jacobi`, and `numpy.polynomial.legendre.leggauss` backed
 by modern Fortran O(n) kernels and `rgsafemath` v0.6.0 certified SIMD/EFT math:
 
-- **O(n) scaling**: 39x faster than SciPy at `n = 64` (6.5 us), 1,316x at
+- O(n) scaling: 39x faster than SciPy at `n = 64` (6.5 us), 1,316x at
   `n = 1024` (30.9 us vs 40.7 ms; 4,537x vs NumPy `leggauss`), and **131,000x**
   at `n = 65536` (0.90 ms vs 118 s) on an Intel Xeon Platinum 8358. General Jacobi
   is **2.6x to 78x** faster than `roots_jacobi` across the measured grid.
-- **DLPack v1.0 + explicit GPU placement + GIL release**: CPU consumers are a
+- DLPack v1.0 + explicit GPU placement + GIL release: CPU consumers are a
   zero-copy view of writable `float64` NumPy, PyTorch, or JAX memory. Pinned
   CUDA and ROCm host buffers (`kDLCUDAHost`, `kDLROCMHost`, `kDLCUDAManaged`)
   are filled in place. `device="cuda"` and CuPy perform one explicit
-  host-to-device copy. Fortran solves on the CPU and does not silently copy
-  device memory back to the host. The GIL is released across the solve
+  host-to-device copy. Fortran solves on the CPU and never copies
+  device memory back to the host implicitly. The GIL is released across the solve
   (**97x faster** than 8-thread SciPy on 64-rule `n = 1024` batches; native
   free-threaded `cp313t` / `cp314t` wheels).
-- **Tighter weights & safe interval scaling**: weights 3,800x closer to 40-digit
+- Tighter weights & safe interval scaling: weights 3,800x closer to 40-digit
   `mpmath` than SciPy's for Legendre at `n = 64` and 4,800,000x at `(256, 80, 1)`,
   plus `gauss_jacobi_scale` that stays finite where naive float64 scaling
   underflows to zero or overflows to `Inf`.
-- **Radau and Lobatto rules** for every weight, with `1 - x` and `1 + x` free of
+- Radau and Lobatto rules for every weight, with `1 - x` and `1 + x` free of
   cancellation, the logarithms of the weights and barycentric weights.
 
 Full tables, interactive ASV dashboard, and reproduction script:

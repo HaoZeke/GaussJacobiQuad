@@ -2,7 +2,7 @@
 
 Reproducible **gfortran + MPICH + OpenCoarrays** stack for GaussJacobiQuad
 `rec_caf`. OpenMPI is **not** used: OpenCoarrays refuses OpenMPI with
-gfortran ≥14.
+gfortran >= 14.
 
 ## Packages (flake)
 
@@ -70,10 +70,10 @@ No tag follows `main`: `latest` in the registry is the image of 0.5.1.
 
 ## Quirks
 
-- OpenCoarrays **refuses OpenMPI** with gfortran ≥14; this flake hard-wires **MPICH**.
-- Release **2.10.2** is too old for gfortran ≥15 CAF ABI; `opencoarrays.nix` pins
+- OpenCoarrays **refuses OpenMPI** with gfortran >= 14; this flake hard-wires **MPICH**.
+- Release **2.10.2** is too old for gfortran >= 15 CAF ABI; `opencoarrays.nix` pins
   commit `74a5d0a` (post-2.10.2) which provides `caf_get_from_remote` / accessor registration.
-- nixpkgs package name `fpm` is the **Ruby** packaging tool — this flake ships
+- nixpkgs package name `fpm` is the **Ruby** packaging tool: this flake packages
   **fortran-lang fpm** as `fortran-fpm` / `fpm` on `PATH` via `fortran-fpm.nix`.
 - OCI `buildEnv` must not list packages that re-export the same files: do **not**
   add `gcc` or `binutils` next to `gfortran` (shared `ld.bfd`), and do **not**

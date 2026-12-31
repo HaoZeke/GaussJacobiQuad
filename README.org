@@ -13,7 +13,7 @@ Standard quadrature helpers (=numpy.polynomial.legendre.leggauss=,
 =scipy.special.roots_legendre= / =roots_jacobi=, LAPACK =dsteqr=) rely on
 \(O(n^{2})\) to \(O(n^{3})\) eigensolvers, lose 2 to 7 digits on weights at
 moderate/high \(n\) or \((\alpha, \beta)\), and hold Python's GIL.
-=GaussJacobiQuad= delivers \(O(n)\) rules (iteration-free Bogaert for Legendre,
+=GaussJacobiQuad= computes \(O(n)\) rules (iteration-free Bogaert for Legendre,
 the fourth-order Gil-Segura-Temme iteration for every other weight, and
 overflow-safe interval scaling) from Fortran, C/C++, Python, and Rust. The
 relative errors against 60-digit rules stay within \(6.3 \cdot 10^{-16}\) for Legendre
@@ -30,11 +30,11 @@ and \(1.2 \cdot 10^{-16}\) for the other weights ([[https://gjq.rgoswami.me/howt
 | Accuracy vs 40-digit =mpmath= (=(64, 0, 0)= / =(256, 80, 1)=) | wt err =2.8e-16= / =4.1e-17= | SciPy =1.1e-12= / =1.9e-10= | *3,800x* / *4,800,000x* tighter weights |
 
 Who uses it:
-- *Fortran / C / C++ solvers* (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=). =gauss_lobatto= gives the Lobatto rules of spectral elements (=featom=), and =gauss_radau_rule= and =gauss_jacobi_ends= give rules with one or both ends among the nodes, for every weight.
-- *Python & GPU scientific pipelines* ([[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]): drop-in replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no silent device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
-- *Rust libraries* ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]]): C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Gauss, Radau and Lobatto rules for every weight, barycentric interpolation, Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core=).
+- Fortran / C / C++ solvers (spectral/DG/hp-FEM, radial atomic grids like =featom=): microsecond \(O(n)\) rules, exact interval scaling (=gauss_jacobi_scale=), zero-copy C DLPack v1.0 exports + pinned host DMA writes (=GaussJacobiQuadDLPack.h=), and multi-image Coarray Fortran (=*_caf=). =gauss_lobatto= gives the Lobatto rules of spectral elements (=featom=), and =gauss_radau_rule= and =gauss_jacobi_ends= give rules with one or both ends among the nodes, for every weight.
+- Python & GPU scientific pipelines ([[https://pypi.org/project/gauss-jacobi-quad/][PyPI]]): direct replacement for =scipy.special.roots_jacobi= / =roots_legendre=. CPU exchange is 64-byte aligned zero-copy *DLPack v1.0* into writable =float64= NumPy, PyTorch, and JAX (=gauss_jacobi_dlpack=). Pinned host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are filled in place. ~device="cuda"~ and CuPy are one explicit host-to-device hop. Fortran solves on the CPU, with no implicit device-to-host copy. GIL release, and free-threaded ~cp313t~ / ~cp314t~ wheels.
+- Rust libraries ([[https://crates.io/crates/gauss-jacobi-quad][crates.io]]): C-FFI bindings, zero-copy =--features dlpack= (=dlpk::DLPackTensor=), and a pure-Rust =--no-default-features --features spectral= mode (Gauss, Radau and Lobatto rules for every weight, barycentric interpolation, Clenshaw-Curtis, DCT/DST, certified exponential enclosures via =rgsafemath-core=).
 
-Full tables, accuracy comparisons, interval-scaling stress tests, and honest
+Full tables, accuracy comparisons, interval-scaling stress tests, and measured
 tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacobiQuad? (benchmarks & user stories)]] (interactive ASV history at [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]], reproduce via =python scripts/bench_compare.py=).
 
 ** Documentation
@@ -43,7 +43,7 @@ tradeoffs: [[https://gjq.rgoswami.me/explanation_benchmarks.html][Why GaussJacob
 |------------|------|
 | *Why GaussJacobiQuad? (benchmarks)* | [[https://gjq.rgoswami.me/explanation_benchmarks.html][explanation/benchmarks]] |
 | *Interactive ASV dashboard (asv-tachyon)* | [[https://gjq.rgoswami.me/bench/][gjq.rgoswami.me/bench]] |
-| *Docs hub* (Diátaxis) | [[https://gjq.rgoswami.me/guide.html][Documentation Hub]] · [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docs/orgmode/index.org][org source]] |
+| *Docs hub* (Diátaxis) | [[https://gjq.rgoswami.me/guide.html][Documentation Hub]] | [[https://github.com/HaoZeke/GaussJacobiQuad/blob/main/docs/orgmode/index.org][org source]] |
 | Doxygen API | this page (C / Fortran / Python surfaces) |
 | Quickstart (build + first rule) | [[https://gjq.rgoswami.me/tutorials_quickstart.html][tutorials/quickstart]] |
 | C / Python | [[https://gjq.rgoswami.me/howto_bindings.html][howto/bindings]] |
@@ -85,7 +85,7 @@ Methods: =auto= (=bogaert= for every Legendre rule, else =gst=), =gst=,
 =rec= / =rec_caf=, =glr= / =glr_caf=, =bogaert= / =bogaert_caf= (Legendre only),
 =sturm= / =sturm_caf=, =algo665_dc= / =algo665_dc_caf=, =algo665=, =gw=. On several
 images =auto= divides the Legendre rules. Details:
-[[https://gjq.rgoswami.me/explanation_methods.html][methods]] · [[https://gjq.rgoswami.me/reference_method_names.html][name list]].
+[[https://gjq.rgoswami.me/explanation_methods.html][methods]] / [[https://gjq.rgoswami.me/reference_method_names.html][name list]].
 
 ** Meson (library + C CLI)
 
@@ -182,7 +182,7 @@ python scripts/add_headers.py --dirs interfaces/ scripts/ benchmarks/ docs/scrip
 Remember to do this before exporting the code into other projects (e.g. [[https://github.com/atomic-solvers/featom][featom]]).
 *** Releases
 Releases are cut with [[https://docs.cocogitto.io/][cocogitto]] (~cog~) and [[https://towncrier.readthedocs.io/][towncrier]] (~NEWS.md~ from
-~newsfragments/~). See [[https://gjq.rgoswami.me/howto_release.html][docs/orgmode/howto/release.org]] for the full checklist; in short, on ~main~:
+~newsfragments/~). See [[https://gjq.rgoswami.me/howto_release.html][docs/orgmode/howto/release.org]] for the full checklist; on ~main~:
 
 #+begin_src sh
 cog bump --auto --dry-run
@@ -196,4 +196,4 @@ PR commits are linted with ~cog check~ (GitHub Actions workflow ~commit-lint~).
 Preferred commit types: ~feat~, ~fix~, ~docs~, ~chore~, ~ci~, ~build~, ~test~ (conventional commits).
 
 ** License
-MIT — see =LICENSE=.
+MIT (see =LICENSE=).

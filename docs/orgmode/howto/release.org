@@ -4,7 +4,7 @@
 
 GaussJacobiQuad releases are driven by [[https://docs.cocogitto.io/][cocogitto (=cog=)]]
 for semver inference, version-file updates, and annotated tags.
-[[https://towncrier.readthedocs.io/][towncrier]] owns the curated user-facing
+[[https://towncrier.readthedocs.io/][towncrier]] maintains the curated user-facing
 notes in =NEWS.md= via fragments in =newsfragments/=. =scripts/set_version.sh=
 is the bump path for version files. =tbump= is limited to the PEP 440 files.
 
@@ -26,7 +26,7 @@ patched by =scripts/set_version.sh=.
 * Conventional commits
 
 PR commits are linted by the =commit-lint= workflow (=cog check= via
-=cocogitto/cocogitto-action=). Preferred types going forward:
+=cocogitto/cocogitto-action=). Preferred commit types:
 
 | Type | Semver impact | Example |
 |------+---------------+---------|
@@ -90,9 +90,9 @@ See NEWS.md for the full user-facing list."
 
 What happens (from =cog.toml= =pre_bump_hooks=, then cog itself):
 
-1. *Version pick* -- semver increment from conventional commits since the latest
+1. Version pick: semver increment from conventional commits since the latest
    =v*= tag (or from your explicit flag).
-2. *=scripts/set_version.sh=* writes the release triple =X.Y.Z= into
+2. =scripts/set_version.sh= writes the release triple =X.Y.Z= into
    =fpm.toml= (fpm rejects pre-release text) and into =tbump.toml=
    =current=. The regex in =tbump.toml= is major.minor.patch, so
    =current= stores that triple and a plain bump such as =0.2.11= moves
@@ -116,12 +116,12 @@ What happens (from =cog.toml= =pre_bump_hooks=, then cog itself):
    440 files and is =1.2.0-dev.1= on the crate. A plain =X.Y.Z= is the
    same text in both spellings. A spelling with no SemVer form exits
    before any file is written.
-3. *License headers* -- =scripts/add_headers.py= refreshes Fortran, C, Rust, and
+3. License headers: =scripts/add_headers.py= refreshes Fortran, C, Rust, and
    Python license banners.
-4. *towncrier* -- consumes =newsfragments/*=, prepends a dated section to
+4. towncrier: consumes =newsfragments/*=, prepends a dated section to
    =NEWS.md=, and removes consumed fragments.
-5. *Release commit + annotated tag* -- =vX.Y.Z= (prefix from =tag_prefix=).
-6. *=post_bump_hooks=* -- prints a push reminder.
+5. Release commit and annotated tag: =vX.Y.Z= (prefix from =tag_prefix=).
+6. =post_bump_hooks=: prints a push reminder.
 
 Inspect, then publish:
 
@@ -185,8 +185,8 @@ Confirm consumers can still build and install from the tagged tree.
 
 ** fpm (library install)
 
-=fpm.toml= sets =[install] library = true= so =fpm install= ships the static
-library and =.mod= files, not only executables.
+=fpm.toml= sets =[install] library = true= so =fpm install= installs the static
+library and =.mod= files alongside executables.
 
 =src/gjp_rec.f90= uses coarrays (=this_image= / =num_images=), so =fpm build=
 needs =--flag -fcoarray=single=. The same flag belongs on =fpm test= and

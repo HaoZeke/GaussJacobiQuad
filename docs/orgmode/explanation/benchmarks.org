@@ -1,7 +1,7 @@
 #+TITLE: Why GaussJacobiQuad? User stories and benchmarks
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Why not just use SciPy, NumPy, SymPy, or LAPACK Golub-Welsch?
+* Comparison with SciPy, NumPy, SymPy, and LAPACK Golub-Welsch
 
 Standard quadrature helpers work well for occasional small Legendre rules, but
 they hit hard scaling, accuracy, concurrency, and domain walls once quadrature
@@ -19,7 +19,7 @@ sits inside a solver loop or spans general Jacobi weights \((1-x)^{\alpha}(1+x)^
   the \(10^{-13}\) relative-accuracy check against 40-digit =mpmath= on *47 of
   75 cells* and loses 2 to 7 digits on weights in the table below.
 - =sympy.integrals.quadrature.gauss_jacobi= is an arbitrary-precision symbolic
-  oracle, not a runtime generator (*2,780x to 593,000x slower* at \(n = 16..32\)).
+  reference rather than a runtime generator (*2,780x to 593,000x slower* at \(n = 16..32\)).
 - Classical Golub-Welsch via LAPACK =dsteqr= (~method="gw"~) scales as
   \(O(n^{2})\) to \(O(n^{3})\) (*1.16 s* at \(n = 1024\) vs *30.9 us* here,
   *37,400x faster*).
@@ -32,7 +32,7 @@ sits inside a solver loop or spans general Jacobi weights \((1-x)^{\alpha}(1+x)^
 (Bogaert 2014), and those with up to 47 nodes from a table. Every other rule comes from
 =gst=, the \(O(n)\) fourth-order iteration of Gil, Segura and Temme, whose nodes and
 weights are double-double values rounded once. The recurrence (=rec=), Glaser-Liu-Rokhlin
-marching (=glr=), ACM 655 (=algo665=), divide and conquer (=algo665_dc=) and Sturm
+marching (=glr=), ACM 655 (=algo665=), Cuppen D&C (=algo665_dc=) and Sturm
 bisection (=sturm=) are there by name; [[file:methods.org][Methods, ranking, and auto policy]] compares them.
 The kernels use certified SIMD and error-free primitives of =rgsafemath= (=v0.6.0=):
 =sincospi_certified_slice=, =blue_norm2=, =safe_givens=, =sum2= and =dot2=.
@@ -53,14 +53,14 @@ for distributed multi-image execution.
 ** 2. Python scientific computing and GPU/ML physics pipelines
 
 Install one wheel from [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] (=pip install gauss-jacobi-quad=, Stable ABI =cp39-abi3= plus
-free-threaded ~cp313t~ / ~cp314t~) as a drop-in speed and accuracy upgrade over
+free-threaded ~cp313t~ / ~cp314t~) as a direct speed and accuracy replacement for
 =scipy.special.roots_legendre= and =roots_jacobi=. The CPython extension writes
 directly into 64-byte cache-line aligned *DLPack v1.0* buffers. On the CPU that
 is a zero-copy view of writable =float64= NumPy, PyTorch, or JAX memory. Pinned
 CUDA and ROCm host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are
 filled in place. ~device="cuda"~ and CuPy are an explicit single-hop
-host-to-device placement. Fortran solves on the CPU, and the binding does not
-silently copy device memory back to the host. The GIL stays released across
+host-to-device placement. Fortran solves on the CPU, and the binding never
+copies device memory back to the host implicitly. The GIL stays released across
 the Fortran solve (*3.84x* 8-thread batch scaling, *97x faster* than 8-thread
 SciPy).
 
@@ -78,7 +78,7 @@ enclosures.
 ** 4. High-order and extreme-parameter numerical verification
 
 When \(\alpha, \beta\) reach 20 to 200 or \(n\) reaches \(10^{3}\) to
-\(10^{5}\), naive recurrences and eigensolvers either stall or silently lose
+\(10^{5}\), naive recurrences and eigensolvers either stall or lose
 weight accuracy. For \(n\) up to \(10^{4}\) and exponents from \(-1 + 10^{-10}\) to 512,
 =auto= stays within \(3.4 \cdot 10^{-16}\) of a node and \(6.3 \cdot 10^{-16}\) of a weight
 of 60-digit rules, relative; without the Legendre weight both are below
@@ -245,17 +245,17 @@ nodes. [[file:../howto/accuracy.org][Howto: Accuracy]] has the errors of every m
 
 * When NOT to use GaussJacobiQuad
 
-Honest boundaries so you pick the right tool:
+Known limits for tool selection:
 
-- *Arbitrary precision (> 53-bit IEEE-754 double)*: =GaussJacobiQuad= targets
+- Arbitrary precision (> 53-bit IEEE-754 double): =GaussJacobiQuad= targets
   =float64= (=real64=). Use =mpmath= or =sympy= when you need 30+ decimal digits.
-- *Non-Jacobi weight families*: Gauss-Laguerre, Gauss-Hermite, and generalized
+- Non-Jacobi weight families: Gauss-Laguerre, Gauss-Hermite, and generalized
   exponential weights are out of scope; use SciPy or FastGaussQuadrature.jl.
-- *One-off small Legendre call in an existing SciPy script*: if you call
+- One-off small Legendre call in an existing SciPy script: if you call
   =roots_legendre(16)= once at program startup, =91 us= is already negligible.
-- *Small rules inside a hot loop*: only Legendre rules are stored. A rule for another
+- Small rules inside a hot loop: only Legendre rules are stored. A rule for another
   weight is computed in every call, in 2 to 14 us for up to 8 nodes. Call once per rule
   and keep the arrays.
-- *Large Legendre rules without Fortran*: the pure-Rust rules of the crate come from
+- Large Legendre rules without Fortran: the pure-Rust rules of the crate come from
   =gst= for every weight. The Legendre rules of =bogaert=, ten times faster and more, need
   the =native= feature and =libgjp_cinterp=.

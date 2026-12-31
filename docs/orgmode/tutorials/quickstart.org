@@ -3,7 +3,7 @@
 
 * Goal
 
-Build GaussJacobiQuad and compute one Gauss–Jacobi rule with the *shipped* public entry.
+Build GaussJacobiQuad and compute one Gauss-Jacobi rule with the public entry.
 
 * Install toolchain
 
@@ -49,8 +49,8 @@ Notes:
 - =alpha= / =beta= on the Fortran CLI require a decimal point (e.g. =0.5=).
 - Method may be =auto=, =gst=, =rec=, =gw=, =algo665=, =algo665_dc=, =sturm=, =glr=,
   =bogaert=, or a =*_caf= name (=rec_caf=, =sturm_caf=, =glr_caf=, =bogaert_caf=,
-  =algo665_dc_caf=, …), which divides the rule between images.
-- =bogaert= is for Legendre rules only (α=β=0).
+  =algo665_dc_caf=, etc.), which divides the rule between images.
+- =bogaert= is for Legendre rules only (alpha = beta = 0).
 
 * First rule: library
 
@@ -63,7 +63,7 @@ character(len=:), allocatable :: m
 
 alpha = 0.0_dp
 beta  = 0.0_dp
-! omit method → select_method_auto (Legendre → bogaert, else gst)
+! omit method -> select_method_auto (Legendre -> bogaert, else gst)
 call gauss_jacobi_rule(npts, alpha, beta, x, wts)
 
 m = select_method_auto(40, 0.5_dp, 0.5_dp)
@@ -72,7 +72,7 @@ call gauss_jacobi_rule(40, 0.5_dp, 0.5_dp, x, wts, m)
 
 * Next steps
 
-- Bindings: [[file:../howto/bindings.org][Howto · C and Python]]
-- Method choice: [[file:../explanation/methods.org][Explanation · Methods]]
-- CAF multi-image: [[file:../howto/caf.org][Howto · CAF]]
-- Method name list: [[file:../reference/method-names.org][Reference · method names]]
+- Bindings: [[file:../howto/bindings.org][Howto: C and Python]]
+- Method choice: [[file:../explanation/methods.org][Explanation: Methods]]
+- CAF multi-image: [[file:../howto/caf.org][Howto: CAF]]
+- Method name list: [[file:../reference/method-names.org][Reference: method names]]
