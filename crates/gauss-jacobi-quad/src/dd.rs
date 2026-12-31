@@ -115,7 +115,7 @@ impl Dd {
     /// Natural logarithm of a positive number: one Newton step on the `f64`
     /// value. The error is below 1e-31 times the larger of 1 and the result.
     pub fn ln(self) -> Dd {
-        let y = self.hi.ln();
+        let y = rgsafemath_core::ln_certified(self.hi);
         let (m, k) = Dd::from(-y).exp();
         let e = self.scale(k) * m - 1.0;
         e - 0.5 * (e.hi * e.hi) + y
