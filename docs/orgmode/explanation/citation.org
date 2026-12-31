@@ -5,14 +5,14 @@
 
 Cite *GaussJacobiQuad* by Rohit Goswami and Ondřej Čertík. The
 [[file:../../../CITATION.cff][citation file for this build]] gives the release date, version and author
-identifiers. The DOI of the [[https://doi.org/10.5281/zenodo.8285111][Zenodo record]] covers every
-archived version and leads to the newest one.
+identifiers. The [[https://doi.org/10.5281/zenodo.8285111][Zenodo record]] carries a Digital Object Identifier (DOI)
+that covers every archived version and points to the newest release.
 
-Report the rule, its order and the method you selected. For a Jacobi
-rule include the two exponents. Use the table below to identify the
-method paper for your calculation.
+When citing a release of GaussJacobiQuad, report the version, rule, order and
+selected method. For a Jacobi rule include the two exponents. Use the table
+below to identify the algorithm paper for your calculation.
 
-* Method literature
+* Algorithm literature
 
 Use the key for the algorithm you ran. The [[file:../../refs.bib][repository bibliography]]
 has the keys used in this table.
@@ -35,7 +35,7 @@ See the [[file:methods.org][methods guide]] for the formatted references.
 * Search the papers
 
 #+begin_export html
-<p><a href="https://ookcite.turtletech.us/shared/SFBfUv4uXvLa">Open the GaussJacobiQuad papers in OokCite</a> ·
+<p><a href="https://ookcite.turtletech.us/shared/SFBfUv4uXvLa">Open the GaussJacobiQuad papers in OokCite</a> &middot;
 <a href="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/export.bib" download>Download the collection as BibTeX</a></p>
 <iframe title="Search the GaussJacobiQuad papers" src="https://ookcite-api.turtletech.us/api/v1/shared/SFBfUv4uXvLa/embed?theme=auto&amp;group=year&amp;search=true&amp;bibtex=true&amp;export=true"
         width="100%" height="585" loading="lazy" referrerpolicy="no-referrer"

@@ -1,4 +1,4 @@
-#+TITLE: C/C++ and Python bindings
+#+TITLE: Language bindings
 #+OPTIONS: toc:2 num:nil author:nil
 
 * Overview
@@ -6,7 +6,7 @@
 Both surfaces call the same Fortran kernels through =libgjp_cinterp= and the
 preferred dispatch entry =gauss_jacobi_rule_c= (optional method, status codes).
 
-Multi-image CAF is *not* exposed on C/Python (single-image only).
+Multi-image Coarray Fortran (CAF) is *not* exposed on C/Python (single-image only).
 
 * Build the C library (meson)
 
@@ -28,7 +28,7 @@ A =liblapacke= symlink to =libopenblas= works only when that OpenBLAS exports =L
 ./bbdir/c_cli_gjpq 32 0 0 auto
 ./bbdir/c_cli_gjpq 40 0.5 0.5 glr
 ./bbdir/c_cli_gjpq 32 0 0 bogaert
-# omit method → auto
+# omit method -> auto
 ./bbdir/c_cli_gjpq 16 0.5 12
 #+end_src
 
@@ -62,7 +62,7 @@ C++ convenience (default method = auto):
 #+begin_src cpp
 #include "GaussJacobiQuadCInterp.h"
 double x[32], w[32];
-int st = gauss_jacobi_rule(32, 0.0, 0.0, x, w); // method defaults to nullptr → auto
+int st = gauss_jacobi_rule(32, 0.0, 0.0, x, w); // method defaults to nullptr -> auto
 #+end_src
 
 Status codes: =GJP_OK=, =GJP_ERR_NPTS=, =GJP_ERR_ALPHA=, =GJP_ERR_BETA=,
@@ -71,9 +71,9 @@ Status codes: =GJP_OK=, =GJP_ERR_NPTS=, =GJP_ERR_ALPHA=, =GJP_ERR_BETA=,
 
 Legacy named wrappers (=gauss_jacobi_rec_c=, =gauss_jacobi_gw_c=, =gauss_jacobi_algo665_c=) remain for ABI stability.
 
-Full reference: [[file:../reference/c-api.org][Reference · C API]].
+Full reference: [[file:../reference/c-api.org][Reference: C API]].
 
-* Python (CPython extension — preferred)
+* Python (CPython extension, preferred)
 
 The PyPI package =gauss-jacobi-quad= is a real CPython extension (not pure ctypes).
 It multi-phase-inits (=PEP 489=), uses a heap =GaussJacobiError=, and links the
@@ -84,7 +84,7 @@ Wheels (v0.2.3+):
 - *Stable ABI* (=cp39-abi3=): one manylinux wheel for CPython 3.9+ *GIL* builds
 - *Free-threaded* (~cp313t~ / ~cp314t~): full C API + =Py_MOD_GIL_NOT_USED= (separate ABI; not abi3)
 
-C/Python surfaces are *single-image* only; multi-image CAF is Fortran + =cafrun=.
+Call the Fortran modules under =cafrun= for distributed multi-image execution across ranks; see [[file:caf.org][Multi-image coarray usage]].
 
 Build from the *repository root* (meson-python + gfortran + OpenBLAS):
 
@@ -142,8 +142,8 @@ PKG_CONFIG_PATH=$PWD/bbdir/meson-uninstalled:$PKG_CONFIG_PATH \
   python -m numpy.f2py -c interfaces/PyInterface/gjquadpy.pyf --dep gjp_cinterp
 #+end_src
 
-Without pkg-config, give the header, the library, and the directory in which the
-module finds the library at run time. The paths must be absolute:
+Without =pkg-config=, pass =numpy.f2py= the header, the library, and the runtime
+directory where the module loads =libgjp_cinterp=. The paths must be absolute:
 
 #+begin_src bash
 LDFLAGS="-Wl,-rpath,$PWD/bbdir" \
@@ -168,4 +168,4 @@ except ValueError as error:
 =pytests/test_f2py_binding.py= builds the module and compares every function with
 closed forms and with the ctypes loader.
 
-Full reference: [[file:../reference/python-api.org][Reference · Python API]].
+Full reference: [[file:../reference/python-api.org][Reference: Python API]].

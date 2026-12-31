@@ -13,10 +13,10 @@ into the includedir, next to =GaussJacobiQuadCInterp.h=. A pre-release suffix
 (=1.2.0rc1=, =1.2.0-rc.1=) and a missing patch (=1.2=, patch defaults to 0)
 still set the numeric macros. The string keeps the original text.
 
-- =GJP_VERSION_MAJOR=, =GJP_VERSION_MINOR=, =GJP_VERSION_PATCH= — each in 0..99
-- =GJP_VERSION_STRING= — the project version string
-- =GJP_VERSION= — =10000 * major + 100 * minor + patch= (tblite's packing).
-  Configure fails above 99 so =1.100.0= cannot collide with =2.0.0=.
+- =GJP_VERSION_MAJOR=, =GJP_VERSION_MINOR=, =GJP_VERSION_PATCH=: each in 0..99
+- =GJP_VERSION_STRING=: the project version string
+- =GJP_VERSION=: =10000 * major + 100 * minor + patch= (tblite's packing).
+  Configure fails above 99 so =1.100.0= stays distinct from =2.0.0=.
 
 =gjp_version.mod= is installed to
 =includedir/gaussjacobiquad/<compiler-id>-<compiler-version>/=.
@@ -33,7 +33,7 @@ const char *gjp_status_string(int status);
 #+end_src
 
 - =method=: =NULL=, =""=, or ="auto"= -> policy; else a method string (see [[file:method-names.org][method names]]).
-- Returns =GJP_OK= (0) or =GJP_ERR_*= (does not abort on policy errors).
+- Returns =GJP_OK= (0) or =GJP_ERR_*= (returns a status code on policy errors).
 - =NULL= =x= or =wts= with =npts > 0= returns =GJP_ERR_NPTS= without writing.
 - Non-finite =alpha= or =beta= (=NaN=, =+/-Inf=) return =GJP_ERR_ALPHA= or =GJP_ERR_BETA=.
 - Any non-finite computed node or weight returns =GJP_ERR_BOUNDS= instead of reporting =GJP_OK=.
@@ -78,20 +78,18 @@ int gauss_jacobi_scale_c(int npts, double alpha, double beta,
                          double a, double b, double *x, double *wts);
 #+end_src
 
-In-place map from =[-1, 1]= to =[a, b]=. Nodes are one ties-to-even
-binary64 rounding of the real expression =t = (b-a)/2 * x + (a+b)/2=.
-Weights are one ties-to-even binary64 rounding of
-=w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms.
-A half-width that flushes to zero is treated as =2**-1075=.
+In-place map from =[-1, 1]= to =[a, b]=. Each node rounds
+=t = (b-a)/2 * x + (a+b)/2= once to binary64 (ties to even). Each weight scales
+by =H**(alpha+beta+1)= in a single binary64 rounding, where =H= is the binary64
+half-width =fl((b-a)/2)= and the exponent is the binary64 sum of its three
+terms. A half-width that flushes to zero is treated as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Returns =GJP_OK=, or =GJP_ERR_NPTS= / =GJP_ERR_ALPHA= / =GJP_ERR_BETA= /
 =GJP_ERR_BOUNDS=. Non-finite alpha or beta is =GJP_ERR_ALPHA= or
 =GJP_ERR_BETA=. An invalid interval or a non-finite scaled node or weight
-is =GJP_ERR_BOUNDS=. A weight factor that overflows on its own is not an
-error when the product with the weight is finite. Any non-zero status
-leaves both buffers unchanged.
+is =GJP_ERR_BOUNDS=. An overflowing weight factor succeeds whenever its product
+with the weight stays finite. Any non-zero status leaves both buffers unchanged.
 
 * Zero-copy DLPack v1.0 C ABI
 
@@ -116,7 +114,8 @@ void gjp_dlpack_delete(DLManagedTensorVersioned *tensor);
   =tensor->deleter(tensor)=).
 - =gauss_jacobi_rule_into_dlpack_c= writes with zero internal allocations into
   caller-owned writable host-accessible tensors (=kDLCPU=, =kDLCUDAHost=,
-  =kDLROCMHost=, =kDLCUDAManaged=) for async GPU DMA pipelines.
+  =kDLROCMHost=, =kDLCUDAManaged=) for async GPU direct memory access (DMA)
+  pipelines.
 - Non-host GPU tensors (=kDLCUDA=, =kDLROCM=, =kDLMetal=) and read-only
   destinations return =GJP_ERR_BOUNDS= without touching memory.
 
@@ -143,13 +142,16 @@ parameters and exits with =EXIT_FAILURE= on error), =gauss_jacobi_rec_c=,
 * Compiler, BLAS/LAPACK, and Rust lockfile policy
 
 - Fortran/C builds target =gfortran= (=ISO_C_BINDING=, =-fcoarray=single= for
-  single-image builds; OpenCoarrays/MPICH for multi-image CAF).
+  single-image builds; OpenCoarrays and =mpich= for multi-image
+  Coarray Fortran (CAF)).
 - Linear algebra links against =liblapacke= backed by OpenBLAS or FlexiBLAS
   (=meson.build= discovers LAPACKE via pkg-config or library probe).
-- Certified/SIMD math dependency: =meson.build= links =rgsafemath= (=v0.20.3=)
-  and =rgsafemath_f90= (from pkg-config or =subprojects/rgsafemath.wrap=).
-- The Rust workspace ships a committed =Cargo.lock= (MSRV =1.89=, edition 2021)
-  and CI builds and tests run with =cargo --locked= so resolver drift cannot
-  alter numerical or FFI build inputs.
+- Certified single instruction, multiple data (SIMD) math dependency:
+  =meson.build= links =rgsafemath= (=v0.20.3=) and =rgsafemath_f90= (from
+  pkg-config or =subprojects/rgsafemath.wrap=).
+- The Rust workspace includes a committed =Cargo.lock= (minimum supported Rust
+  version (MSRV) =1.89=, edition 2021) and CI builds and tests run with
+  =cargo --locked=, preventing resolver drift from altering numerical or
+  foreign function interface (FFI) build inputs.
 
-Howto recipes: [[file:../howto/bindings.org][Howto · Bindings]].
+Howto recipes: [[file:../howto/bindings.org][Howto: Bindings]].

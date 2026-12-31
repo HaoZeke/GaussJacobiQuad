@@ -13,16 +13,16 @@ Features:
   (~DLPackBuffer~, ~gauss_jacobi_dlpack~, ~gauss_jacobi_into~,
   ~gauss_jacobi_scale_dlpack~) with native Python Array API / GPU placement
   (~xp=torch|jax.numpy|cupy~, ~device="cuda"~), zero-allocation writes into
-  CUDA/ROCm pinned host buffers for async GPU DMA, and explicit rejection of
-  silent GPU-to-CPU transfers
+  CUDA/ROCm pinned host buffers for async GPU direct memory access (DMA), and
+  explicit rejection of silent GPU-to-CPU transfers
 - Zero-boxing raw buffer fallback (~rule_buf~ / ~scale_buf~) for writable NumPy < 2.3 arrays
 - Releases the Python GIL across the entire Fortran/C solve
-- Multi-phase init (PEP 489): =PyModuleDef_Init= + =Py_mod_exec=
+- Multi-phase init (Python Enhancement Proposal (PEP) 489): =PyModuleDef_Init= + =Py_mod_exec=
 - Heap exception type =GaussJacobiError= and heap =DLPackBuffer= type (module state)
 - Packaging: Stable ABI (=cp39-abi3=) for GIL 3.9+; free-threaded wheel (=cp313t= / =cp314t=)
-  with =Py_MOD_GIL_NOT_USED= (cannot share abi3)
+  with =Py_MOD_GIL_NOT_USED= (separate from abi3)
 - No =GJP_CINTERP= required for the installed wheel
-- Single-image methods only (no multi-image CAF from Python)
+- Single-image methods only (no multi-image Coarray Fortran (CAF) from Python)
 
 #+begin_src python
 from gauss_jacobi_quad import (
@@ -61,16 +61,16 @@ xb, wb = gauss_jacobi_dlpack(1024, 0.0, 0.0)        # (DLPackBuffer, DLPackBuffe
 # xg = x_pin.to("cuda", non_blocking=True)
 #+end_src
 
-=gauss_jacobi_scale= maps nodes by one ties-to-even binary64 rounding of
-=(b-a)/2 * x + (a+b)/2=. Weights are one ties-to-even binary64 rounding of
-=w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms.
-A half-width that flushes to zero is treated as =2**-1075=.
+For single-image rules in the Fortran-backed Python extension, =gauss_jacobi_scale=
+maps each node by rounding =(b-a)/2 * x + (a+b)/2= once to binary64 (ties to even). Each weight multiplies
+by =H**(alpha+beta+1)= in a single binary64 rounding, where =H= is the binary64
+half-width =fl((b-a)/2)= and the exponent is the binary64 sum of its three
+terms. A half-width that flushes to zero is treated as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Raises =GaussJacobiError= on an invalid interval or when the scaled node or
-weight is non-finite (=GJP_ERR_BOUNDS=). A weight factor that overflows on
-its own is not an error when the product with the weight is finite.
+weight is non-finite (=GJP_ERR_BOUNDS=). An overflowing weight factor succeeds
+whenever its product with the weight stays finite.
 
 - Returns: two =numpy.ndarray= of shape =(n,)= (nodes, weights).
 - Raises: =GaussJacobiError= (message includes =status=N= matching C =GJP_ERR_*=).
@@ -104,10 +104,10 @@ Sources: =python/src/gauss_jacobi_quad/=. Tests: =python/tests/=.
 
 * Development ctypes loader
 
-Path: =interfaces/PyInterface/gauss_jacobi_quad.py= (ctypes → =libgjp_cinterp=).
+Path: =interfaces/PyInterface/gauss_jacobi_quad.py= (ctypes -> =libgjp_cinterp=).
 Set =GJP_CINTERP= if auto-discovery fails. Tests: =pytests/test_c_py_bindings.py=.
 
-* f2py module =gjquadpy=
+* Extension module =gjquadpy= via f2py
 
 Signature file: =interfaces/PyInterface/gjquadpy.pyf=, over the C interface. Tests:
 =pytests/test_f2py_binding.py=.
@@ -120,10 +120,10 @@ Signature file: =interfaces/PyInterface/gjquadpy.pyf=, over the C interface. Tes
 | ~gauss_jacobi_scale(alpha, beta, a, b, x, wts)~                | =x, wts= on [a, b], in new arrays                    |
 
 - =ends= is "none", "left", "right" or "both".
-- ~weights=0~ does not compute the weights, which are then NaN. It gives the other
-  arrays of a rule whose weights are above the =float64= range.
+- ~weights=0~ skips weight evaluation and fills the weight array with NaN. It
+  gives the other arrays of a rule whose weights are above the =float64= range.
 - A status other than 0 raises =ValueError= with the text of =gjp_status_string= and
   the attribute =status=.
 - The GIL is released during the computation.
 
-Howto: [[file:../howto/bindings.org][Howto · Bindings]].
+Howto: [[file:../howto/bindings.org][Howto: Bindings]].

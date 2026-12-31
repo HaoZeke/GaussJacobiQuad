@@ -5,21 +5,21 @@
 
 Public symbols. Arguments in brackets are optional.
 
-- =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method, ierr])= -- Gauss rule. *Preferred*
-- =gauss_radau_rule(npts, alpha, beta, fixed_end, x, wts [, ierr])= -- one end is a node: \(-1\) when
+- =gauss_jacobi_rule(npts, alpha, beta, x, wts [, method, ierr])=: Gauss rule (*Preferred*)
+- =gauss_radau_rule(npts, alpha, beta, fixed_end, x, wts [, ierr])=: one end is a node: \(-1\) when
   =fixed_end= is negative, \(1\) when it is positive
-- =gauss_lobatto_rule(npts, x, wts [, method, ierr, alpha, beta])= -- both ends are nodes. The
+- =gauss_lobatto_rule(npts, x, wts [, method, ierr, alpha, beta])=: both ends are nodes. The
   exponents default to 0. =gauss_lobatto= is the same routine
-- =gauss_jacobi_ends(npts, alpha, beta, ends, ierr [, x, wts, one_minus_x, one_plus_x, log_wts, bary_wts])= --
+- =gauss_jacobi_ends(npts, alpha, beta, ends, ierr [, x, wts, one_minus_x, one_plus_x, log_wts, bary_wts])=:
   any of these rules, with \(1-x\), \(1+x\), the logarithms of the weights and the weights of the
   barycentric interpolation formula. An array that is absent is not computed
-- =GJP_ENDS_NONE=, =GJP_ENDS_LEFT=, =GJP_ENDS_RIGHT=, =GJP_ENDS_BOTH= -- the values of =ends=
-- =gauss_jacobi_scale(npts, alpha, beta, a, b, x, wts)= -- in-place map of a
+- =GJP_ENDS_NONE=, =GJP_ENDS_LEFT=, =GJP_ENDS_RIGHT=, =GJP_ENDS_BOTH=: the values of =ends=
+- =gauss_jacobi_scale(npts, alpha, beta, a, b, x, wts)=: in-place map of a
   =[-1, 1]= rule onto =[a, b]=
-- =gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, method [, ierr])= -- many rules, divided
+- =gauss_jacobi_batch_caf(npts, nbatch, alphas, betas, xs, wts, method [, ierr])=: many rules, divided
   between images
-- =select_method_auto(npts, alpha, beta)= -- name of the method that =auto= takes
-- =gauss_jacobi(npts, alpha, beta, x, wts, method)= -- legacy, with a required deferred-length
+- =select_method_auto(npts, alpha, beta)=: name of the method that =auto= takes
+- =gauss_jacobi(npts, alpha, beta, x, wts, method)=: legacy, with a required deferred-length
   method string. Forwards to =gauss_jacobi_rule=
 
 #+begin_src fortran
@@ -57,18 +57,17 @@ such a weight is status 7. =gauss_jacobi_ends= without =wts= still has its logar
 
 ** Interval scaling
 
-Nodes are one ties-to-even binary64 rounding of the real expression
-=t = (b-a)/2 * x + (a+b)/2=. Weights are one ties-to-even binary64
-rounding of =w * H**(alpha+beta+1)=, where =H= is the binary64 half-width
-=fl((b-a)/2)= and the exponent is the binary64 sum of its three terms. A half-width that
-flushes to zero is treated as =2**-1075=.
+Each node rounds =t = (b-a)/2 * x + (a+b)/2= once to binary64 (ties to even).
+Each weight scales by =H**(alpha+beta+1)= in a single binary64 rounding,
+where =H= is the binary64 half-width =fl((b-a)/2)= and the exponent is the
+binary64 sum of its three terms. A half-width that flushes to zero is treated
+as =2**-1075=.
 =x = -1= is exactly =a= and =x = 1= is exactly =b=.
 That power integrates =(b-t)**alpha * (t-a)**beta * f(t)= on =[a, b]=.
 Requires finite =a < b= and finite =alpha, beta > -1=. Fortran error-stops
-otherwise. A non-finite scaled node or weight is an error. A weight factor
-that overflows on its own is not an error when the product with the weight
-is finite. =-ffast-math= and =-ffinite-math-only= are unsupported,
-because they delete the finite checks that reject that node or weight.
+otherwise. A non-finite scaled node or weight is an error. An overflowing
+weight factor succeeds whenever its product with the weight stays finite. =-ffast-math= and =-ffinite-math-only= are unsupported;
+they delete the finite checks that reject that node or weight.
 
 * Version
 
@@ -78,9 +77,9 @@ into =fpm.toml= (fpm rejects pre-release text). =gjp_version_string= and the
 meson project version keep the full text, including a pre-release suffix.
 The generated C header string stores that meson project version.
 
-- =gjp_version_major=, =gjp_version_minor=, =gjp_version_patch= — each in 0..99
+- =gjp_version_major=, =gjp_version_minor=, =gjp_version_patch=: each in 0..99
 - =gjp_version_string=
-- =gjp_version_compact= — =10000 * major + 100 * minor + patch= (tblite's packing)
+- =gjp_version_compact=: =10000 * major + 100 * minor + patch= (tblite's packing)
 - =gjp_get_version([major], [minor], [patch], [string])=
 
 * Related modules
@@ -96,7 +95,7 @@ The generated C header string stores that meson project version.
 | =gjp_legendre_table= | Stored Legendre rules with up to 47 nodes, for =bogaert= |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
 | =gjp_gw= | =gw= with =DSTEQR= |
-| =gjp_algo665=, =gjp_imtqlx=, =gjp_imtqlx_dc= | =algo665= with implicit QL, =algo665_dc= with divide and conquer |
+| =gjp_algo665=, =gjp_imtqlx=, =gjp_imtqlx_dc= | =algo665= with implicit QL, =algo665_dc= with Cuppen D&C |
 | =gjp_ends= | =gauss_jacobi_ends=, =gauss_radau_rule= |
 | =gjp_lobatto= | =gauss_lobatto_rule= |
 | =gjp_refine= | One node and its weight from an estimate, for =rec= and =glr= |
@@ -108,4 +107,4 @@ The generated C header string stores that meson project version.
 
 Doxygen HTML (when built): generated under =html/= from =apidocs/=.
 
-Method strings: [[file:method-names.org][method names]]. CAF howto: [[file:../howto/caf.org][Howto · CAF]].
+Method strings: [[file:method-names.org][method names]]. Coarray Fortran (CAF) howto: [[file:../howto/caf.org][Howto: CAF]].
