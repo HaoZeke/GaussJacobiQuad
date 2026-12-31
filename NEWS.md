@@ -1,3 +1,10 @@
+0.6.6 (2026-12-30)
+
+# Features
+
+- The library now pins `rgsafemath` 0.25 across Cargo and the Meson wrap. Spectral elementary math routes through `rgsafemath-core`, and Clippy enforces the disallowed-methods check.
+
+
 0.6.5 (2026-12-30)
 
 # Bugfixes

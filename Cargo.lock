@@ -25,7 +25,7 @@ checksum = "503a32bf50768101d25609707da323aa3a1c78328adf500989bb7d75a4f6acb0"
 
 [[package]]
 name = "gauss-jacobi-quad"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "approx",
  "dlpk",
@@ -90,9 +90,9 @@ dependencies = [
 
 [[package]]
 name = "rgsafemath-core"
-version = "0.20.3"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cbc52c3ebf3e609ac2d39bc1fbeba5b056535dfbdd118d90f778d6e136bd6d15"
+checksum = "43ec77f7911ad9d06700d6acd963b703a9636a9fc014779504ad89495042a2ef"
 
 [[package]]
 name = "rustfft"
