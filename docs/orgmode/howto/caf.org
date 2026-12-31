@@ -1,23 +1,23 @@
-#+TITLE: Coarray Fortran (CAF)
+#+TITLE: Multi-image coarray usage
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Coarray Fortran API (library)
+* Coarray library interface
 
 ** Scope
 GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 
 - *1-image* (portable): gfortran =-fcoarray=single= (CAF paths still run; one image owns every index)
-- *Multi-image*: OpenCoarrays =libcaf_mpi= + *MPICH* (not OpenMPI with gfortran ≥14)
+- *Multi-image*: OpenCoarrays =libcaf_mpi= + *=mpich=* (not OpenMPI with gfortran >= 14)
 
-** Methods
+** Available routines
 
 | Method string | Meaning | Multi-image work |
 |---------------|---------|------------------|
 | =auto= (omit) | =select_method_auto= | =bogaert_caf= for Legendre rules from =n = 48= on; else the rule on every image |
-| =gst= | Fourth-order iteration, Taylor series in double-double | — |
-| =rec= | Halley steps on the recurrence | — |
+| =gst= | Fourth-order iteration, Taylor series in double-double | no |
+| =rec= | Halley steps on the recurrence | no |
 | =rec_caf= | Same math | *Node indices* partitioned |
-| =gw= / =gw_caf= | Golub–Welsch + =dsteqr= | One rule is serial (use batch) |
+| =gw= / =gw_caf= | Golub-Welsch + =dsteqr= | One rule is serial (use batch) |
 | =algo665= / =algo665_caf= | GW + =imtqlx= | One rule is serial (use batch) |
 | =algo665_dc= | Cuppen D&C + =imtqlx= leaves | serial D&C |
 | =algo665_dc_caf= | D&C with CAF hooks | leaf / merge structure |
@@ -31,7 +31,7 @@ GaussJacobiQuad supports Coarray Fortran (CAF) for multi-image runs.
 per node. To divide the work of one rule, name =rec_caf= (the errors of =gst=, O(n^2)) or
 =glr_caf= (O(n), larger errors).
 
-Every image holds the whole rule when a call returns.
+Every image receives the whole rule when a call returns.
 
 Aliases =gw_caf= / =algo665_caf= accept multi-image launch but do *not* split a
 single eigensolve. Use the *batch API* for multi-image speedup on those methods.
@@ -124,5 +124,5 @@ compares all 512 nodes and all 512 weights with the serial result.
 | =gjp_bogaert= | =bogaert= / =bogaert_caf= |
 | =gjp_sturm= | =sturm= / =sturm_caf= |
 | =gjp_caf= | =gauss_jacobi_batch_caf= |
-| =gjp_gw= | Golub–Welsch |
+| =gjp_gw= | Golub-Welsch |
 | =gjp_algo665= | Algorithm 655 + =imtqlx= / D&C |

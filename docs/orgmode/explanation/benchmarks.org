@@ -1,7 +1,7 @@
 #+TITLE: Why GaussJacobiQuad? User stories and benchmarks
 #+OPTIONS: toc:2 num:nil author:nil
 
-* Why not just use SciPy, NumPy, SymPy, or LAPACK Golub-Welsch?
+* Comparison with SciPy, NumPy, SymPy, and LAPACK Golub-Welsch
 
 Standard quadrature helpers work well for occasional small Legendre rules, but
 they hit hard scaling, accuracy, concurrency, and domain walls once quadrature
@@ -10,40 +10,41 @@ sits inside a solver loop or spans general Jacobi weights \((1-x)^{\alpha}(1+x)^
 - =numpy.polynomial.legendre.leggauss= builds a dense \(n \times n\) companion
   matrix and calls =eigvalsh= (\(O(n^{3})\) time, \(O(n^{2})\) memory) and
   supports Legendre only. At \(n = 1024\), one call takes =140 ms= vs =30.9 us=
-  here (*4,537x faster*).
+  here (*4,537 times faster*).
 - =scipy.special.roots_legendre= and =roots_jacobi= solve a tridiagonal
   eigenproblem in \(O(n^{2})\) time with Python wrapper overhead. At
   \(n = 65536\), =roots_legendre= takes *118 seconds* vs *0.90 ms* here
-  (*131,000x faster*). On the 75-cell accuracy sweep
+  (*131,000 times faster*). On the 75-cell accuracy sweep
   (~n = 8, 32, 64~; \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), SciPy fails
   the \(10^{-13}\) relative-accuracy check against 40-digit =mpmath= on *47 of
   75 cells* and loses 2 to 7 digits on weights in the table below.
 - =sympy.integrals.quadrature.gauss_jacobi= is an arbitrary-precision symbolic
-  oracle, not a runtime generator (*2,780x to 593,000x slower* at \(n = 16..32\)).
+  reference rather than a runtime generator (*2,780 to 593,000 times slower* at \(n = 16..32\)).
 - Classical Golub-Welsch via LAPACK =dsteqr= (~method="gw"~) scales as
   \(O(n^{2})\) to \(O(n^{3})\) (*1.16 s* at \(n = 1024\) vs *30.9 us* here,
-  *37,400x faster*).
+  *37,400 times faster*).
 - Naive interval scaling (=0.5*(b-a)*x + 0.5*(a+b)= and
   =w * ((b-a)/2)^(alpha+beta+1)=) underflows every weight to =0.0= on high-alpha
   narrow intervals (e.g. \(\alpha = 1022\) on \([0, 0.8]\)) and overflows to
   =Inf/NaN= on wide bounds such as \([-10^{308}, 10^{308}]\).
 
-=GaussJacobiQuad= takes Legendre rules from iteration-free \(O(n)\) asymptotics
+GaussJacobiQuad takes Legendre rules from iteration-free \(O(n)\) asymptotics
 (Bogaert 2014), and those with up to 47 nodes from a table. Every other rule comes from
 =gst=, the \(O(n)\) fourth-order iteration of Gil, Segura and Temme, whose nodes and
-weights are double-double values rounded once. The recurrence (=rec=), Glaser-Liu-Rokhlin
-marching (=glr=), ACM 655 (=algo665=), divide and conquer (=algo665_dc=) and Sturm
-bisection (=sturm=) are there by name; [[file:methods.org][Methods, ranking, and auto policy]] compares them.
-The kernels use certified SIMD and error-free primitives of =rgsafemath= (=v0.6.0=):
+weights are double-double values rounded once. Optional methods remain available by name:
+recurrence (=rec=), Glaser-Liu-Rokhlin marching (=glr=), Association for Computing
+Machinery (ACM) 655 (=algo665=), Cuppen D&C (=algo665_dc=), and Sturm bisection
+(=sturm=); [[file:methods.org][Methods, ranking, and auto policy]] compares them.
+The kernels use certified single instruction, multiple data (SIMD) and error-free primitives of =rgsafemath= (=v0.6.0=):
 =sincospi_certified_slice=, =blue_norm2=, =safe_givens=, =sum2= and =dot2=.
 
 * User stories: who this library is built for
 
 ** 1. Fortran and C/C++ HPC solvers (spectral, hp-FEM, DG, atomic structure)
 
-Codes such as =featom= (radial electronic-structure grids), spectral-element
-PDE solvers, and boundary-element integrators generate rules across many orders
-\(n\) and singular weights \((\alpha, \beta)\) inside compiled loops.
+Compiled solvers such as =featom= (radial electronic-structure grids), spectral-element
+partial differential equation (PDE) codes, and boundary-element integrators generate rules
+across many orders \(n\) and singular weights \((\alpha, \beta)\) inside tight loops.
 =GaussJacobiQuad= provides native Fortran modules (=fpm= / Meson), a stable
 =ISO_C_BINDING= C ABI (=libgjp_cinterp=, zero heap copies in the dispatch
 bridge), \(O(n)\) memory footprint, exact interval mapping
@@ -53,38 +54,38 @@ for distributed multi-image execution.
 ** 2. Python scientific computing and GPU/ML physics pipelines
 
 Install one wheel from [[https://pypi.org/project/gauss-jacobi-quad/][PyPI]] (=pip install gauss-jacobi-quad=, Stable ABI =cp39-abi3= plus
-free-threaded ~cp313t~ / ~cp314t~) as a drop-in speed and accuracy upgrade over
+free-threaded ~cp313t~ / ~cp314t~) as a direct speed and accuracy replacement for
 =scipy.special.roots_legendre= and =roots_jacobi=. The CPython extension writes
 directly into 64-byte cache-line aligned *DLPack v1.0* buffers. On the CPU that
-is a zero-copy view of writable =float64= NumPy, PyTorch, or JAX memory. Pinned
+is a zero-copy view of writable =float64= NumPy, PyTorch, or =jax= memory. Pinned
 CUDA and ROCm host buffers (=kDLCUDAHost=, =kDLROCMHost=, =kDLCUDAManaged=) are
 filled in place. ~device="cuda"~ and CuPy are an explicit single-hop
-host-to-device placement. Fortran solves on the CPU, and the binding does not
-silently copy device memory back to the host. The GIL stays released across
-the Fortran solve (*3.84x* 8-thread batch scaling, *97x faster* than 8-thread
+host-to-device placement. Fortran solves on the CPU, and the binding never
+copies device memory back to the host implicitly. The GIL stays released across
+the Fortran solve (*3.84-fold* 8-thread batch scaling, *97 times faster* than 8-thread
 SciPy).
 
 ** 3. Rust numerical and verified-enclosure libraries
 
-The [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] crate =gauss-jacobi-quad= offers safe Rust bindings over =libgjp_cinterp=
-for full Gauss-Jacobi rules, zero-copy DLPack v1.0 tensor export
-(=--features dlpack= via =dlpk=), plus a pure-Rust
-=--no-default-features --features spectral= mode with no Fortran runtime
-dependency: Gauss, Radau and Lobatto rules for every weight with the numbers of
-=gst= (module =rules=), barycentric interpolation, Clenshaw-Curtis panels,
-DCT-I/DST-I transforms, compensated =clenshaw=, and certified exponential
-enclosures.
+The =gauss-jacobi-quad= crate on [[https://crates.io/crates/gauss-jacobi-quad][crates.io]] provides safe Rust bindings over
+=libgjp_cinterp= for full Gauss-Jacobi rules and zero-copy DLPack v1.0 tensor export
+(=--features dlpack= via =dlpk=). Its pure-Rust =spectral= mode
+(=--no-default-features --features spectral=) needs no Fortran runtime
+dependency. That mode supplies Gauss, Radau, and Lobatto rules for every weight
+with the numbers of =gst= (module =rules=), barycentric interpolation,
+Clenshaw-Curtis panels, discrete cosine and sine transforms, compensated
+=clenshaw=, and certified exponential enclosures.
 
 ** 4. High-order and extreme-parameter numerical verification
 
 When \(\alpha, \beta\) reach 20 to 200 or \(n\) reaches \(10^{3}\) to
-\(10^{5}\), naive recurrences and eigensolvers either stall or silently lose
+\(10^{5}\), naive recurrences and eigensolvers either stall or lose
 weight accuracy. For \(n\) up to \(10^{4}\) and exponents from \(-1 + 10^{-10}\) to 512,
 =auto= stays within \(3.4 \cdot 10^{-16}\) of a node and \(6.3 \cdot 10^{-16}\) of a weight
 of 60-digit rules, relative; without the Legendre weight both are below
 \(1.2 \cdot 10^{-16}\) ([[file:../howto/accuracy.org][Howto: Accuracy]]). =gauss_jacobi_scale= maps a rule without
 overflow or underflow, and =gauss_jacobi_ends= returns the logarithms of weights
-that do not fit into a double.
+outside the =float64= range.
 
 * Measured speedups
 
@@ -111,62 +112,63 @@ A wheel-only install with no separate =libgjp_cinterp.so= (and no exported
 Median wall-clock time in microseconds (=us=); speedups are relative to Python
 =gauss_jacobi(n, 0, 0)= (=auto=):
 
-| =n= | C ABI (=us=) | Python GJQ (=us=) | SciPy =roots_legendre= (=us=) | vs SciPy | NumPy =leggauss= (=us=) | vs NumPy | GW =dsteqr= (=us=) | vs GW |
+| =n= | C ABI (=us=) | Python =gjq= (=us=) | SciPy =roots_legendre= (=us=) | vs SciPy | NumPy =leggauss= (=us=) | vs NumPy | GW =dsteqr= (=us=) | vs GW |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 16 | 3.09 | 3.85 | 91.04 | *23.6x* | 347.4 | *90.2x* | 26.01 | *6.8x* |
-| 32 | 3.14 | 3.88 | 122.2 | *31.5x* | 629.6 | *162x* | 86.41 | *22.3x* |
-| 64 | 4.38 | 6.49 | 253.4 | *39.0x* | 1374 | *212x* | 406.8 | *62.7x* |
-| 128 | 6.29 | 8.86 | 756.9 | *85.4x* | 3122 | *352x* | 2565 | *289x* |
-| 256 | 7.64 | 10.84 | 2692 | *248x* | 8599 | *793x* | 17526 | *1617x* |
-| 512 | 13.20 | 17.84 | 10325 | *579x* | 30468 | *1708x* | 137353 | *7698x* |
-| 1024 | 23.80 | 30.91 | 40673 | *1316x* | 140249 | *4537x* | 1156934 | *37425x* |
-| 4096 | 55.45 | 71.24 | 630552 | *8851x* | -- | -- | -- | -- |
-| 16384 | 212.3 | 269.8 | 7554117 | *28004x* | -- | -- | -- | -- |
-| 65536 | 899.9 | 901.6 | 118052496 | *130931x* | -- | -- | -- | -- |
+| 16 | 3.09 | 3.85 | 91.04 | =23.6x= | 347.4 | =90.2x= | 26.01 | =6.8x= |
+| 32 | 3.14 | 3.88 | 122.2 | =31.5x= | 629.6 | =162x= | 86.41 | =22.3x= |
+| 64 | 4.38 | 6.49 | 253.4 | =39.0x= | 1374 | =212x= | 406.8 | =62.7x= |
+| 128 | 6.29 | 8.86 | 756.9 | =85.4x= | 3122 | =352x= | 2565 | =289x= |
+| 256 | 7.64 | 10.84 | 2692 | =248x= | 8599 | =793x= | 17526 | =1617x= |
+| 512 | 13.20 | 17.84 | 10325 | =579x= | 30468 | =1708x= | 137353 | =7698x= |
+| 1024 | 23.80 | 30.91 | 40673 | =1316x= | 140249 | =4537x= | 1156934 | =37425x= |
+| 4096 | 55.45 | 71.24 | 630552 | =8851x= | -- | -- | -- | -- |
+| 16384 | 212.3 | 269.8 | 7554117 | =28004x= | -- | -- | -- | -- |
+| 65536 | 899.9 | 901.6 | 118052496 | =130931x= | -- | -- | -- | -- |
 
-The rules with 16 and 32 nodes come from the table: 0.5 us in a C program, the rest is
-the call from Python. At \(n = 65536\), the zero-boxing Python extension runs at native
-C/Fortran speed (*0.90 ms* vs *118 s* in SciPy).
+Table lookups serve the 16- and 32-node rules: a C program finishes in 0.5 us, while
+Python call overhead accounts for the rest. At \(n = 65536\), the zero-boxing Python
+extension runs at native C/Fortran speed (*0.90 ms* vs *118 s* in SciPy).
 
 ** General Gauss-Jacobi (\(\alpha \neq 0\) or \(\beta \neq 0\))
 
 Median wall-clock time in microseconds (=us=):
 
-| =n= | \(\alpha\) | \(\beta\) | Python GJQ (=auto=, =us=) | SciPy =roots_jacobi= (=us=) | vs SciPy | GW =dsteqr= (=us=) | vs GW |
+| =n= | \(\alpha\) | \(\beta\) | Python =gjq= (=auto=, =us=) | SciPy =roots_jacobi= (=us=) | vs SciPy | GW =dsteqr= (=us=) | vs GW |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 32 | 0.5 | 0.5 | 29.17 | 108.3 | *3.7x* | 66.11 | *2.3x* |
-| 128 | 0.5 | 0.5 | 108.2 | 627.1 | *5.8x* | 1950 | *18.0x* |
-| 512 | 0.5 | 0.5 | 405.9 | 7970 | *19.6x* | 106351 | *262x* |
-| 1024 | 0.5 | 0.5 | 798.1 | 31488 | *39.5x* | 897660 | *1125x* |
-| 2048 | 0.5 | 0.5 | 1581 | 123988 | *78.4x* | -- | -- |
+| 32 | 0.5 | 0.5 | 29.17 | 108.3 | =3.7x= | 66.11 | =2.3x= |
+| 128 | 0.5 | 0.5 | 108.2 | 627.1 | =5.8x= | 1950 | =18.0x= |
+| 512 | 0.5 | 0.5 | 405.9 | 7970 | =19.6x= | 106351 | =262x= |
+| 1024 | 0.5 | 0.5 | 798.1 | 31488 | =39.5x= | 897660 | =1125x= |
+| 2048 | 0.5 | 0.5 | 1581 | 123988 | =78.4x= | -- | -- |
 | 4096 | 0.5 | 0.5 | 3098 | -- | -- | -- | -- |
 | 16384 | 0.5 | 0.5 | 12334 | -- | -- | -- | -- |
 | 65536 | 0.5 | 0.5 | 49963 | -- | -- | -- | -- |
-| 128 | 2.0 | 5.0 | 204.6 | 766.0 | *3.7x* | 1846 | *9.0x* |
-| 1024 | 2.0 | 5.0 | 1554 | 40063 | *25.8x* | 844322 | *543x* |
-| 64 | 20.0 | 1.0 | 108.8 | 280.7 | *2.6x* | 318.5 | *2.9x* |
-| 256 | 20.0 | 1.0 | 401.2 | 2727 | *6.8x* | 12248 | *30.5x* |
-| 1024 | 20.0 | 1.0 | 1552 | 40243 | *25.9x* | 848410 | *547x* |
-| 64 | 50.0 | 50.0 | 58.03 | 233.9 | *4.0x* | 306.8 | *5.3x* |
-| 256 | 50.0 | 50.0 | 210.5 | 2185 | *10.4x* | 13783 | *65.5x* |
-| 1024 | 50.0 | 50.0 | 794.8 | 31701 | *39.9x* | 880854 | *1108x* |
+| 128 | 2.0 | 5.0 | 204.6 | 766.0 | =3.7x= | 1846 | =9.0x= |
+| 1024 | 2.0 | 5.0 | 1554 | 40063 | =25.8x= | 844322 | =543x= |
+| 64 | 20.0 | 1.0 | 108.8 | 280.7 | =2.6x= | 318.5 | =2.9x= |
+| 256 | 20.0 | 1.0 | 401.2 | 2727 | =6.8x= | 12248 | =30.5x= |
+| 1024 | 20.0 | 1.0 | 1552 | 40243 | =25.9x= | 848410 | =547x= |
+| 64 | 50.0 | 50.0 | 58.03 | 233.9 | =4.0x= | 306.8 | =5.3x= |
+| 256 | 50.0 | 50.0 | 210.5 | 2185 | =10.4x= | 13783 | =65.5x= |
+| 1024 | 50.0 | 50.0 | 794.8 | 31701 | =39.9x= | 880854 | =1108x= |
 
-These rules come from =gst=: 0.8 us per node when \(\alpha = \beta\), where one half of the
-rule gives the other, and 1.5 us per node otherwise. Every node and weight is within
-one ulp, which =roots_jacobi= misses by up to seven digits (see the errors below). The
-C ABI takes the same time (=50.0 ms= at \(n = 65536\), \(\alpha = \beta = 0.5\)).
+These rules come from =gst=. Symmetric weights (\(\alpha = \beta\)) take 0.8 us per node
+because half the nodes mirror the rest, and asymmetric weights take 1.5 us per node. Every
+node and weight stays within one ulp, which =roots_jacobi= misses by up to seven digits
+(see the errors below). The C ABI takes the same time (=50.0 ms= at \(n = 65536\),
+\(\alpha = \beta = 0.5\)).
 
 ** Small-n vs SymPy, multi-threaded batches, and zero-boxing CPython
 
 - *Small-n vs SymPy* (=sympy.integrals.quadrature.gauss_jacobi=, 16 digits):
-  - \(n = 16, \alpha = \beta = 0\): =3.88 us= vs =10.8 ms= (*2,780x faster*)
-  - \(n = 32, \alpha = \beta = 0\): =3.10 us= vs =1.84 s= (*593,000x faster*)
-  - \(n = 32, \alpha = 1, \beta = 2\): =51.2 us= vs =726 ms= (*14,200x faster*)
+  - \(n = 16, \alpha = \beta = 0\): =3.88 us= vs =10.8 ms= (*2,780 times faster*)
+  - \(n = 32, \alpha = \beta = 0\): =3.10 us= vs =1.84 s= (*593,000 times faster*)
+  - \(n = 32, \alpha = 1, \beta = 2\): =51.2 us= vs =726 ms= (*14,200 times faster*)
 - *Multi-threaded Python batch* (64 distinct Jacobi rules, \(n = 1024\), 8
   threads on 4 cores):
-  - =gauss_jacobi_quad=: =97.4 ms= (1T) -> =25.3 ms= (8T), *3.84x* scaling
-  - =scipy.special.roots_jacobi=: =2629 ms= (1T) -> =2452 ms= (8T), *1.07x* scaling
-  - 8-thread wall-clock speedup: *97x faster than SciPy*
+  - =gauss_jacobi_quad=: =97.4 ms= (1T) -> =25.3 ms= (8T), *3.84-fold* scaling
+  - =scipy.special.roots_jacobi=: =2629 ms= (1T) -> =2452 ms= (8T), *1.07-fold* scaling
+  - 8-thread wall-clock speedup: *97 times faster than SciPy*
 - *CPython transfer paths* (=bench_py_boxing=). =dlpack= is
   =gjq.gauss_jacobi_dlpack=, =dlpack_np= is =gjq.gauss_jacobi=, =into= is
   =gjq.gauss_jacobi_into=, and the list box is the older path through
@@ -175,10 +177,10 @@ C ABI takes the same time (=50.0 ms= at \(n = 65536\), \(\alpha = \beta = 0.5\))
 
 | =n= | raw DLPack (=us=) | DLPack to NumPy (=us=) | =into= (=us=) | list box (=us=) | list box / NumPy |
 |---:|---:|---:|---:|---:|---:|
-| 64 | 3.74 | 6.77 | 9.16 | 12.43 | *1.8x* |
-| 1024 | 66.31 | 67.58 | 33.43 | 260.4 | *3.9x* |
-| 16384 | 266.5 | 270.2 | 291.1 | 2201 | *8.1x* |
-| 65536 | 1098 | 1104 | 1110 | 9250 | *8.4x* |
+| 64 | 3.74 | 6.77 | 9.16 | 12.43 | =1.8x= |
+| 1024 | 66.31 | 67.58 | 33.43 | 260.4 | =3.9x= |
+| 16384 | 266.5 | 270.2 | 291.1 | 2201 | =8.1x= |
+| 65536 | 1098 | 1104 | 1110 | 9250 | =8.4x= |
 
 * Continuous ASV benchmarks (=asv-tachyon= + =asv-perch=)
 
@@ -217,19 +219,19 @@ Largest relative error over every node of a rule with up to 32 nodes, and over t
 nodes of a larger one. A weight below \(10^{-12}\) of the largest is compared on that
 scale.
 
-| =n= | \(\alpha\) | \(\beta\) | GJQ max node err | GJQ max wt err | SciPy max node err | SciPy max wt err | Weight gain |
+| =n= | \(\alpha\) | \(\beta\) | =gjq= max node err | =gjq= max wt err | SciPy max node err | SciPy max wt err | Weight gain |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 64 | 0.0 | 0.0 | =1.22e-16= | =2.80e-16= | =2.42e-15= | =1.05e-12= | *3,800x* |
-| 64 | -0.9 | 20.0 | =5.73e-17= | =6.70e-17= | =4.23e-16= | =2.28e-11= | *340,000x* |
-| 64 | 20.0 | 20.0 | =7.60e-17= | =8.48e-17= | =2.01e-15= | =7.67e-14= | *900x* |
-| 64 | 50.0 | 50.0 | =7.79e-17= | =6.06e-17= | =2.81e-16= | =9.10e-15= | *150x* |
-| 32 | 150.0 | 150.0 | =8.34e-17= | =8.39e-17= | =1.46e-15= | =6.98e-14= | *830x* |
-| 32 | 0.0 | 200.0 | =8.69e-17= | =7.75e-17= | =2.29e-16= | =9.30e-13= | *12,000x* |
-| 256 | 30.0 | 1.0 | =8.50e-17= | =4.52e-17= | =3.10e-16= | =2.92e-11= | *650,000x* |
-| 256 | 50.0 | 50.0 | =8.46e-17= | =7.21e-17= | =5.29e-15= | =9.00e-14= | *1,200x* |
-| 256 | 80.0 | 1.0 | =6.49e-17= | =4.07e-17= | =4.79e-16= | =1.93e-10= | *4,800,000x* |
-| 512 | 20.0 | 20.0 | =6.81e-17= | =1.84e-17= | =6.73e-15= | =2.88e-14= | *1,600x* |
-| 1024 | 0.5 | 0.5 | =7.28e-17= | =5.88e-17= | =3.29e-15= | =3.35e-09= | *57,000,000x* |
+| 64 | 0.0 | 0.0 | =1.22e-16= | =2.80e-16= | =2.42e-15= | =1.05e-12= | =3,800x= |
+| 64 | -0.9 | 20.0 | =5.73e-17= | =6.70e-17= | =4.23e-16= | =2.28e-11= | =340,000x= |
+| 64 | 20.0 | 20.0 | =7.60e-17= | =8.48e-17= | =2.01e-15= | =7.67e-14= | =900x= |
+| 64 | 50.0 | 50.0 | =7.79e-17= | =6.06e-17= | =2.81e-16= | =9.10e-15= | =150x= |
+| 32 | 150.0 | 150.0 | =8.34e-17= | =8.39e-17= | =1.46e-15= | =6.98e-14= | =830x= |
+| 32 | 0.0 | 200.0 | =8.69e-17= | =7.75e-17= | =2.29e-16= | =9.30e-13= | =12,000x= |
+| 256 | 30.0 | 1.0 | =8.50e-17= | =4.52e-17= | =3.10e-16= | =2.92e-11= | =650,000x= |
+| 256 | 50.0 | 50.0 | =8.46e-17= | =7.21e-17= | =5.29e-15= | =9.00e-14= | =1,200x= |
+| 256 | 80.0 | 1.0 | =6.49e-17= | =4.07e-17= | =4.79e-16= | =1.93e-10= | =4,800,000x= |
+| 512 | 20.0 | 20.0 | =6.81e-17= | =1.84e-17= | =6.73e-15= | =2.88e-14= | =1,600x= |
+| 1024 | 0.5 | 0.5 | =7.28e-17= | =5.88e-17= | =3.29e-15= | =3.35e-09= | =57,000,000x= |
 
 Across the full 75-cell =scripts/accuracy_ranges.py= sweep (~n = 8, 32, 64~,
 \(\alpha, \beta \in \{-0.9, 0, 1, 5, 20\}\)), the worst relative errors of =auto= are
@@ -245,17 +247,17 @@ nodes. [[file:../howto/accuracy.org][Howto: Accuracy]] has the errors of every m
 
 * When NOT to use GaussJacobiQuad
 
-Honest boundaries so you pick the right tool:
+Known limits for tool selection:
 
-- *Arbitrary precision (> 53-bit IEEE-754 double)*: =GaussJacobiQuad= targets
+- Arbitrary precision (> 53-bit IEEE-754 double): =GaussJacobiQuad= targets
   =float64= (=real64=). Use =mpmath= or =sympy= when you need 30+ decimal digits.
-- *Non-Jacobi weight families*: Gauss-Laguerre, Gauss-Hermite, and generalized
+- Non-Jacobi weight families: Gauss-Laguerre, Gauss-Hermite, and generalized
   exponential weights are out of scope; use SciPy or FastGaussQuadrature.jl.
-- *One-off small Legendre call in an existing SciPy script*: if you call
-  =roots_legendre(16)= once at program startup, =91 us= is already negligible.
-- *Small rules inside a hot loop*: only Legendre rules are stored. A rule for another
+- One-off small Legendre call in an existing SciPy script: calling
+  =roots_legendre(16)= once at startup costs only =91 us=.
+- Small rules inside a hot loop: only Legendre rules are stored. A rule for another
   weight is computed in every call, in 2 to 14 us for up to 8 nodes. Call once per rule
   and keep the arrays.
-- *Large Legendre rules without Fortran*: the pure-Rust rules of the crate come from
+- Large Legendre rules without Fortran: the pure-Rust rules of the crate come from
   =gst= for every weight. The Legendre rules of =bogaert=, ten times faster and more, need
   the =native= feature and =libgjp_cinterp=.
