@@ -16,6 +16,8 @@ Every page of the manual also gets its own address in rel="canonical" and og:url
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import subprocess
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -208,6 +210,54 @@ def build_sitemap(html_dir: Path, base_url: str) -> str:
     )
 
 
+def write_well_known(out: Path, base: str) -> None:
+    sec_src = DOCS / ".well-known" / "security.txt"
+    if not sec_src.is_file():
+        raise FileNotFoundError(f"missing signed security.txt at {sec_src}")
+    wk = out / ".well-known"
+    wk.mkdir(parents=True, exist_ok=True)
+    (wk / "security.txt").write_text(sec_src.read_text(encoding="utf-8"), encoding="utf-8")
+
+    slug = "gaussjacobiquad"
+    skill_dir = wk / "agent-skills" / slug
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    desc = (
+        "Fast O(n) Gauss-Jacobi, Gauss-Radau, and Gauss-Lobatto quadrature "
+        "in Fortran, C, Python (DLPack), and Rust."
+    )
+    skill_body = (
+        f"---\n"
+        f"name: {slug}\n"
+        f'description: "Use GaussJacobiQuad documentation ({base}/) for O(n) quadrature APIs, methods, and benchmarks."\n'
+        f"---\n\n"
+        f"# GaussJacobiQuad\n\n"
+        f"{desc}\n\n"
+        f"## Discovery Endpoints\n\n"
+        f"- Documentation index: {base}/llms.txt\n"
+        f"- Full plain-text manual: {base}/llms-full.txt\n"
+        f"- Sitemap: {base}/sitemap.xml\n"
+        f"- Source repository: https://github.com/HaoZeke/GaussJacobiQuad\n"
+    )
+    skill_bytes = skill_body.encode("utf-8")
+    (skill_dir / "SKILL.md").write_bytes(skill_bytes)
+    digest = "sha256:" + hashlib.sha256(skill_bytes).hexdigest()
+    index = {
+        "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+        "skills": [
+            {
+                "name": slug,
+                "type": "skill-md",
+                "description": desc,
+                "url": f"{base}/.well-known/agent-skills/{slug}/SKILL.md",
+                "digest": digest,
+            }
+        ],
+    }
+    (wk / "agent-skills" / "index.json").write_text(
+        json.dumps(index, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "html")
@@ -218,20 +268,21 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     base = args.base_url.rstrip("/")
 
-    llms_txt = (DOCS / "llms.txt").read_text(encoding="utf-8")
+    index_txt = (DOCS / "llms.txt").read_text(encoding="utf-8")
     robots_txt = (DOCS / "robots.txt").read_text(encoding="utf-8")
     manual_text = build_manual_text()
     sitemap_xml = build_sitemap(out, base)
     for name in ("refs.bib", "stats.json"):
         (out / name).write_bytes((DOCS / name).read_bytes())
 
-    (out / "llms.txt").write_text(llms_txt, encoding="utf-8")
+    (out / "llms.txt").write_text(index_txt, encoding="utf-8")
     (out / "llms-full.txt").write_text(manual_text, encoding="utf-8")
     (out / "robots.txt").write_text(robots_txt, encoding="utf-8")
     (out / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
+    write_well_known(out, base)
     add_benchmark_services(out)
     pages = write_page_urls(out, base)
-    print(f"Wrote SEO/LLM assets into {out} (llms-full.txt: {len(manual_text)} bytes)")
+    print(f"Wrote discovery assets into {out} (llms-full.txt: {len(manual_text)} bytes)")
     print(f"Wrote the page address into {pages} pages")
     return 0
 

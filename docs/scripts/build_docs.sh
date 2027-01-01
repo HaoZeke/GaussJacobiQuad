@@ -13,11 +13,15 @@ if [[ "${GJP_DOCS_SKIP_DOXYGEN:-0}" == "1" ]]; then
 elif command -v doxygen >/dev/null 2>&1; then
   if [[ ! -f "$ROOT/apidocs/doxyYoda/html/gjq-header.html" ]]; then
     echo "error: doxyYoda theme not found under apidocs/doxyYoda/" >&2
-    echo "hint: unpack doxyYoda_0.3.1.tar.gz into apidocs/ first" >&2
+    echo "hint: unpack doxyYoda_0.4.0.tar.gz into apidocs/ first" >&2
     exit 1
   fi
   echo "==> Doxygen + doxyYoda -> html/"
   (cd "$ROOT" && doxygen apidocs/Doxygen-GaussJacobiQuad.cfg)
+  if [[ -d "$ROOT/apidocs/doxyYoda/fonts" ]]; then
+    mkdir -p "$ROOT/html/fonts"
+    cp -a "$ROOT/apidocs/doxyYoda/fonts/." "$ROOT/html/fonts/"
+  fi
   cp "$ROOT/CITATION.cff" "$ROOT/html/CITATION.cff"
   cp "$ROOT/docs/assets/reading.css" "$ROOT/html/reading.css"
   mkdir -p "$ROOT/html/badges"
@@ -53,7 +57,7 @@ elif command -v doxygen >/dev/null 2>&1; then
     cp -a "$ASV_SRC/." "$ROOT/html/bench/"
     echo "==> Bundled asv-tachyon dashboard -> html/bench/index.html"
   fi
-  python3 "$ROOT/docs/scripts/build_llms.py" --output-dir "$ROOT/html"
+  python3 "$ROOT/docs/scripts/build_site_index.py" --output-dir "$ROOT/html"
   echo "==> Unified docs -> html/index.html"
 else
   echo "==> skip doxygen (not installed); Markdown exported to docs/build/doxygen/"
