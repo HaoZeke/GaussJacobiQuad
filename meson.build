@@ -40,67 +40,134 @@ endif
 _eft_args = _fc.get_supported_arguments(['-ffp-contract=off'])
 
 # ---------------------- Dependencies
-# Prefer FlexiBLAS: one wrapper over BLAS, LAPACK and LAPACKE whose
-# backend is chosen at run time, which is how the distributions and the
-# clusters that carry it expect a consumer to link. OpenBLAS comes next,
-# then a plain lapack pkg-config file, then bare -l flags.
+# Unified LP64 BLAS/LAPACK backend selection shared across GaussJacobiQuad,
+# featom, and rgpot. auto prefers FlexiBLAS (one runtime-switchable LP64
+# wrapper over BLAS/LAPACK), then OpenBLAS, then Netlib lapack+blas, then
+# MKL. Explicit values are strict and never fall back to a second BLAS.
+_blas_req = get_option('blas_backend')
 _blas_backend = ''
-_fb = dependency('flexiblas', required: false)
-if not _fb.found()
-  _fb = cc.find_library('flexiblas', required: false)
+_blas_deps = []
+
+if _blas_req == 'flexiblas' or _blas_req == 'auto'
+  _fb = dependency('flexiblas', required: false)
+  if not _fb.found()
+    _fb = cc.find_library('flexiblas', required: false)
+  endif
+  if _fb.found()
+    _blas_deps = [_fb]
+    _blas_backend = 'flexiblas'
+  elif _blas_req == 'flexiblas'
+    error('blas_backend=flexiblas requested, but libflexiblas was not found')
+  endif
 endif
-if _fb.found()
-  _deps += _fb
-  _blas_backend = 'flexiblas'
-else
+
+if _blas_backend == '' and (_blas_req == 'openblas' or _blas_req == 'auto')
   _ob = dependency('openblas', required: false)
+  if not _ob.found()
+    _ob = cc.find_library('openblas', required: false)
+  endif
   if _ob.found()
-    _deps += _ob
+    _blas_deps = [_ob]
     _blas_backend = 'openblas'
+  elif _blas_req == 'openblas'
+    error('blas_backend=openblas requested, but libopenblas was not found')
+  endif
+endif
+
+if _blas_backend == '' and (_blas_req == 'netlib' or _blas_req == 'auto')
+  _lapack = dependency('lapack', required: false)
+  _blas = dependency('blas', required: false)
+  if _lapack.found()
+    _blas_deps = [_lapack]
+    if _blas.found()
+      _blas_deps += _blas
+    endif
+    _blas_backend = 'netlib'
   else
-    # Honor LIBRARY_PATH / linker search path for OpenBLAS
-    _oblib = cc.find_library('openblas', required: false)
-    if _oblib.found()
-      _deps += _oblib
-      _blas_backend = 'openblas'
-    else
-      _lapack = dependency('lapack', required: false)
-      if _lapack.found()
-        _deps += _lapack
-        _blas_backend = 'lapack'
-      else
-        _deps += cc.find_library('lapack', required: true)
-        _deps += cc.find_library('blas', required: false)
-        _blas_backend = 'lapack'
+    _lapack_lib = cc.find_library('lapack', required: false)
+    if _lapack_lib.found()
+      _blas_deps = [_lapack_lib]
+      _blas_lib = cc.find_library('blas', required: false)
+      if _blas_lib.found()
+        _blas_deps += _blas_lib
       endif
+      _blas_backend = 'netlib'
+    elif _blas_req == 'netlib'
+      error('blas_backend=netlib requested, but liblapack was not found')
     endif
   endif
 endif
 
-# gjp_lapack.f90 calls LAPACKE_dsteqr unconditionally, so this is not
-# optional. Probing it with required: false moved the failure from
-# configure to link, and only where the link forbids undefined symbols: a
-# toolchain without -Wl,--no-undefined produced a library with LAPACKE_*
-# left dangling, which fails at load in whatever program picks it up. Some FlexiBLAS
-# builds wrap Fortran BLAS/LAPACK + CBLAS without LAPACKE, so probe
-# LAPACKE_dsteqr unconditionally and fall back to lapacke or openblas.
-if not cc.has_function('LAPACKE_dsteqr', dependencies: _deps)
-  _lapacke = dependency('lapacke', required: false)
-  if _lapacke.found()
-    _deps += _lapacke
-  else
-    _lapacke_lib = cc.find_library('lapacke', required: false)
-    if _lapacke_lib.found()
-      _deps += _lapacke_lib
-    else
-      _ob_lapacke = cc.find_library('openblas', required: false)
-      if _ob_lapacke.found() and cc.has_function('LAPACKE_dsteqr', dependencies: _ob_lapacke)
-        _deps += _ob_lapacke
-      else
-        _deps += cc.find_library('lapacke', required: true)
-      endif
-    endif
+if _blas_backend == '' and (_blas_req == 'mkl' or _blas_req == 'auto')
+  _mkl = dependency('mkl-dynamic-lp64-seq', required: false)
+  if not _mkl.found()
+    _mkl = dependency('mkl-sdl', required: false)
   endif
+  if _mkl.found()
+    _blas_deps = [_mkl]
+    _blas_backend = 'mkl'
+  elif _blas_req == 'mkl'
+    error('blas_backend=mkl requested, but mkl-dynamic-lp64-seq/mkl-sdl was not found')
+  endif
+endif
+
+if _blas_backend == ''
+  error('No LP64 BLAS/LAPACK backend found (tried flexiblas, openblas, netlib, mkl)')
+endif
+_deps += _blas_deps
+
+# Prefer LAPACKE_dsteqr when exported by the chosen BLAS/LAPACK backend.
+# Otherwise bind the native Fortran DSTEQR routine directly from the chosen
+# backend so FlexiBLAS builds without LAPACKE never pull a secondary
+# liblapacke -> libblas/libopenblas DT_NEEDED backdoor. Only probe separate
+# liblapacke for Netlib when Fortran dsteqr is unavailable.
+_gjp_f77_dsteqr_probe = '''
+program probe_dsteqr
+  implicit none
+  integer, parameter :: dp = kind(0.d0)
+  real(dp) :: d(1), e(1), z(1, 1), w(1)
+  integer :: info
+  interface
+    subroutine dsteqr(compz, n, d, e, z, ldz, work, info)
+      implicit none
+      integer, parameter :: dp = kind(0.d0)
+      character(len=1), intent(in) :: compz
+      integer, intent(in) :: n, ldz
+      integer, intent(out) :: info
+      real(dp), intent(inout) :: d(*), e(*), z(ldz, *), work(*)
+    end subroutine dsteqr
+  end interface
+  d = 0.0_dp
+  e = 0.0_dp
+  z = 0.0_dp
+  w = 0.0_dp
+  call dsteqr('N', 0, d, e, z, 1, w, info)
+end program probe_dsteqr
+'''
+
+if cc.has_function('LAPACKE_dsteqr', dependencies: _blas_deps)
+  _gjp_lapack_src = 'src/gjp_lapack.f90'
+  _gjp_lapack_abi = 'lapacke'
+elif _fc.links(
+  _gjp_f77_dsteqr_probe,
+  dependencies: _blas_deps,
+  name: 'Fortran dsteqr in ' + _blas_backend,
+)
+  _gjp_lapack_src = 'meson/gjp_lapack_fortran.f90'
+  _gjp_lapack_abi = 'fortran'
+elif _blas_backend == 'netlib'
+  _lapacke = dependency('lapacke', required: false)
+  if not _lapacke.found()
+    _lapacke = cc.find_library('lapacke', required: true)
+  endif
+  _deps += _lapacke
+  _gjp_lapack_src = 'src/gjp_lapack.f90'
+  _gjp_lapack_abi = 'lapacke'
+else
+  error(
+    'Selected BLAS/LAPACK backend "' + _blas_backend
+    + '" exports neither LAPACKE_dsteqr nor Fortran dsteqr',
+  )
 endif
 
 # Require the same arithmetic floor for both halves of the Fortran interface.
@@ -137,6 +204,7 @@ endif
 
 summary({
   'BLAS backend': _blas_backend,
+  'LAPACK dsteqr ABI': _gjp_lapack_abi,
   'rgsafemath': _rg_dep.version(),
 }, section: 'Dependencies')
 
@@ -160,7 +228,7 @@ _gjp_kernel_sources = files(
   'src/gjp_refine.f90',
   'src/gjp_rec.f90',
   'src/gjp_glr.f90',
-  'src/gjp_lapack.f90',
+  _gjp_lapack_src,
   'src/gjp_imtqlx.f90',
   'src/gjp_imtqlx_dc.f90',
   'src/gjp_gw.f90',
