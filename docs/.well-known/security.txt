@@ -1,0 +1,16 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Contact: mailto:security@rgoswami.me
+Expires: 2027-12-31T23:59:59Z
+Encryption: openpgp4fpr:74b1f67d8e43a94a755407689ccce36402cb49a6
+Preferred-Languages: en
+Canonical: https://gjq.rgoswami.me/.well-known/security.txt
+
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQTLWnIjE7Jxfx+YNxaG0nKo6W94UwUCazc+9QAKCRCG0nKo6W94
+Uw2IAQD6kMpltjqbMiacWCvCdca8MbEYjEzIbnae4AFtPU3+5wEAqJDOZEJWB42U
+12q9o+0gfd1g7+jvxKmLis9aIBuGywQ=
+=9QDP
+-----END PGP SIGNATURE-----

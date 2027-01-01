@@ -43,6 +43,9 @@ TRACKER = (
 HEAD_EXTRA = (
     '<link rel="stylesheet" href="$relpath^reading.css">\n'
     '<link rel="canonical" href="@PAGE_URL@">\n'
+    '<link rel="alternate" type="text/markdown" href="$relpath^llms.txt">\n'
+    '<link rel="service-doc" type="application/json"'
+    ' href="$relpath^.well-known/agent-skills/index.json">\n'
     '<link rel="icon" type="image/svg+xml" href="$relpath^favicon.svg">\n'
     '<link rel="icon" type="image/png" sizes="48x48"'
     ' href="$relpath^favicon-48x48.png">\n'
