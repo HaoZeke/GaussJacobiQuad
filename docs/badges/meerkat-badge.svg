@@ -16,5 +16,5 @@
     <rect x="22.6" y="18.2" width="4.4" height="5.4" rx="0.8" fill="#1d563f"/>
     <path d="M23.9 18.2h1.8" stroke="#e4b378" stroke-width="1.3"/>
   </g>
-  <text x="41" y="22.5" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#faf6ea">Tracked with <tspan font-weight="700" fill="#f5c983">Meerkat</tspan></text>
+  <text x="41" y="22.5" textLength="133" lengthAdjust="spacingAndGlyphs" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#faf6ea">Tracked with <tspan font-weight="700" fill="#f5c983">Meerkat</tspan></text>
 </svg>
